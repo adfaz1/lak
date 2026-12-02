@@ -16,6 +16,7 @@ import { newsletterStore } from '../state';
 import { useCatalog, useCategories, useConfig, useCoupons } from '../data';
 import { gridProducts, headingText, liveSections, mediaSrc, productRef, testimonials } from '../theme';
 import { ProductCard, ProductGrid } from './Listing';
+import { StoreRecentRow } from '../../dashboard/apps/free/recent-store';
 
 /** Featured = products on sale first, then the catalogue order the merchant set; sold-out products are skipped. */
 const featured = (products: Product[]) => [...products].filter(inStock).sort((a, b) => Number(!!b.compareAt) - Number(!!a.compareAt) || a.rank - b.rank);
@@ -51,6 +52,7 @@ export default function Home() {
     <>
       {!sections.some((s) => s.kind === 'hero') && <h1 className="sr-only">{l(cfg.name)}</h1>}
       {sections.map((s) => <HomeSection key={s.id} s={s} products={products} />)}
+      <StoreRecentRow where="home" />
       <Promises />
     </>
   );

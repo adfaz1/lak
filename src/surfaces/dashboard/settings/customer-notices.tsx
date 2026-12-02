@@ -1,6 +1,9 @@
 // Settings → Notifications → Customer messages: per order state, which channels reach the customer, and the
 // bilingual template with variables, a live preview in the customer's language and a simulated test send.
 // Rules live in merchant/ops.ts (templates, variables, SMS parts, what each state change sends).
+import { freeAppsStore } from '../apps/free/registry';
+import { smsLive } from '../apps/free/sms-model';
+import { waLive } from '../apps/free/whatsapp-model';
 import { useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Mail, MessageCircle, RotateCcw, Send, Smartphone } from 'lucide-react';
 import { useLang } from '../../../core/lang';
@@ -22,6 +25,7 @@ const isEvent = (v: string | null): v is NoticeEvent => !!v && (NOTICE_EVENTS as
 type TestRow = { at: number; event: NoticeEvent; channel: NoticeChannel; to: string; lang: 'ar' | 'en'; ok: boolean };
 
 export default function CustomerNotices() {
+  const freeApps = freeAppsStore.use();
   const tx = useTx();
   const { lang } = useLang();
   const route = useRoute();
@@ -84,6 +88,13 @@ export default function CustomerNotices() {
   return (
     <>
       <LeaveGuard dirty={dirty} />
+      {(!smsLive(freeApps) || !waLive(freeApps)) && (
+        <Alert tone="info" title={tx('البريد يعمل مباشرة؛ الرسائل النصية وواتساب عبر تطبيقيهما', 'Email works now; SMS and WhatsApp go through their apps')}>
+          {!smsLive(freeApps) && <a className="font-semibold underline-offset-2 hover:underline" href={link('/dashboard/apps/free/sms')}>{tx('فعّل تطبيق الرسائل النصية', 'Turn on the SMS app')}</a>}
+          {!smsLive(freeApps) && !waLive(freeApps) && <span aria-hidden="true"> · </span>}
+          {!waLive(freeApps) && <a className="font-semibold underline-offset-2 hover:underline" href={link('/dashboard/apps/free/whatsapp')}>{tx('فعّل واتساب للأعمال', 'Turn on WhatsApp Business')}</a>}
+        </Alert>
+      )}
       <Section id="cn-h" flush title={tx('إشعارات العملاء', 'Customer messages')}
         hint={<InfoHint>{tx('تُرسل تلقائيًا عند تغيّر حالة الطلب، بلغة العميل. محاكاة: لا يُرسل شيء فعليًا. واتساب يحتاج قوالب معتمدة من Meta عند الربط.', 'Sent automatically when an order changes state, in the customer’s language. Simulated: nothing is sent. WhatsApp needs Meta-approved templates once connected.')}</InfoHint>}
         action={<span className="text-xs text-muted tabular-nums">{tx(`${onCount} من ${NOTICE_EVENTS.length} مفعّلة`, `${onCount} of ${NOTICE_EVENTS.length} on`)}</span>}>

@@ -14,11 +14,14 @@ import {
 } from '../domain';
 import { Breakdown, CouponBox, H1, PANEL, ProductPhoto, SimNote, WRAP, districtLabel, to, useS, variantLabel } from '../kit';
 import {
-  CUSTOMER, accountStore, buildDraft, cartStore, checkStatus, checkoutStore, couponResult, ordersStore, openCodCount,
+  CUSTOMER, accountStore, bagDeals, buildDraft, cartStore, checkStatus, checkoutStore, ordersStore, openCodCount,
   payEvent, pendingForSession, signIn, signOut, stripSaved, submit,
 } from '../state';
 import { useCatalog, useConfig } from '../data';
 import { shipOptions, walletAtCheckout } from '../bridge';
+import { StoreGiftBag } from '../../dashboard/apps/free/freegift-store';
+import { StoreDispatchNote, useHolidayPause } from '../../dashboard/apps/free/hours-store';
+import { GiftWrapLabel, MinOrderNote, RoundUpOption, SlotPicker, checkoutAppsBlock, useAddOnTotals, useGiftMax, useMinOrder } from '../../dashboard/apps/free/checkout-store';
 import { WALLET_TODAY, walletCheckoutStore, walletSettingsStore, walletStore } from '../../merchant/wallet-store';
 import { expiringSoon, spendWallet } from '../../merchant/wallet';
 import { parseMoney } from '../../merchant/catalog';
@@ -39,7 +42,8 @@ export default function Checkout() {
   const co = checkoutStore.use();
   const acc = accountStore.use();
   const sim = useSim();
-  const canOrder = shopperView(settingsStore.use().status) === 'open';
+  const holidayPaused = useHolidayPause();
+  const canOrder = shopperView(settingsStore.use().status) === 'open' && !holidayPaused;
   const cfg = useConfig();
   ordersStore.use();
   const [tried, setTried] = useState(false);
@@ -50,11 +54,12 @@ export default function Checkout() {
   const lock = useRef(false);
   const noticeRef = useRef<HTMLDivElement>(null);
 
-  const lines = pricedLines(cart, products);
+  // Coupon, quantity discount and the free gift (free apps), exactly as the order applies them (bridge.ts appDeals).
+  const deals = bagDeals(cart, products);
+  const lines = [...pricedLines(cart, products), ...(deals.gift ? [deals.gift] : [])];
   const issues = validateCart(cart, products);
-  const coupon = couponResult(cart, products);
-  const discount = coupon?.status === 'valid' ? coupon.discount : 0;
-  const freeShip = coupon?.status === 'valid' && coupon.freeShip;
+  const discount = deals.discount;
+  const freeShip = deals.freeShip;
   // Downloads, codes, services and bookings need no address: a bag of only those asks for contact details alone.
   const needs = bagNeeds(lines);
   const noAddr = !needs.address;
@@ -75,7 +80,12 @@ export default function Checkout() {
   // Only methods the merchant connected; Apple Pay also needs a device that supports it.
   const offered = cfg.methods.filter((pm) => pm !== 'applepay' || sim.applePay);
   const methodOk = offered.includes(co.method) && !elig(co.method);
-  const totals = computeTotals(lines, { discount, ship, freeShip, cod: co.method === 'cod' && methodOk, codFee: cfg.codFee });
+  // Gift wrap and round-up donation (free apps) are added on top of the store's totals.
+  const totals = useAddOnTotals(computeTotals(lines, { discount, ship, freeShip, cod: co.method === 'cod' && methodOk, codFee: cfg.codFee }), !noAddr);
+  const goodsNow = lines.reduce((a, x) => a + x.amount, 0) - discount;
+  const qtyNow = cart.lines.reduce((a, x) => a + x.qty, 0);
+  const minBlocked = useMinOrder(goodsNow, qtyNow)?.ok === false;
+  const giftMax = useGiftMax(200);
   // Store credit (signed-in shoppers): up to the merchant's cap per order; the rest is paid by the chosen method.
   const wch = walletCheckoutStore.use();
   const wLedger = walletStore.use();
@@ -139,6 +149,8 @@ export default function Checkout() {
     if (!shipOk) { document.getElementById('sf-ship-h')?.focus(); return false; }
     if (!cx.ok) { document.getElementById('sf-x-h')?.focus(); return false; }
     if (!methodOk) { document.getElementById('sf-pay-h')?.focus(); return false; }
+    const appBlock = checkoutAppsBlock({ goods: goodsNow, qty: qtyNow, ships: !noAddr, shipId: ship?.id, earliest: ship && city ? deliveryEstimate(ship, city, Date.now())?.from : undefined });
+    if (appBlock) { document.getElementById(appBlock === 'min' ? 'sf-min' : 'sf-slot-h')?.focus(); return false; }
     return true;
   };
 
@@ -241,8 +253,9 @@ export default function Checkout() {
           );
         })}
       </ul>
+      <StoreGiftBag />
       <CouponBox idp={idp} products={products} />
-      <Breakdown totals={totals} coupon={coupon?.status === 'valid' ? coupon.code : undefined}
+      <Breakdown totals={totals} coupon={deals.couponCode} volume={deals.volume}
         shippingLabel={shipOk ? l(ship.name) : t.shipping} shippingPending={!shipOk} />
       {walletApplied > 0 && (
         <dl className="mt-2.5 space-y-2.5 border-t border-dashed border-border pt-2.5 text-sm">
@@ -283,6 +296,8 @@ export default function Checkout() {
         <div className="min-w-0 space-y-5">
           {issues.length > 0 && <Alert tone="warn" title={t.blocked} action={<LinkButton href={to('/cart')} size="sm" variant="secondary">{t.editBag}</LinkButton>} />}
           {!canOrder && <Alert tone="warn" title={t.browseOnly} />}
+          <MinOrderNote goods={goodsNow} qty={qtyNow} place="checkout" />
+          <StoreDispatchNote />
           {pending && (
             <Alert tone="info" title={t.pendingT}>
               <p>{t.pendingB(pending.ref)}</p>
@@ -431,6 +446,7 @@ export default function Checkout() {
               </fieldset>
             )}
             {city && <SimNote>{t.shipSim}</SimNote>}
+            {city && <SlotPicker shipId={ship?.id} tried={tried} earliest={ship ? deliveryEstimate(ship, city, Date.now())?.from : undefined} />}
           </>, true)}
 
           {(cx.questions.length > 0 || cx.problems.length > 0 || !!cx.age || !!cx.preorder) && (
@@ -485,18 +501,19 @@ export default function Checkout() {
             </fieldset>
             {cfg.methods.includes('applepay') && !sim.applePay && <p className="text-xs text-muted">{t.appleHidden}</p>}
             <label className="flex items-center gap-2.5 text-sm">
-              <input type="checkbox" className="size-[18px] accent-brand-600" checked={co.gift} onChange={(e) => checkoutStore.set((c) => ({ ...c, gift: e.target.checked }))} />{t.gift}
+              <input type="checkbox" className="size-[18px] accent-brand-600" checked={co.gift} onChange={(e) => checkoutStore.set((c) => ({ ...c, gift: e.target.checked }))} /><GiftWrapLabel ships={!noAddr}>{t.gift}</GiftWrapLabel>
             </label>
             {co.gift && (
               <Field id="sf-gift" label={t.giftMsg} hint={t.giftNote}>
-                {(p) => <Textarea {...p} rows={2} className="min-h-20" maxLength={200} value={co.giftMsg} onChange={(e) => checkoutStore.set((c) => ({ ...c, giftMsg: e.target.value }))} />}
+                {(p) => <Textarea {...p} rows={2} className="min-h-20" maxLength={giftMax} value={co.giftMsg} onChange={(e) => checkoutStore.set((c) => ({ ...c, giftMsg: e.target.value }))} />}
               </Field>
             )}
+            <RoundUpOption totals={totals} />
           </>, true)}
 
           <div className="space-y-3">
             {tried && anyErr && <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">{t.checkFields}</p>}
-            <Button size="lg" className="h-13 w-full py-3.5 text-base" onClick={start} disabled={busy || !!pending || issues.length > 0 || !canOrder || !methods.length} aria-busy={busy || undefined}>
+            <Button size="lg" className="h-13 w-full py-3.5 text-base" onClick={start} disabled={busy || !!pending || issues.length > 0 || !canOrder || !methods.length || minBlocked} aria-busy={busy || undefined}>
               {busy ? <><RefreshCw className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />{t.processing}</> : <><Lock className="size-4" aria-hidden="true" />{payLabel}</>}
             </Button>
             <SimNote className="justify-center text-center">{co.method === 'cod' ? t.codSim : co.method === 'bank' ? t.bankSim : t.paySim}</SimNote>

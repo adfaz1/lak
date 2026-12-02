@@ -16,6 +16,8 @@ import { quote, setupOf, warehouseFor, zoneForCity, type CartIn } from '../dashb
 import { walletBalance, walletUse } from '../merchant/wallet';
 import type { Location } from '../merchant/domain';
 import type { ShippingSetup } from '../merchant/workspace';
+import { combine, volumeDiscount, type VolumeSettings } from '../dashboard/apps/free/volume-model';
+import { GIFT_LABEL, giftLine, giftState, type GiftSettings, type GiftState } from '../dashboard/apps/free/freegift-model';
 import {
   CITIES, DAY, MERCHANT, cityById, computeTotals, isSettled, vatIn,
   type CityId, type Coupon, type CouponResult, type FulState, type Order, type PayMethod, type PayState, type PricedLine, type Product, type ShipMethod, type ShipState, type Variant,
@@ -383,7 +385,8 @@ export function syncOrder(book: Book, before: Order | undefined, after: Order, c
   const expanded = after.lines.flatMap((line) => {
     const p = ctx.products.find((x) => x.id === line.productId);
     const parts = p?.x?.bundle ?? [];
-    return [{ line, p, part: false as const, variant: undefined as L | undefined }, ...parts.map((b) => ({
+    // A free gift (free app «freegift») is labelled on the merchant's order; its stock is held like any other line.
+    return [{ line, p, part: false as const, variant: (line.gift ? GIFT_LABEL : undefined) as L | undefined }, ...parts.map((b) => ({
       line: { ...line, sku: b.sku, qty: line.qty * b.qty, unit: 0, name: b.name ?? undefined }, p: undefined, part: true as const,
       variant: { ar: `ضمن «${p!.name.ar}»`, en: `Part of “${p!.name.en}”` },
     }))];
@@ -405,6 +408,9 @@ export function syncOrder(book: Book, before: Order | undefined, after: Order, c
       ...(pk ? { reserved: pk } : prev?.reserved ? { reserved: prev.reserved } : {}),
     };
   });
+  // Gift wrap chosen at checkout (free app «giftwrap»): a taxable service line at the fee paid. A round-up donation is
+  // not store revenue, so it never becomes a line (dashboard/apps/free/checkout-apps.ts keeps it per order).
+  if (after.totals.wrap) items.push({ name: { ar: 'تغليف هدية', en: 'Gift wrap' }, qty: 1, unit: after.totals.wrap, sku: 'GIFT-WRAP', noShip: 'service' as const });
   const pay = merchantPay(after.pay.state);
   const base: MOrder = existing ?? {
     ref: after.ref, customer: customerName!, city: cityL, hoursAgo: 0, pay, ful: 'none', ship: 'none', fee: 0, items,
@@ -553,4 +559,46 @@ export function partnerRef(query: URLSearchParams): string | undefined {
 export function walletAtCheckout(ledger: import('../merchant/wallet').WalletTxn[], settings: import('../merchant/wallet').WalletSettings, customerId: string | undefined, orderTotal: number, want?: number) {
   const balance = customerId ? walletBalance(ledger, customerId) : 0;
   return { balance, ...walletUse(balance, orderTotal, settings, want) };
+}
+
+/* ───────────── LAK free apps that change the bag: volume discounts and the free gift ───────────── */
+
+/** Settings of the bag apps that are installed and on (null = off). */
+export interface BagApps { volume: VolumeSettings | null; gift: GiftSettings | null }
+export interface Deals {
+  /** The coupon (typed or automatic) as evaluated, even when the volume discount beat it. */
+  coupon?: CouponResult;
+  /** The code applied to the order; undefined when no coupon applies (or the larger volume discount replaced it). */
+  couponCode?: string;
+  /** Total order discount (coupon and/or volume), halalas. */
+  discount: number;
+  /** The part of `discount` that comes from quantity tiers. */
+  volume: number;
+  freeShip: boolean;
+  /** The 0-priced gift line to add to the order, when earned and in stock. */
+  gift?: PricedLine;
+  giftState?: GiftState;
+}
+
+/**
+ * What the bag really costs once the merchant's free apps apply: the quantity discount (combined with the coupon the
+ * way the merchant chose) and the free gift (earned on goods after discounts, only when its stock can be held).
+ * Cart, checkout and the order all read this, so the shopper pays what the bag showed.
+ */
+export function appDeals(lines: PricedLine[], coupon: CouponResult | undefined, apps: BagApps, products: MProduct[], levels: Level[]): Deals {
+  const valid = coupon?.status === 'valid' ? coupon : undefined;
+  const couponOff = valid?.discount ?? 0;
+  const subtotal = lines.reduce((a, l) => a + l.amount, 0);
+  const vol = apps.volume ? volumeDiscount(lines, apps.volume).total : 0;
+  const c = apps.volume && vol > 0 ? combine(couponOff, vol, apps.volume.combine, subtotal) : { discount: Math.min(couponOff, subtotal), useCoupon: true, volume: 0 };
+  const applied = valid && c.useCoupon ? valid : undefined;
+  const out: Deals = { coupon, couponCode: applied?.code, discount: c.discount, volume: c.volume, freeShip: !!applied?.freeShip };
+  const g = apps.gift;
+  const mp = g && g.productId ? products.find((p) => p.id === g.productId && p.status === 'active') : undefined;
+  if (g && mp && traits(mp.type).warehouse) {
+    const st = giftState(lines, subtotal - c.discount, g, sellable(levels, g.sku));
+    out.giftState = st;
+    if (st.kind === 'earned') out.gift = giftLine(mp, g.sku, catSlug(mp.category)) as PricedLine;
+  }
+  return out;
 }

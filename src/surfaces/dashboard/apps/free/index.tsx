@@ -12,6 +12,7 @@ import { HubTabs } from '../hub';
 import { FREE_APPS, FREE_CATS, freeAppById, freeAppsStore, type FreeApp, type FreeAppId } from './registry';
 import { SCREENS, hasScreen } from './screens';
 import { AppIcon } from './icons';
+import { setCodesActive } from './referral-run';
 import { useRole, NoAccess } from '../../marketing/access';
 import { canSee } from '../../../merchant/perms';
 
@@ -95,6 +96,8 @@ function Detail({ id }: { id: string }) {
     logAction('apps', { ar: `${inst?.on ? 'أوقف' : 'شغّل'} «${app.name.ar}»`, en: `${inst?.on ? 'Paused' : 'Resumed'} “${app.name.en}”` }, { target: app.id });
   };
   const remove = () => {
+    // Removing the referral app also switches off the friend coupons it issued.
+    if (app.id === 'referral') setCodesActive(false);
     freeAppsStore.set((s) => { const n = { ...s }; delete n[app.id]; return n; });
     logAction('apps', { ar: `أزال تطبيق «${app.name.ar}»`, en: `Removed “${app.name.en}”` }, { target: app.id });
     setDialog(null); toast({ tone: 'info', text: tx('أُزيل التطبيق وتوقف أثره في المتجر.', 'Removed; its effect in the store has stopped.') });

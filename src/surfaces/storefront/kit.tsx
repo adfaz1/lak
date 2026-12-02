@@ -150,22 +150,29 @@ export function Stepper({ value, max, onChange, label, onRemove, removeLabel, de
 /* ───────────── Money breakdown and coupon ───────────── */
 
 /** Every component of the total on its own line, VAT shown as contained in the total. */
-export function Breakdown({ totals, shippingLabel, shippingNote, coupon, shippingPending }: { totals: Totals; shippingLabel?: string; shippingNote?: ReactNode; coupon?: string; shippingPending?: boolean }) {
-  const { t } = useS();
+export function Breakdown({ totals, shippingLabel, shippingNote, coupon, shippingPending, volume = 0 }: { totals: Totals; shippingLabel?: string; shippingNote?: ReactNode; coupon?: string; shippingPending?: boolean; /** Part of the discount from quantity tiers (free app «volume»). */ volume?: number }) {
+  const { t, lang } = useS();
   const row = 'flex items-baseline justify-between gap-4';
+  const vol = Math.min(volume, totals.discount);
   return (
     <dl className="space-y-2.5 text-sm">
       <div className={row}><dt className="text-muted">{t.subtotal}</dt><dd><Money v={totals.subtotal} /></dd></div>
-      {totals.discount > 0 && (
+      {vol > 0 && (
+        <div className={row} data-free-app="volume"><dt className="text-muted">{lang === 'ar' ? 'خصم الكمية' : 'Quantity discount'}</dt>
+          <dd className="text-emerald-700 dark:text-emerald-400"><span dir="ltr" className="inline-flex items-baseline">−<Money v={vol} /></span></dd></div>
+      )}
+      {totals.discount - vol > 0 && (
         <div className={row}><dt className="text-muted">{t.discount}{coupon && <> · <bdi dir="ltr" className="font-medium">{coupon}</bdi></>}</dt>
-          <dd className="text-emerald-700 dark:text-emerald-400"><span dir="ltr" className="inline-flex items-baseline">−<Money v={totals.discount} /></span></dd></div>
+          <dd className="text-emerald-700 dark:text-emerald-400"><span dir="ltr" className="inline-flex items-baseline">−<Money v={totals.discount - vol} /></span></dd></div>
       )}
       <div className={row}><dt className="text-muted">{shippingLabel ?? t.shipping}</dt>
         <dd>{shippingPending ? <span className="text-muted">{t.shipLater}</span> : totals.shipping === 0 ? <span className="font-medium text-emerald-700 dark:text-emerald-400">{t.free}</span> : <Money v={totals.shipping} />}</dd></div>
       {shippingNote && <p className="text-xs text-muted">{shippingNote}</p>}
       {totals.codFee > 0 && <div className={row}><dt className="text-muted">{t.codFee}</dt><dd><Money v={totals.codFee} /></dd></div>}
+      {!!totals.wrap && <div className={row} data-free-app="giftwrap"><dt className="text-muted">{lang === 'ar' ? 'تغليف هدية' : 'Gift wrap'}</dt><dd><Money v={totals.wrap} /></dd></div>}
+      {!!totals.donation && <div className={row} data-free-app="roundup"><dt className="min-w-0 text-muted">{lang === 'ar' ? `تبرع لـ«${totals.donationTo ?? ''}»` : `Donation to “${totals.donationTo ?? ''}”`}</dt><dd><Money v={totals.donation} /></dd></div>}
       <div className={cn(row, 'border-t border-border pt-3 text-base')}><dt className="font-semibold">{t.total}</dt><dd className="text-lg font-bold"><Money v={totals.total} /></dd></div>
-      <div className={cn(row, 'text-xs text-muted')}><dt>{t.vatIncl}</dt><dd><Money v={totals.vat} /></dd></div>
+      <div className={cn(row, 'text-xs text-muted')}><dt>{t.vatIncl}{totals.donation ? (lang === 'ar' ? ' (التبرع خارجها)' : ' (donation excluded)') : ''}</dt><dd><Money v={totals.vat} /></dd></div>
     </dl>
   );
 }

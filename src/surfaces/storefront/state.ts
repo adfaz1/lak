@@ -13,7 +13,7 @@ import { canSelfCancel } from '../dashboard/settings/model';
 import { customerFixtures } from '../merchant/workspace';
 import { checkoutStore as checkoutSettingsStore } from '../dashboard/settings/stores';
 import {
-  applyPayment, evaluateCoupon, isSettled, pricedLines, submitOrder,
+  applyPayment, computeTotals, evaluateCoupon, isSettled, pricedLines, submitOrder,
   type Address, type Cart, type CityId, type Draft, type Order, type Outcome, type PayEvent, type PayMethod, type Product, type ShipId,
 } from './domain';
 import {
@@ -24,6 +24,12 @@ import {
 import { attributeOrder } from '../dashboard/storefront/state';
 import { creditPartnerOrder } from '../dashboard/marketing/affiliates-store';
 import { attributeLinkOrder } from '../dashboard/apps/free/integrations-state';
+import { addOnsFor, noteCheckoutApps, screenPlaced } from '../dashboard/apps/free/checkout-apps';
+import { attributeMarketingOrder } from '../dashboard/apps/free/marketing-state';
+import { appSettings, freeAppsStore, isOn } from '../dashboard/apps/free/registry';
+import { VOLUME_DEFAULTS, type VolumeSettings } from '../dashboard/apps/free/volume-model';
+import { GIFT_DEFAULTS, type GiftSettings } from '../dashboard/apps/free/freegift-model';
+import { appDeals, type Deals } from './bridge';
 
 const sid = () => Math.random().toString(36).slice(2, 10);
 
@@ -100,30 +106,41 @@ export function couponResult(cart: Cart, products: Product[]) {
   return scopedResult(evaluateCoupon(cart.coupon, pricedLines(cart, products), list, Date.now()), couponsStore.get(), pricedLines(cart, products), productsStore.get());
 }
 
+/** The bag with the merchant's free apps applied (quantity discount with the coupon, free gift): bridge.ts appDeals. */
+export function bagDeals(cart: Cart, products: Product[]): Deals {
+  const apps = freeAppsStore.get();
+  const volume = isOn(apps, 'volume') ? appSettings(apps, 'volume', VOLUME_DEFAULTS as unknown as Record<string, unknown>) as unknown as VolumeSettings : null;
+  const gift = isOn(apps, 'freegift') ? appSettings(apps, 'freegift', GIFT_DEFAULTS as unknown as Record<string, unknown>) as unknown as GiftSettings : null;
+  return appDeals(pricedLines(cart, products), couponResult(cart, products), { volume, gift }, productsStore.get(), levelsStore.get());
+}
+
 export function buildDraft(): Draft {
   const cart = cartStore.get();
   const products = liveCatalog();
   const cfg = liveConfig();
   const co = checkoutStore.get();
   const acc = accountStore.get();
-  const lines = pricedLines(cart, products);
-  const c = couponResult(cart, products);
+  // Quantity discount and free gift (free apps) are part of the order: the gift is a 0-priced line.
+  const deals = bagDeals(cart, products);
+  const lines = [...pricedLines(cart, products), ...(deals.gift ? [deals.gift] : [])];
   const signed = co.mode === 'account' && acc.signedIn;
   // Nothing ships (downloads, codes, services, bookings): no address and no city, only contact details.
   const needs = bagNeeds(lines);
   const city = needs.address ? (co.addr.city as CityId | undefined) : undefined;
   // The delivery method the shopper picked among those the merchant's shipping setup offers for this city and bag.
-  const discount = c?.status === 'valid' ? c.discount : 0;
+  const discount = deals.discount;
   const opts = shipOptions(cfg, city, lines, { now: Date.now(), goods: lines.reduce((s, l) => s + l.amount, 0) - discount, cod: co.method === 'cod', locations: locationsStore.get() });
   const chosen = opts.find((x) => x.id === co.ship) ?? opts[0];
   return {
-    sessionId: co.sessionId, lines, coupon: c?.status === 'valid' ? c.code : undefined, discount: c?.status === 'valid' ? c.discount : 0,
-    freeShip: c?.status === 'valid' && c.freeShip, ship: chosen?.id ?? co.ship, city, method: co.method,
+    sessionId: co.sessionId, lines, coupon: deals.couponCode, discount,
+    freeShip: deals.freeShip, ship: chosen?.id ?? co.ship, city, method: co.method,
     address: needs.address ? (co.addr as Address) : undefined,
     contact: { phone: co.addr.phone ?? '', email: co.email || undefined, ...(needs.address ? {} : { name: co.addr.name?.trim() || undefined }) },
     customerId: signed ? CUSTOMER.id : undefined, codFee: cfg.codFee,
     shipMethod: chosen,
     ref: nextStoreRef(merchantOrders.get(), ordersStore.get()),
+    // Gift wrap and round-up donation (free apps), on the totals of this bag, delivery and payment method.
+    addOns: addOnsFor(computeTotals(lines, { discount, ship: chosen, freeShip: deals.freeShip, cod: co.method === 'cod', codFee: cfg.codFee }), { gift: co.gift, sid: co.sessionId, ships: needs.address }),
   };
 }
 
@@ -137,6 +154,8 @@ export function submit(draft: Draft, extras?: OrderExtras): { order: Order; crea
   if (res.created) attributeOrder(res.order.ref);
   if (res.created) creditPartnerOrder(res.order);
   if (res.created) attributeLinkOrder(res.order.ref);
+  noteCheckoutApps(res.order, { sid: checkoutStore.get().sessionId, ships: !!res.order.address });
+  if (res.created) attributeMarketingOrder(res.order.ref);
   if (extras && !isSettled(res.order.pay.state)) extrasStore.set((m) => ({ ...m, [res.order.ref]: extras }));
   return { order: res.order, created: res.created };
 }
@@ -226,6 +245,7 @@ export function payEvent(ref: string, e: PayEvent, method: PayMethod): Order | u
   if (book.levels !== levelsStore.get()) levelsStore.set(book.levels);
   if (book.coupons !== couponsStore.get()) couponsStore.set(book.coupons);
   if (book.orders !== merchantOrders.get()) merchantOrders.set(book.orders);
+  screenPlaced(ref);
   if (!isSettled(before.pay.state) && isSettled(order.pay.state)) settle(order);
   return order;
 }

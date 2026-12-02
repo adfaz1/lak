@@ -16,6 +16,7 @@ import { ohref, useActor } from './ui';
 import { DOCS, printJobStore, type Doc } from './print-link';
 import { qrPath } from './qr';
 import { OrderExtrasPrint } from '../products/order-extras';
+import { SlipAppsNote } from '../apps/free/checkout-order';
 
 import { DEMO_VAT, InvoiceDoc, invoiceStore, useInvoiceSetup } from '../settings/invoice-doc';
 // Seller details and the invoice document live with Settings → Invoice, so the settings preview is exactly what prints.
@@ -143,6 +144,7 @@ function SlipDoc({ o, store }: { o: Order; store: string }) {
         {o.gift && <div className="rounded border border-neutral-300 p-2"><p className="font-semibold">{lang === 'ar' ? 'هدية — بلا أسعار' : 'Gift — no prices'}</p>{o.gift.message && <p className="mt-1">«{o.gift.message}»</p>}</div>}
       </section>
       {(o.customerNote || o.address?.notes) && <p className="mt-3 rounded bg-neutral-100 px-3 py-2"><b>{lang === 'ar' ? 'ملاحظة العميل: ' : 'Customer note: '}</b>{o.customerNote ?? o.address?.notes}</p>}
+      <SlipAppsNote o={o} />
       <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[30rem] border-collapse text-[12px]">
         <thead><tr className="border-y border-neutral-300 bg-neutral-50">
           <th className="w-8 px-2 py-2" aria-label="✓" /><th className="px-2 py-2 text-start">{lang === 'ar' ? 'الصنف' : 'Item'}</th><th className="px-2 py-2 text-start">SKU</th><th className="px-2 py-2 text-start">{lang === 'ar' ? 'الموقع' : 'Location'}</th><th className="px-2 py-2 text-end">{lang === 'ar' ? 'الكمية' : 'Qty'}</th>

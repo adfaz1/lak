@@ -6,7 +6,7 @@ import { Clock, Truck } from 'lucide-react';
 import { cn, useTx } from '../../../../ds/ui';
 import { couponsStore } from '../../../merchant/stores';
 import { cityById, computeTotals, pricedLines } from '../../../storefront/domain';
-import { checkoutStore, couponResult } from '../../../storefront/state';
+import { bagDeals, checkoutStore } from '../../../storefront/state';
 import { useCart, useCatalog, useConfig } from '../../../storefront/data';
 import { useS } from '../../../storefront/kit';
 import { freeAppsStore, isOn } from './registry';
@@ -26,9 +26,10 @@ function useBag() {
   const cfg = useConfig();
   const city = cityById(checkoutStore.use().addr.city);
   const lines = pricedLines(cart, products);
-  const c = couponResult(cart, products);
-  const totals = computeTotals(lines, { discount: c?.status === 'valid' ? c.discount : 0 });
-  return { goods: totals.subtotal - totals.discount, th: threshold(cfg.zones, city?.name), freeShipCode: c?.status === 'valid' && c.freeShip };
+  // Coupon and quantity discount (free app «volume») as the order applies them.
+  const deals = bagDeals(cart, products);
+  const totals = computeTotals(lines, { discount: deals.discount });
+  return { goods: totals.subtotal - totals.discount, th: threshold(cfg.zones, city?.name), freeShipCode: deals.freeShip };
 }
 
 export function useBarSettings(): BarSettings | null {

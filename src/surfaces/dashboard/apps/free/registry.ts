@@ -82,7 +82,7 @@ export const FREE_APPS: FreeApp[] = [
     permissions: [l('حفظ المنتجات التي شاهدها الزائر في جهازه فقط', 'Remember viewed products on the visitor’s device only')], storeEffects: [l('قسم «شاهدته مؤخرًا» في الرئيسية وصفحة المنتج', 'A “Recently viewed” row on home and product pages')] },
   { id: 'stickybuy', cat: 'conversion', name: l('زر شراء ثابت', 'Sticky buy button'), pitch: l('زر الإضافة للحقيبة يبقى ظاهرًا أثناء التمرير على الجوال', 'Add to bag stays visible while scrolling on phones'),
     permissions: [l('تعديل عرض صفحة المنتج', 'Change the product page layout')], storeEffects: [l('شريط سفلي بالسعر وزر الإضافة على الجوال', 'A bottom bar with price and add-to-bag on phones')] },
-  { id: 'fitfinder', cat: 'conversion', name: l('مساعد المقاس', 'Size advisor'), pitch: l('يقترح المقاس من الطول والوزن وجدول المقاسات', 'Suggests a size from height, weight and your size chart'),
+  { id: 'fitfinder', cat: 'conversion', name: l('مساعد المقاس', 'Size advisor'), pitch: l('يقترح مقاسًا تقديريًا من قياسات العميل وجدول مقاساتك', 'Suggests an estimated size from the shopper’s measurements and your size chart'),
     permissions: [l('قراءة جداول المقاسات', 'Read size charts')], storeEffects: [l('«اعرف مقاسك» بجانب اختيار المقاس', '“Find my size” next to the size picker')] },
   { id: 'badges', cat: 'conversion', name: l('شارات المنتجات', 'Product badges'), pitch: l('شارات تلقائية صادقة: جديد، الأكثر مبيعًا، خصم، قارب على النفاد', 'Honest automatic badges: new, best seller, on sale, almost gone'),
     permissions: [l('قراءة المنتجات والطلبات والمخزون', 'Read products, orders and stock')], storeEffects: [l('شارة على صورة المنتج في القوائم والصفحة', 'A badge on product images in lists and pages')] },

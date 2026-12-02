@@ -10,6 +10,7 @@ import { Button, Money, ProductImage, Ref, cn, useTx } from '../../../ds/ui';
 import { skuPhoto } from '../model/media';
 import { canShipFrom, estimatedCost, fulfil, initialPlan, labelRef, maxPicks, withLiveStock, withoutLiveStock, type FulfilPlan } from './model';
 import { ChoiceCard, Qty, ReviewOnly, Row, applyEffects, saveOrder, useActor } from './ui';
+import { FulfilHold, useHold } from '../apps/free/checkout-order';
 
 type Step = 'form' | 'review' | 'done';
 
@@ -23,6 +24,7 @@ export function FulfilModal({ order, onClose }: { order: Order; onClose: (msg?: 
   const o = withLiveStock(base, levels, LOC_IDS);
   const who = useActor();
   const multi = isMultiLocation(o);
+  const held = useHold(o.ref);
   const [step, setStep] = useState<Step>('form');
   const [plan, setPlan] = useState<FulfilPlan>(() => initialPlan(o));
   const [weightErr, setWeightErr] = useState(false);
@@ -54,7 +56,7 @@ export function FulfilModal({ order, onClose }: { order: Order; onClose: (msg?: 
 
   const title = step === 'done' ? tx('صدر الملصق', 'Label issued') : step === 'review' ? tx('راجع قبل الإصدار', 'Review before issuing') : o.ful === 'partial' ? tx('جهّز المتبقي', 'Fulfil remaining items') : tx(`جهّز الطلب #${o.ref}`, `Fulfil order #${o.ref}`);
   const footer = step === 'form' ? (
-    <><Button variant="secondary" onClick={() => onClose()}>{tx('إلغاء', 'Cancel')}</Button><Button disabled={invalid} onClick={toReview}>{tx('راجع', 'Review')}</Button></>
+    <><Button variant="secondary" onClick={() => onClose()}>{tx('إلغاء', 'Cancel')}</Button><Button disabled={invalid || !!held} onClick={toReview}>{tx('راجع', 'Review')}</Button></>
   ) : step === 'review' ? (
     <><Button variant="secondary" onClick={() => setStep('form')}>{tx('عدّل', 'Edit')}</Button><Button onClick={issue}>{failures ? tx('أعد المحاولة', 'Try again') : tx('أصدر الملصق', 'Issue label')}</Button></>
   ) : (
@@ -69,6 +71,7 @@ export function FulfilModal({ order, onClose }: { order: Order; onClose: (msg?: 
 
   return (
     <Modal size="lg" title={title} onClose={() => onClose(done ? tx(`صدر الملصق ${done.ref}`, `Label ${done.ref} issued`) : undefined)} footer={footer}>
+      {step === 'form' && <FulfilHold refId={o.ref} />}
       {step !== 'done' && (
         <ol className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium" aria-label={tx('الخطوات', 'Steps')}>
           {stepNames.map((s, i) => {

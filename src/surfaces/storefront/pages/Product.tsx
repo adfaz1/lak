@@ -22,7 +22,17 @@ import { AskQuestion } from './Help';
 import { ProductDetails, ProductFacts, SlotPicker } from '../../dashboard/products/storefront-parts';
 import { StoreProof } from '../../dashboard/apps/free/proof-store';
 import { StoreBarProduct } from '../../dashboard/apps/free/bar-store';
+import { useHolidayPause } from '../../dashboard/apps/free/hours-store';
 import { StoreOftenBought } from '../../dashboard/apps/free/upsell-store';
+import { StoreVolumeTable } from '../../dashboard/apps/free/volume-store';
+import { StoreGiftProduct } from '../../dashboard/apps/free/freegift-store';
+import { CompareToggle } from '../../dashboard/apps/free/compare-store';
+import { StoreRecentRow, StoreRecentTrack } from '../../dashboard/apps/free/recent-store';
+import { StoreStickyBuy } from '../../dashboard/apps/free/stickybuy-store';
+import { StoreFitFinder } from '../../dashboard/apps/free/fitfinder-store';
+import { StoreBadgeInline } from '../../dashboard/apps/free/badges-store';
+import { StoreShipToday } from '../../dashboard/apps/free/shiptoday-store';
+import { StoreProductFaq } from '../../dashboard/apps/free/marketing-store';
 
 export default function ProductPage({ route, id }: { route: Route; id: string }) {
   const { t, l, lang, dl, m } = useS();
@@ -31,7 +41,8 @@ export default function ProductPage({ route, id }: { route: Route; id: string })
   const cfg = useConfig();
   const cart = cartStore.use();
   const acc = accountStore.use();
-  const canOrder = shopperView(settingsStore.use().status) === 'open';
+  const holidayPaused = useHolidayPause();
+  const canOrder = shopperView(settingsStore.use().status) === 'open' && !holidayPaused;
   const p = productById(products, id);
   const tx = useTx();
   // Catalogue extras (type, brand, details, size chart, pre-order, purchase limits) from the merchant's dashboard.
@@ -45,6 +56,7 @@ export default function ProductPage({ route, id }: { route: Route; id: string })
   const [notify, setNotify] = useState<string[]>([]);
   const colorRef = useRef<HTMLFieldSetElement>(null);
   const sizeRef = useRef<HTMLFieldSetElement>(null);
+  const buyRef = useRef<HTMLDivElement>(null);
 
   if (!p) {
     return (
@@ -82,17 +94,19 @@ export default function ProductPage({ route, id }: { route: Route; id: string })
     replace(to(`/p/${p.id}`, { color: k === 'color' ? v : qColor, size: k === 'size' ? v : qSize }));
   };
 
-  const add = () => {
+  // Returns whether something was added (the sticky buy bar goes on to checkout only then).
+  const add = (): boolean => {
     const missing = missingOptions(p, color, size);
     if (missing.length) {
       setErr(missing);
       (missing[0] === 'color' ? colorRef : sizeRef).current?.querySelector('input')?.focus();
-      return;
+      return false;
     }
-    if (!variant || room <= 0 || !canOrder) return;
+    if (!variant || room <= 0 || !canOrder) return false;
     cartStore.set((c) => addToCart(c, variant.id, Math.min(qty, room), variant.stock));
     setAdded(variantLabel(p, color, size, lang));
     setQty(minQ);
+    return true;
   };
 
   const sizeVariants = (s: string) => p.variants.filter((v) => v.size === s && (!color || v.color === color));
@@ -121,6 +135,7 @@ export default function ProductPage({ route, id }: { route: Route; id: string })
               <Price v={price} compareAt={p.compareAt} from={!variant && new Set(p.variants.map((v) => v.price)).size > 1} className="text-xl" />
               <span className="text-xs text-muted">{t.inclVat}</span>
               {allOut && <span className="rounded-full bg-surface-2 px-2.5 py-1 text-xs font-semibold text-muted">{t.soldOut}</span>}
+              {!allOut && <StoreBadgeInline p={p} />}
             </div>
             <p className="max-w-prose leading-relaxed text-muted">{l(p.blurb)}</p>
           </div>
@@ -155,6 +170,7 @@ export default function ProductPage({ route, id }: { route: Route; id: string })
           {p.sizes.length > 1 && x?.type !== 'booking' && (
             <fieldset ref={sizeRef} aria-describedby={err.includes('size') ? 'sf-err-size' : undefined}>
               <legend className="mb-3 text-sm font-semibold">{isPerfume ? t.volume : t.size}</legend>
+              <div className="-mt-1 mb-3 empty:hidden"><StoreFitFinder chart={x?.chart} sizes={p.sizes} onPick={(s) => pick('size', s)} /></div>
               <div className="flex flex-wrap gap-2">
                 {p.sizes.map((s) => {
                   const out = soldAll(sizeVariants(s));
@@ -183,7 +199,7 @@ export default function ProductPage({ route, id }: { route: Route; id: string })
           {variant && variant.stock > 0 && room <= 0 && <p className="text-[13px] text-muted">{t.maxed}</p>}
           {!allOut && <StoreProof p={p} variant={variant} />}
 
-          <div className="flex items-center gap-2">
+          <div ref={buyRef} className="flex items-center gap-2">
             {unavailable ? (
               <Button size="lg" variant="secondary" className="h-12 flex-1" disabled={notified} onClick={() => {
                 setNotify((n) => [...n, notifyKey]);
@@ -208,6 +224,10 @@ export default function ProductPage({ route, id }: { route: Route; id: string })
             </button>
           </div>
           {!unavailable && <StoreBarProduct price={price * qty} />}
+          {!unavailable && <StoreShipToday ships={!p.digital && (!x || (x.ships && !x.preorder))} inStock={!!variant ? variant.stock > 0 : !allOut} />}
+          {!unavailable && <StoreGiftProduct />}
+          <CompareToggle p={p} />
+          {!unavailable && <StoreVolumeTable productId={p.id} unit={price} qty={qty} />}
           {notified && <p role="status" className="text-[13px] text-muted">{t.notifyNote}</p>}
           {!canOrder && <p className="text-[13px] text-amber-800 dark:text-amber-300">{t.browseOnly}</p>}
 
@@ -251,8 +271,13 @@ export default function ProductPage({ route, id }: { route: Route; id: string })
       </div>
 
       <StoreOftenBought productId={p.id} className="mt-10 max-w-2xl" />
+      <StoreProductFaq productId={p.id} />
       <ProductReviews productId={p.id} />
       <AskQuestion productId={p.id} />
+
+      <StoreRecentTrack id={p.id} />
+      <StoreRecentRow where="product" exclude={p.id} className="!px-0 sm:!px-0 lg:!px-0" />
+      <StoreStickyBuy target={buyRef} name={l(p.name)} price={price * qty} label={x?.preorder ? tx('اطلب مسبقًا', 'Pre-order') : t.add} buyable={!unavailable && canOrder && (!variant || room > 0)} onAdd={add} />
 
       {related.length > 0 && (
         <section aria-labelledby="sf-rel-h" className="pt-16 sm:pt-20">

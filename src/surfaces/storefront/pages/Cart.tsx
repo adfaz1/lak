@@ -5,26 +5,33 @@ import { settingsStore } from '../../merchant/stores';
 import { shopperView } from '../../dashboard/storefront/model';
 import { computeTotals, itemCount, pricedLines, removeLine, setQty, validateCart, variantById } from '../domain';
 import { Breakdown, CouponBox, H1, H3, PANEL, ProductPhoto, Stepper, WRAP, to, useS, variantLabel } from '../kit';
-import { cartStore, couponResult } from '../state';
+import { bagDeals, cartStore } from '../state';
 import { useCart, useCatalog, useConfig } from '../data';
 import { freeDeliveryOffer } from '../bridge';
 import { StoreBagSuggestion } from '../../dashboard/apps/free/upsell-store';
 import { StoreBarBag } from '../../dashboard/apps/free/bar-store';
+import { StoreDispatchNote, useHolidayPause } from '../../dashboard/apps/free/hours-store';
+import { MinOrderNote, useMinOrder } from '../../dashboard/apps/free/checkout-store';
+import { StoreVolumeNote } from '../../dashboard/apps/free/volume-store';
+import { StoreGiftBag } from '../../dashboard/apps/free/freegift-store';
 
 export default function CartPage() {
   const { t, l, lang, m } = useS();
   const cart = useCart();
   const products = useCatalog();
   const cfg = useConfig();
-  const canOrder = shopperView(settingsStore.use().status) === 'open';
+  const holidayPaused = useHolidayPause();
+  const canOrder = shopperView(settingsStore.use().status) === 'open' && !holidayPaused;
   const lines = pricedLines(cart, products);
   const issues = validateCart(cart, products);
-  const c = couponResult(cart, products);
-  const discount = c?.status === 'valid' ? c.discount : 0;
+  // Coupon, quantity discount and free gift (free apps) as the order will apply them.
+  const deals = bagDeals(cart, products);
+  const discount = deals.discount;
   // Delivery depends on the city's zone, so the bag shows goods only; shipping is priced at checkout.
   const totals = computeTotals(lines, { discount });
   const goods = totals.subtotal - totals.discount;
   const n = itemCount(cart);
+  const belowMin = useMinOrder(goods, n)?.ok === false;
   const free = freeDeliveryOffer(cfg.zones);
   const progress = free ? Math.min(100, Math.round((goods / free.from) * 100)) : 0;
 
@@ -37,7 +44,7 @@ export default function CartPage() {
     );
   }
 
-  const checkoutBtn = issues.length > 0 || !canOrder ? (
+  const checkoutBtn = issues.length > 0 || !canOrder || belowMin ? (
     <Button size="lg" className="h-12 w-full" disabled aria-describedby="sf-blocked">{t.toCheckout}</Button>
   ) : (
     <LinkButton href={to('/checkout')} size="lg" className="h-12 w-full"><Lock className="size-4" aria-hidden="true" />{t.toCheckout}</LinkButton>
@@ -95,6 +102,7 @@ export default function CartPage() {
               );
             })}
           </ul>
+          <div className="mt-4 space-y-2 empty:hidden"><StoreGiftBag /><StoreVolumeNote /></div>
           <StoreBagSuggestion />
           <a href={to('/c/all')} className="mt-5 inline-block text-sm font-semibold underline-offset-4 hover:underline">{t.keepShopping}</a>
         </section>
@@ -110,8 +118,10 @@ export default function CartPage() {
               </div>
             </div>}
             <StoreBarBag />
+            <MinOrderNote goods={goods} qty={n} place="bag" />
+            <StoreDispatchNote />
             <CouponBox products={products} />
-            <Breakdown totals={totals} shippingPending shippingNote={t.shipNote} coupon={c?.status === 'valid' ? c.code : undefined} />
+            <Breakdown totals={totals} shippingPending shippingNote={t.shipNote} coupon={deals.couponCode} volume={deals.volume} />
             {checkoutBtn}
             {(issues.length > 0 || !canOrder) && <p id="sf-blocked" className="text-[13px] text-amber-800 dark:text-amber-300">{!canOrder ? t.browseOnly : t.blocked}</p>}
             {cfg.methods.length > 0 && <p className="text-center text-xs text-muted">{cfg.methods.map((x) => t.methods[x]).join(t.listSep)}</p>}

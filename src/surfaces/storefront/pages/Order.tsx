@@ -14,6 +14,7 @@ import { simNow, useSim } from '../review';
 import { OrderHelp } from './Help';
 import { walletStore } from '../../merchant/wallet-store';
 import { walletPaid } from '../../merchant/wallet';
+import { OrderAppsNote } from '../../dashboard/apps/free/checkout-store';
 
 export const payTone = (s: PayState): Tone =>
   s === 'paid' || s === 'cod_collected' ? 'green' : s === 'declined' ? 'red' : s === 'verifying' || s === 'challenge' || s === 'awaiting' || s === 'transfer_due' ? 'amber' : 'sky';
@@ -50,7 +51,7 @@ export function Lines({ o }: { o: Order }) {
           return (
             <li key={line.vid} className="flex items-center gap-3">
               <span className="relative w-14 shrink-0"><span className="block aspect-square rounded-xl bg-surface-2" aria-hidden="true" />{qtyBadge}</span>
-              <span className="min-w-0 flex-1"><span className="line-clamp-1 block text-sm font-medium">{line.name ? l(line.name) : line.sku}</span></span>
+              <span className="min-w-0 flex-1"><span className="line-clamp-1 block text-sm font-medium">{line.name ? l(line.name) : line.sku}</span>{line.gift && <span className="block text-xs text-muted">{lang === 'ar' ? 'هدية مجانية' : 'Free gift'}</span>}</span>
               <Money v={line.amount} className="text-sm" />
             </li>
           );
@@ -197,6 +198,7 @@ export function OrderPage({ reference }: { reference: string }) {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-10">
         <div className="min-w-0 space-y-5">
+          <OrderAppsNote reference={o.ref} />
           <section aria-labelledby="sf-st-h" className={cn(PANEL, 'p-5 sm:p-6')}>
             <h2 id="sf-st-h" className={cn(H3, 'mb-2')}>{t.status}</h2>
             <Statuses o={o} />
@@ -299,6 +301,7 @@ export function TrackPage({ reference, route }: { reference: string; route: Rout
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-10">
         <div className="min-w-0 space-y-5">
+          <OrderAppsNote reference={o.ref} />
           {!pickup && (
             <section aria-labelledby="sf-pr-h" className={cn(PANEL, 'p-5 sm:p-6')}>
               <h2 id="sf-pr-h" className={cn(H3, 'mb-5')}>{t.shipment}</h2>

@@ -16,6 +16,8 @@ import { BrandMark } from '../../dashboard/products/storefront-parts';
 import { searchLogStore, searchRedirectsStore } from '../../merchant/stores';
 import { addSearch, redirectFor } from '../../merchant/demand';
 import { riyadhDate } from '../bridge';
+import { BadgeChip, useProductBadge } from '../../dashboard/apps/free/badges-store';
+import { CompareToggle } from '../../dashboard/apps/free/compare-store';
 
 const csv = (s: string | null) => (s ? s.split(',').filter(Boolean) : []);
 
@@ -258,12 +260,14 @@ export function ProductCard({ p, eager }: { p: Product; eager?: boolean }) {
   const wish = accountStore.use().wishlist.includes(p.id);
   const out = !inStock(p);
   const name = l(p.name);
+  const badge = useProductBadge(p);
   return (
     <article className="group relative">
       <a href={to(`/p/${p.id}`)} className="block focus-visible:outline-none">
         <span className="relative block">
           <ProductPhoto p={p} eager={eager} className={cn(out && 'opacity-70')} />
-          {(out || p.compareAt) && (
+          {/* Badges app on: its honest badge replaces the built-in «sale» label (sold out stays). */}
+          {!out && badge !== undefined ? <BadgeChip kind={badge} className="absolute top-3 start-3" /> : (out || p.compareAt) && (
             <span className={cn('absolute top-3 start-3 rounded-full px-2.5 py-1 text-[11px] font-semibold', out ? 'bg-surface/95 text-fg' : 'bg-red-700 text-white')}>
               {out ? t.soldOut : t.sale}
             </span>
@@ -284,6 +288,7 @@ export function ProductCard({ p, eager }: { p: Product; eager?: boolean }) {
         className="absolute top-2 end-2 grid size-10 place-items-center rounded-full bg-surface/85 text-fg backdrop-blur transition-colors hover:bg-surface">
         <Heart className={cn('size-[18px]', wish && 'fill-current text-brand-700 dark:text-brand-300')} aria-hidden="true" />
       </button>
+      <CompareToggle p={p} card />
     </article>
   );
 }

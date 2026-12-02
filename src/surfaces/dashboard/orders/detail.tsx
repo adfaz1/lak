@@ -31,6 +31,7 @@ import { SubBadge, SubPicker } from './substatus-ui';
 import { rulesStore } from '../../merchant/stores';
 import { subTextOf } from '../../merchant/ops';
 import { OrderExtrasCard } from '../products/order-extras';
+import { OrderAppsCard } from '../apps/free/checkout-order';
 
 type Dialog = 'fulfil' | 'refund' | 'contact' | 'cancel' | 'decline' | 'ship' | 'deliver' | 'return' | 'transfer' | null;
 
@@ -158,6 +159,7 @@ export default function OrderDetail({ refId, route }: { refId: string; route: Ro
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-6">
           <NextCard o={o} next={next} allowed={allowed} onDecline={canCancel && o.cancelRequest?.state === 'open' ? () => setDialog('decline') : undefined} />
+          <OrderAppsCard o={o} />
 
           <Card aria-labelledby="h-items">
             <CardHeader id="h-items" title={<>{tx('المنتجات', 'Items')} <span className="text-sm font-normal text-muted tabular-nums">{m.units}</span></>}

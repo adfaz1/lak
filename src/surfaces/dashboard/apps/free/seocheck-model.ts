@@ -144,7 +144,7 @@ export function applyToProducts<P extends Pick<Product, 'id' | 'seo' | 'media' |
       const fl = issue.field!;
       if (fl.f === 'title') n.seo.title = value.trim();
       else if (fl.f === 'desc') n.seo.desc = value.trim();
-      else n = { ...n, media: n.media.map((m) => (m.id === fl.media ? { ...m, alt: value.trim() } : m)) };
+      else if (fl.f === 'alt') { const mid = fl.media; n = { ...n, media: n.media.map((m) => (m.id === mid ? { ...m, alt: value.trim() } : m)) }; }
     }
     return { ...n, version: p.version + 1 };
   });

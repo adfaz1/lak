@@ -39,8 +39,14 @@ import { servedPath, trace } from '../dashboard/storefront/redirects-model';
 import { StoreLiveChat } from '../dashboard/apps/free/livechat-store';
 import { StoreWelcomePopup } from '../dashboard/apps/free/popup-store';
 import { StoreBarTop } from '../dashboard/apps/free/bar-store';
+import { StoreHoursBar } from '../dashboard/apps/free/hours-store';
+import '../dashboard/apps/free/webhooks-runtime';
 import { StoreWhatsApp, useLinkVisit } from '../dashboard/apps/free/integrations-store';
 import { CurrencyNote, CurrencyPicker } from '../dashboard/apps/free/currency-store';
+import { StoreMarketingLinks, marketingPage, useMarketingVisit } from '../dashboard/apps/free/marketing-store';
+import { CodConfirmPage } from '../dashboard/apps/free/checkout-store';
+import { CustomRequestLink, CustomRequestRoute } from '../dashboard/apps/free/customorder-store';
+import { ComparePage, StoreCompareTray } from '../dashboard/apps/free/compare-store';
 import '../../ds/lak.css';
 
 function readPref(key: string, fallback: string) { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } }
@@ -81,6 +87,8 @@ export default function Storefront({ route }: { route: Route }) {
   useEffect(() => { if (pref) recordPartnerVisit(pref); }, [pref]);
   // A short link or QR code (`?lk=CODE`, free QR app) is counted and remembered for attribution.
   useLinkVisit(route);
+  // A newsletter (`?nl=`) or link-in-bio (`?lb=`) visit is remembered for attribution (free marketing apps).
+  useMarketingVisit(route);
   const content = useStoreContent();
   useDocTitle(route);
   const page = (() => {
@@ -92,13 +100,16 @@ export default function Storefront({ route }: { route: Route }) {
       case 'cart': return <CartPage />;
       case 'checkout': return <Checkout />;
       case 'order': return <OrderPage key={b} reference={b ?? ''} />;
+      case 'confirm': return <CodConfirmPage key={b} reference={b ?? ''} token={route.query.get('k') ?? ''} />;
+      case 'request': return <CustomRequestRoute key={b ?? 'new'} id={b} />;
       case 'track': return b ? <TrackPage key={b} reference={b} route={route} /> : <TrackLookup route={route} />;
       case 'account': return <AccountPage route={route} />;
       case 'returns': return <ReturnsPage key={b} reference={b ?? ''} route={route} />;
       case 'page': return POLICY_IDS.includes(b as never) ? <PolicyPage id={b as never} /> : servedPage(content.pages, b) ? <ContentPage page={servedPage(content.pages, b)!} /> : <NotFound route={route} />;
       case 'lp': return b ? <LandingRoute key={b} slug={b} route={route} /> : <NotFound route={route} />;
       case 'blog': return b ? <BlogPostPage key={b} slug={b} /> : <BlogList route={route} />;
-      default: return <NotFound route={route} />;
+      case 'compare': return <ComparePage />;
+      default: return marketingPage(route) ?? <NotFound route={route} />;
     }
   })();
 
@@ -142,12 +153,14 @@ export default function Storefront({ route }: { route: Route }) {
           <Header route={route} dark={dark} setDark={setDark} />
           {!closed && <CurrencyNote />}
           {!closed && <StoreBarTop />}
+          {!closed && <StoreHoursBar />}
           <main id="sf-main" ref={mainRef} className="flex-1" aria-busy={state === 'loading' || undefined}>{body}</main>
           <Footer />
         </div>
         {!closed && <StoreLiveChat />}
         {!closed && <StoreWhatsApp route={route} />}
         {!closed && <StoreWelcomePopup route={route} />}
+        {!closed && <StoreCompareTray page={a} />}
         <ReviewPanel />
       </ToastProvider>
     </div>
@@ -373,6 +386,8 @@ function Footer() {
               <li key={x.id}><a href={x.url ?? to(x.path!)} {...(x.url ? { target: '_blank', rel: 'noopener' } : {})} className={a}>{l(x.label)}</a></li>
             ))}
             <BlogLink cls={a} />
+            <StoreMarketingLinks cls={a} />
+            <CustomRequestLink className={a} />
             <li className="text-xs leading-relaxed text-muted">{t.careHours}</li>
           </ul>
         </nav>

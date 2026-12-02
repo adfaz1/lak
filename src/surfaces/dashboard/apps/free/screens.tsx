@@ -16,6 +16,40 @@ export const SCREENS: Partial<Record<FreeAppId, AppScreen>> = {
   bar: lazy(() => import('./bar')),
   upsell: lazy(() => import('./upsell')),
   proof: lazy(() => import('./proof')),
+  // Product page
+  volume: lazy(() => import('./volume')),
+  freegift: lazy(() => import('./freegift')),
+  compare: lazy(() => import('./compare')),
+  recent: lazy(() => import('./recent')),
+  stickybuy: lazy(() => import('./stickybuy')),
+  fitfinder: lazy(() => import('./fitfinder')),
+  badges: lazy(() => import('./badges')),
+  shiptoday: lazy(() => import('./shiptoday')),
+  // Checkout & orders
+  giftwrap: lazy(() => import('./giftwrap')),
+  roundup: lazy(() => import('./roundup')),
+  slots: lazy(() => import('./slots')),
+  minorder: lazy(() => import('./minorder')),
+  codconfirm: lazy(() => import('./codconfirm')),
+  fraud: lazy(() => import('./fraud')),
+  customorder: lazy(() => import('./customorder')),
+  // Marketing & messages
+  sms:lazy(() => import('./sms')),
+  newsletter: lazy(() => import('./newsletter')),
+  faq: lazy(() => import('./faq')),
+  reviewask: lazy(() => import('./reviewask')),
+  referral: lazy(() => import('./referral')),
+  linkbio: lazy(() => import('./linkbio')),
+  nps: lazy(() => import('./nps')),
+  // Operations & insight
+  seocheck: lazy(() => import('./seocheck')),
+  health: lazy(() => import('./health')),
+  barcodes: lazy(() => import('./barcodes')),
+  purchase: lazy(() => import('./purchase')),
+  reports: lazy(() => import('./reports')),
+  backup: lazy(() => import('./backup')),
+  hours: lazy(() => import('./hours')),
+  webhooks: lazy(() => import('./webhooks')),
 };
 
 export const hasScreen = (id: FreeAppId) => !!SCREENS[id];

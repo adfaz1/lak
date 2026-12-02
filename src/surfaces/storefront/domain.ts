@@ -221,7 +221,7 @@ export function validateCart(cart: Cart, products: Product[]): LineIssue[] {
   return out;
 }
 
-export interface PricedLine { vid: string; productId: string; cat: CatId; qty: number; unit: number; amount: number; sku?: string; weight?: number; /** Needs delivery (false for downloads, codes, services, bookings). */ ships?: boolean; perishable?: boolean; /** Merchant product type (catalog-extras). */ type?: import('../merchant/catalog').ProductType }
+export interface PricedLine { vid: string; productId: string; cat: CatId; qty: number; unit: number; amount: number; sku?: string; weight?: number; /** Needs delivery (false for downloads, codes, services, bookings). */ ships?: boolean; perishable?: boolean; /** Merchant product type (catalog-extras). */ type?: import('../merchant/catalog').ProductType; /** A free gift added by the «freegift» app (0-priced). */ gift?: boolean; /** Name to keep on the order (gift products may not be sold online). */ name?: L }
 
 export function pricedLines(cart: Cart, products: Product[]): PricedLine[] {
   return cart.lines.flatMap((l) => {
@@ -344,19 +344,38 @@ export function deliveryEstimate(m: ShipMethod, city: CityId, now: number): { fr
 
 /* ───────────── Totals ───────────── */
 
-export interface Totals { subtotal: number; discount: number; shipping: number; codFee: number; total: number; vat: number }
+export interface Totals { subtotal: number; discount: number; shipping: number; codFee: number; total: number; vat: number; wrap?: number; donation?: number; donationTo?: string }
+/**
+ * Optional checkout add-ons from LAK free apps (dashboard/apps/free): `wrap` is a gift-wrap fee (taxable, store revenue);
+ * `donation` is a round-up for the charity named in `donationTo`: collected with the order, outside VAT and revenue.
+ */
+export interface AddOns { wrap?: number; donation?: number; donationTo?: string }
+/** Totals without add-ons (VAT recomputed). */
+export function stripAddOns(t: Totals): Totals {
+  if (!t.wrap && !t.donation) return t;
+  const total = t.total - (t.wrap ?? 0) - (t.donation ?? 0);
+  const { wrap: _w, donation: _d, donationTo: _t, ...rest } = t;
+  return { ...rest, total, vat: vatIn(total) };
+}
+/** Totals with add-ons: the total includes them; VAT is computed on everything except the donation. */
+export function applyAddOns(t: Totals, a?: AddOns): Totals {
+  const wrap = a?.wrap ?? 0, donation = a?.donation ?? 0;
+  if (!wrap && !donation) return stripAddOns(t);
+  const total = stripAddOns(t).total + wrap + donation;
+  return { ...t, wrap: wrap || undefined, donation: donation || undefined, donationTo: donation ? a?.donationTo : undefined, total, vat: vatIn(total - donation) };
+}
 
 /**
  * `shipping` fixes the delivery charge (an order already placed); `freeShip` is a free-delivery coupon;
  * `codFee` is the store's cash-on-delivery fee (the rule fixtures default to MERCHANT.codFee).
  */
-export function computeTotals(lines: { amount: number }[], o: { discount?: number; ship?: ShipMethod; cod?: boolean; codFee?: number; freeShip?: boolean; shipping?: number } = {}): Totals {
+export function computeTotals(lines: { amount: number }[], o: { discount?: number; ship?: ShipMethod; cod?: boolean; codFee?: number; freeShip?: boolean; shipping?: number; addOns?: AddOns } = {}): Totals {
   const subtotal = lines.reduce((s, l) => s + l.amount, 0);
   const discount = Math.min(o.discount ?? 0, subtotal);
   const shipping = o.freeShip ? 0 : o.shipping ?? (o.ship ? shippingCost(o.ship, subtotal - discount) : 0);
   const codFee = o.cod ? o.codFee ?? MERCHANT.codFee : 0;
   const total = subtotal - discount + shipping + codFee;
-  return { subtotal, discount, shipping, codFee, total, vat: vatIn(total) };
+  return applyAddOns({ subtotal, discount, shipping, codFee, total, vat: vatIn(total) }, o.addOns);
 }
 
 /* ───────────── Payment methods & eligibility ───────────── */
@@ -426,7 +445,7 @@ export type RefundState = 'not_started' | 'pending' | 'refunded';
 export type ReturnReason = 'size' | 'not_as_described' | 'damaged' | 'changed_mind';
 
 export interface Address { name: string; phone: string; city: CityId; district: string; street: string; building: string; nationalCode?: string; notes?: string }
-export interface OrderLine { vid: string; productId: string; qty: number; unit: number; amount: number; sku?: string; name?: L }
+export interface OrderLine { vid: string; productId: string; qty: number; unit: number; amount: number; sku?: string; name?: L; /** A free gift (free app «freegift»): 0-priced, never re-ordered. */ gift?: boolean }
 export interface Attempt { n: number; method: PayMethod; outcome: Outcome | 'cod' | 'bank' | 'challenge_pass' | 'challenge_fail' | 'verify_paid' | 'verify_failed' | 'verify_unknown'; at: number }
 export interface ReturnRequest { id: string; lines: { vid: string; qty: number; reason: ReturnReason }[]; method: 'pickup' | 'dropoff'; refundTo: 'original' | 'bank'; iban?: string; state: ReturnState; refund: RefundState; at: number; amount: number }
 export interface Order {
@@ -473,6 +492,8 @@ export interface Draft {
   ref?: string;
   codFee?: number;
   freeShip?: boolean;
+  /** Gift wrap and round-up donation chosen at checkout (free apps). */
+  addOns?: AddOns;
 }
 
 /** Idempotency key: the same checkout session with the same basket, delivery and coupon is the same order. */
@@ -493,15 +514,15 @@ export function submitOrder(orders: Order[], d: Draft, now: number): { orders: O
   if (existing) {
     if (!canPay(existing.pay.state)) return { orders, order: existing, created: false };
     // Still unpaid: keep the same order and reference, but take the latest address and contact details.
-    const refreshed: Order = { ...existing, address: d.address, contact: d.contact, customerId: d.customerId };
+    const refreshed: Order = { ...existing, address: d.address, contact: d.contact, customerId: d.customerId, totals: applyAddOns(stripAddOns(existing.totals), d.addOns) };
     return { orders: orders.map((o) => (o === existing ? refreshed : o)), order: refreshed, created: false };
   }
   const ship = d.shipMethod ?? shipById(d.ship)!;
-  const totals = computeTotals(d.lines, { discount: d.discount, ship, cod: d.method === 'cod', codFee: d.codFee, freeShip: d.freeShip });
+  const totals = computeTotals(d.lines, { discount: d.discount, ship, cod: d.method === 'cod', codFee: d.codFee, freeShip: d.freeShip, addOns: d.addOns });
   const eta = d.city ? deliveryEstimate(ship, d.city, now) : undefined;
   const order: Order = {
     ref: d.ref ?? nextRef(orders), key, at: now, customerId: d.customerId, contact: d.contact,
-    lines: d.lines.map(({ vid, productId, qty, unit, amount, sku }) => ({ vid, productId, qty, unit, amount, ...(sku ? { sku } : {}) })),
+    lines: d.lines.map(({ vid, productId, qty, unit, amount, sku, gift, name }) => ({ vid, productId, qty, unit, amount, ...(sku ? { sku } : {}), ...(gift ? { gift, ...(name ? { name } : {}) } : {}) })),
     coupon: d.coupon, totals, address: d.address, ship: d.ship, shipName: ship.name, eta: eta && { from: eta.from, to: eta.to },
     pay: { method: d.method, state: 'awaiting', attempts: [] }, ful: 'unfulfilled', shipment: 'none', returns: [],
   };
@@ -519,7 +540,7 @@ export function applyPayment(order: Order, e: PayEvent, method: PayMethod, now: 
   const m = switching ? method : order.pay.method;
   // Changing the method changes the COD fee, so totals are recomputed only when a new attempt starts.
   const totals = switching && m !== order.pay.method
-    ? computeTotals(order.lines, { discount: order.totals.discount, shipping: order.totals.shipping, cod: m === 'cod', codFee })
+    ? computeTotals(order.lines, { discount: order.totals.discount, shipping: order.totals.shipping, cod: m === 'cod', codFee, addOns: order.totals })
     : order.totals;
   const prevN = order.pay.attempts.at(-1)?.n ?? 0;
   const n = switching ? prevN + 1 : prevN;
