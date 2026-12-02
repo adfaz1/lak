@@ -41,7 +41,7 @@ function Catalogue() {
       <HubTabs current="free" />
       <Card className="flex flex-wrap items-center gap-3 p-4">
         <span className="grid size-10 place-items-center rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"><Gift className="size-5" aria-hidden="true" /></span>
-        <p className="min-w-0 flex-1 text-sm text-muted">{tx(`${READY.length} ${READY.length <= 10 ? 'تطبيقات مجانية' : 'تطبيقًا مجانيًا'} من «لك» دون اشتراك. ثبّت منها ${installed.length}.`, `${READY.length} free LAK apps, no subscription. ${installed.length} installed.`)}</p>
+        <p className="min-w-0 flex-1 text-sm text-muted">{tx(`${READY.length} ${READY.length <= 10 ? 'تطبيقات مجانية' : 'تطبيقًا مجانيًا'} من «لك» دون اشتراك. ${installed.length ? `ثبّت منها ${installed.length}.` : 'لم تثبّت أيًّا بعد.'}`, `${READY.length} free LAK apps, no subscription. ${installed.length ? `${installed.length} installed.` : 'None installed yet.'}`)}</p>
         <div className="flex w-full sm:w-auto sm:max-w-xs sm:flex-1"><SearchInput value={q} onChange={setQ} placeholder={tx('ابحث في التطبيقات', 'Search apps')} /></div>
       </Card>
       {list.length === 0 ? <Card><EmptyState icon={<Search className="size-6" aria-hidden="true" />} title={tx('لا تطبيق بهذا الاسم', 'No app by that name')} /></Card> : FREE_CATS.map((c) => {
