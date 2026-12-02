@@ -1,5 +1,6 @@
 // Bulk actions: review eligibility, scope and cost, run with progress, report partial success, retry failures only.
 // Labels are never issued twice: eligibility is re-checked per order on every attempt.
+import { holdOf, orderAppsStore } from '../apps/free/checkout-apps';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CheckCircle2, MinusCircle, Printer } from 'lucide-react';
 import { useLang } from '../../../core/lang';
@@ -30,7 +31,7 @@ export function BulkModal({ action, orders, allMatching, onClose }: { action: Op
   const L = useLabels();
   const who = useActor();
   // Frozen at review time: the counts describe what was reviewed.
-  const [e] = useState(() => opsEligibility(orders, action));
+  const [e] = useState(() => opsEligibility(orders, action, (o) => !!holdOf(orderAppsStore.get()[o.ref])));
   const [phase, setPhase] = useState<Phase>('review');
   const [simFail, setSimFail] = useState(false);
   const [queue, setQueue] = useState<string[][]>([]);

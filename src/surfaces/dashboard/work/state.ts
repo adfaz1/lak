@@ -19,6 +19,8 @@ import { verificationStore } from '../../merchant/verification-store';
 import { verificationWorkItem } from '../settings/verification-work';
 import { inboxWorkItems } from '../inbox/model';
 import { creditWorkItem } from '../finance/credit-work';
+import { heldWork, orderAppsStore } from '../apps/free/checkout-apps';
+import { freeAppsStore } from '../apps/free/registry';
 import { creditStore } from '../../merchant/commercial-store';
 import { inboxStore } from '../../merchant/stores';
 import type { L } from '../../merchant/domain';
@@ -46,7 +48,8 @@ export function useWork(empty = false): { all: WorkItem[]; mine: WorkItem[]; rol
   const role = testStore.use().role;
   // Cart and reorder reminders report only steps that need the merchant (provider down, coupon broken).
   const cases = inboxStore.use();
-  const credit = creditStore.use(); const lakCredit = useMemo(() => creditWorkItem(credit), [credit]);
+  const credit = creditStore.use();
+  const orderRecs = orderAppsStore.use(); const freeApps = freeAppsStore.use(); const lakCredit = useMemo(() => creditWorkItem(credit), [credit]);
   const v = verificationStore.use(); const ver = useMemo(() => verificationWorkItem(v), [v]);
   const seq = sequenceStore.use(); const rules = reorderStore.use(); const deliveries = deliveriesStore.use(); const coupons = couponsStore.use();
   const all = useMemo(() => (empty ? [] : rank([
@@ -54,11 +57,16 @@ export function useWork(empty = false): { all: WorkItem[]; mine: WorkItem[]; rol
     ...reminderWorkItems({ seq, rules, deliveries, coupons }),
     ...(ver ? [external(ver)] : []),
     ...(lakCredit ? [external(lakCredit)] : []),
+    // Orders held by the suspicious-order filter or awaiting cash-on-delivery confirmation.
+    ...heldWork(orders, orderRecs, freeApps, Date.now()).map((x) => external({ ...x,
+      title: x.subject ?? { ar: 'طلبات معلّقة', en: 'Orders on hold' },
+      why: { ar: `${x.orders} طلب معلّق · ${x.facts.refs}`, en: `${x.orders} on hold · ${x.facts.refs}` },
+      cta: { ar: 'راجع الطلبات', en: 'Review orders' }, moneyLabel: { ar: 'قيمة الطلبات المعلّقة', en: 'Value on hold' } })),
     ...inboxWorkItems(cases, orders).map((x) => external({ ...x,
       title: x.subject ?? { ar: 'خدمة العملاء', en: 'Customer service' },
       why: { ar: `${x.facts.count} حالة${x.facts.overdueHours ? ` · أقدمها متأخر ${x.facts.overdueHours} ساعة` : ''} · ${x.facts.ids}`, en: `${x.facts.count} cases${x.facts.overdueHours ? ` · worst ${x.facts.overdueHours} h overdue` : ''} · ${x.facts.ids}` },
       cta: { ar: 'افتح الصندوق', en: 'Open inbox' }, moneyLabel: { ar: 'قيمة الطلبات المرتبطة', en: 'Linked order value' } })),
-  ])), [empty, orders, levels, fin, apps, settings.providers, settings.domain, runs, autos, seq, rules, deliveries, coupons, ver, cases, lakCredit]);
+  ])), [empty, orders, levels, fin, apps, settings.providers, settings.domain, runs, autos, seq, rules, deliveries, coupons, ver, cases, lakCredit, orderRecs, freeApps]);
   return { all, mine: useMemo(() => forRole(role, all), [role, all]), role };
 }
 

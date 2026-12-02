@@ -27,7 +27,8 @@ export default function SlotsScreen({ id }: { id: FreeAppId }) {
   const now = Date.now();
   const days = openDays(s, now, booked);
   const fill = fillStats(days);
-  const upcoming = Object.values(recs).filter((r) => r.slot && isLive(r.ref, orders) && r.slot.key.split('|')[0] >= new Date(now + 3 * 3_600_000).toISOString().slice(0, 10)).sort((a, b) => a.slot!.key.localeCompare(b.slot!.key)).slice(0, 8);
+  const upcomingAll = Object.values(recs).filter((r) => r.slot && isLive(r.ref, orders) && r.slot.key.split('|')[0] >= new Date(now + 3 * 3_600_000).toISOString().slice(0, 10)).sort((a, b) => a.slot!.key.localeCompare(b.slot!.key));
+  const upcoming = upcomingAll.slice(0, 8);
   const errText: Record<SlotError, string> = {
     days: tx('من يوم إلى 14 يومًا', 'From 1 to 14 days'), lead: tx('من 0 إلى 72 ساعة', 'From 0 to 72 hours'), none: tx('أضف فترة واحدة على الأقل', 'Add at least one window'),
     time: tx('الوقت بصيغة 09:00', 'Time as 09:00'), order: tx('النهاية بعد البداية', 'End after start'), cap: tx('السعة من 1 إلى 500', 'Capacity from 1 to 500'),
@@ -38,10 +39,9 @@ export default function SlotsScreen({ id }: { id: FreeAppId }) {
 
   const results = (
     <Results items={[
-      { label: tx('محجوز في الأيام القادمة', 'Booked, coming days'), value: `${fill.booked} / ${fill.capacity}`, hint: tx('من الطلبات القائمة، للفترات المعروضة الآن', 'From standing orders, for the windows offered now') },
+      { label: tx('مواعيد قادمة محجوزة', 'Upcoming booked slots'), value: upcomingAll.length, hint: tx('من الطلبات القائمة غير الملغاة', 'From standing, uncancelled orders') },
+      { label: tx('الأماكن المحجوزة من الأيام المعروضة الآن', 'Places booked, days open now'), value: `${fill.booked} / ${fill.capacity}` },
       { label: tx('فترات ممتلئة', 'Full windows'), value: fill.fullWindows },
-      { label: tx('فترات معروضة', 'Windows offered'), value: fill.windows },
-      { label: tx('طلبات بموعد', 'Orders with a slot'), value: Object.values(recs).filter((r) => r.slot && isLive(r.ref, orders)).length },
     ]} />
   );
 
@@ -52,12 +52,12 @@ export default function SlotsScreen({ id }: { id: FreeAppId }) {
           action={<Button size="sm" variant="secondary" onClick={addWin} disabled={s.windows.length >= 8}><Plus className="size-4" aria-hidden="true" />{tx('فترة', 'Window')}</Button>} />
         <ul className="space-y-2 px-5 pb-4">
           {s.windows.map((w, i) => (
-            <li key={w.id} className={cn('grid grid-cols-[1fr_1fr_5rem_auto] items-end gap-2 rounded-xl bg-surface-2 p-3', probs.win[w.id] && 'ring-1 ring-red-500/60')}>
+            <li key={w.id} className={cn('grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 rounded-xl bg-surface-2 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5rem_auto]', probs.win[w.id] && 'ring-1 ring-red-500/60')}>
               <Field id={`sl-f-${w.id}`} label={tx('من', 'From')}>{(p) => <Input {...p} type="time" dir="ltr" value={w.from} onChange={(e) => setWin(w.id, { from: e.target.value })} />}</Field>
               <Field id={`sl-t-${w.id}`} label={tx('إلى', 'To')}>{(p) => <Input {...p} type="time" dir="ltr" value={w.to} onChange={(e) => setWin(w.id, { to: e.target.value })} />}</Field>
-              <Field id={`sl-c-${w.id}`} label={tx('السعة', 'Capacity')}>{(p) => <NumInput {...p} value={w.cap} onChange={(n) => setWin(w.id, { cap: n })} />}</Field>
+              <Field id={`sl-c-${w.id}`} label={tx('السعة', 'Capacity')} className="col-span-2 sm:col-span-1">{(p) => <NumInput {...p} value={w.cap} onChange={(n) => setWin(w.id, { cap: n })} />}</Field>
               <IconButton label={tx(`احذف الفترة ${i + 1}`, `Remove window ${i + 1}`)} onClick={() => d.set({ windows: s.windows.filter((x) => x.id !== w.id) })}><Trash2 className="size-4" aria-hidden="true" /></IconButton>
-              {probs.win[w.id] && <p className="col-span-4 text-xs font-medium text-red-600 dark:text-red-400">{errText[probs.win[w.id]]}</p>}
+              {probs.win[w.id] && <p className="col-span-full text-xs font-medium text-red-600 dark:text-red-400">{errText[probs.win[w.id]]}</p>}
             </li>
           ))}
           {!s.windows.length && <li className="text-sm font-medium text-red-600 dark:text-red-400">{errText.none}</li>}

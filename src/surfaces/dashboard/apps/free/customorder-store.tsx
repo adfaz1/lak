@@ -192,7 +192,7 @@ function RequestStatus({ id }: { id: string }) {
             <dl className="space-y-1.5 text-sm">
               <div className="flex justify-between gap-3"><dt className="text-muted">{tx(`${r.quote.qty} × سعر القطعة`, `${r.quote.qty} × unit price`)}</dt><dd><Money v={r.quote.unit} /></dd></div>
               <div className="flex justify-between gap-3"><dt className="text-muted">{tx('التوصيل', 'Delivery')}</dt><dd>{r.quote.freeShipping ? tx('مجاني', 'Free') : tx('حسب مدينتك', 'By your city')}</dd></div>
-              <div className="flex justify-between gap-3 border-t border-border pt-2 text-base font-semibold"><dt>{tx('الإجمالي شامل الضريبة', 'Total incl. VAT')}</dt><dd><Money v={quoteTotal(r.quote)} /></dd></div>
+              <div className="flex justify-between gap-3 border-t border-border pt-2 text-base font-semibold"><dt>{r.quote.freeShipping ? tx('الإجمالي شامل الضريبة', 'Total incl. VAT') : tx('الإجمالي قبل التوصيل، شامل الضريبة', 'Total before delivery, incl. VAT')}</dt><dd><Money v={quoteTotal(r.quote)} /></dd></div>
             </dl>
             <p className="text-xs text-muted">{tx(`صالح حتى ${r.quote.validUntil} · الدفع ${r.quote.pay === 'cod' ? 'عند الاستلام' : 'برابط دفع يصلك بعد القبول'}`, `Valid until ${r.quote.validUntil} · Pay ${r.quote.pay === 'cod' ? 'on delivery' : 'by a payment link sent after you accept'}`)}</p>
             {st === 'expired' ? <Alert tone="warn" title={tx('انتهت صلاحية العرض', 'This quote has expired')}>{tx('تواصل مع المتجر لعرض جديد.', 'Contact the store for a new quote.')}</Alert> : <>

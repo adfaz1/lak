@@ -60,14 +60,14 @@ export default function BadgesScreen({ id }: { id: FreeAppId }) {
       {section('new', label.new, tx('لا تاريخ إنشاء في الكتالوج، فالتطبيق يسجّل يوم ظهور المنتج في متجرك بعد التثبيت. المنتجات الموجودة قبل التثبيت لا تُعد جديدة إلا بتاريخ إطلاق تكتبه.', 'The catalogue has no creation date, so the app records the day a product appears in your store after install. Products from before install are never new unless you enter their launch date.'),
         <div className="space-y-4">
           <Field label={tx('جديد لمدة (أيام)', 'New for (days)')} error={err('newDays')} className="sm:max-w-xs">{(p) => <NumInput {...p} value={s.newDays} onChange={(n) => d.set({ newDays: n })} />}</Field>
-          <div className="flex flex-wrap items-end gap-3 rounded-xl bg-surface-2 p-3">
-            <Field label={tx('تاريخ إطلاق منتج', 'A product’s launch date')} className="min-w-0 flex-1">{(p) => (
+          <div className="grid gap-3 rounded-xl bg-surface-2 p-3 sm:flex sm:flex-wrap sm:items-end">
+            <Field label={tx('تاريخ إطلاق منتج', 'A product’s launch date')} className="min-w-0 sm:flex-1">{(p) => (
               <Select {...p} value={pick} onChange={(e) => setPick(e.target.value)}>
                 <option value="">{tx('اختر منتجًا', 'Choose a product')}</option>
                 {products.filter((p) => p.status === 'active').map((p) => <option key={p.id} value={p.id}>{p.name[lang]}</option>)}
               </Select>
             )}</Field>
-            <Field label={tx('التاريخ', 'Date')} className="w-40">{(p) => <Input {...p} type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} />}</Field>
+            <Field label={tx('التاريخ', 'Date')} className="sm:w-40">{(p) => <Input {...p} type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} />}</Field>
             <Button variant="secondary" disabled={!pick || !date || date > today} onClick={() => { d.set({ added: { ...s.added, [pick]: date } }); setPick(''); }}>{tx('أضف', 'Add')}</Button>
           </div>
           {err('date') && <p className="text-xs font-medium text-red-600 dark:text-red-400">{err('date')}</p>}

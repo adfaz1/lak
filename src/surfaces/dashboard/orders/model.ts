@@ -200,9 +200,11 @@ export function nextAction(o: Order): Next {
  * `scheduled` = a service or booking among them), or both (`mixed`: only the shippable lines are fulfilled and shipped).
  */
 export function deliveryOf(o: Pick<Order, 'items'>): 'ship' | 'digital' | 'scheduled' | 'mixed' {
-  const none = o.items.filter((it) => it.noShip);
+  // The gift-wrap fee line is a service charge on the parcel, not a separate thing to deliver.
+  const items = o.items.filter((it) => it.sku !== 'GIFT-WRAP');
+  const none = items.filter((it) => it.noShip);
   if (!none.length) return 'ship';
-  if (none.length < o.items.length) return 'mixed';
+  if (none.length < items.length) return 'mixed';
   return none.some((it) => it.noShip === 'service' || it.noShip === 'booking') ? 'scheduled' : 'digital';
 }
 
@@ -352,7 +354,7 @@ export const canRefundOrder = (o: Order) => !o.cancelled && canRefund(o) && refu
 /* ---------- Bulk (extended) ---------- */
 
 export type OpsBulk = BulkAction | 'labels' | 'shipped' | 'invoices' | 'export';
-export type OpsIneligible = Ineligible | 'cancelled' | 'needsLocation' | 'noLabel' | 'verifying';
+export type OpsIneligible = Ineligible | 'cancelled' | 'needsLocation' | 'noLabel' | 'verifying' | 'onHold';
 
 /** Why an order cannot take a bulk action. Export takes everything; invoices need a sale that is or will be collected. */
 export function opsBulkReason(o: Order, action: OpsBulk): OpsIneligible | null {
@@ -370,12 +372,13 @@ export function opsBulkReason(o: Order, action: OpsBulk): OpsIneligible | null {
   return null;
 }
 
-export function opsEligibility(orders: Order[], action: OpsBulk) {
+/** `held` marks orders held by an app (suspicious-order filter, cash-on-delivery confirmation); only printing and export may touch them. */
+export function opsEligibility(orders: Order[], action: OpsBulk, held: (o: Order) => boolean = () => false) {
   const eligible: Order[] = [];
   const reasons: Partial<Record<OpsIneligible, number>> = {};
   const samples: Partial<Record<OpsIneligible, string[]>> = {};
   for (const o of orders) {
-    const r = opsBulkReason(o, action);
+    const r: OpsIneligible | null = action !== 'slips' && held(o) ? 'onHold' : opsBulkReason(o, action);
     if (!r) { eligible.push(o); continue; }
     reasons[r] = (reasons[r] ?? 0) + 1;
     const l = (samples[r] ??= []);

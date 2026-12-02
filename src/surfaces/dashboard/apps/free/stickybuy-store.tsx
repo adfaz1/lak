@@ -18,13 +18,20 @@ export function useSticky(): StickySettings | null {
 
 function useInView(ref: RefObject<HTMLElement>, on: boolean): boolean {
   const [inView, setInView] = useState(true);
+  // The page can mount the button after a first render (loading state), so the element is re-checked each render.
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  useEffect(() => { if (ref.current !== el) setEl(ref.current); });
   useEffect(() => {
-    const el = ref.current;
-    if (!on || !el || typeof IntersectionObserver === 'undefined') return;
-    const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting || e.boundingClientRect.top > window.innerHeight), { threshold: 0 });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [ref, on]);
+    if (!on || !el) return;
+    // «Out of view» = scrolled past (above the screen); below the screen it hasn't been reached yet.
+    let raf = 0;
+    const check = () => { raf = 0; setInView(el.getBoundingClientRect().bottom > 0); };
+    const onScroll = () => { if (!raf) raf = window.requestAnimationFrame(check); };
+    check();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); if (raf) window.cancelAnimationFrame(raf); };
+  }, [el, on]);
   return inView;
 }
 function useWidth(): number {
