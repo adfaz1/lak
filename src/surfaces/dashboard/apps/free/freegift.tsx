@@ -27,7 +27,8 @@ export default function FreeGiftScreen({ id }: { id: FreeAppId }) {
   const gp = products.find((p) => p.id === s.productId);
   const skus = gp ? giftSkus(gp) : [];
   const stock = s.sku ? sellable(levels, s.sku) : 0;
-  const given = s.sku ? giftsGiven(ordersStore.use(), s.sku) : { orders: 0, pieces: 0 };
+  const orders = ordersStore.use();
+  const given = s.sku ? giftsGiven(orders, s.sku) : { orders: 0, pieces: 0 };
   const errText: Record<GiftError, string> = { gift: tx('اختر منتج الهدية وخياره', 'Choose the gift product and option'), min: tx('اكتب مبلغًا صحيحًا (ريال واحد على الأقل)', 'Enter a valid amount (at least SAR 1)'), trigger: tx('اختر منتجًا واحدًا على الأقل', 'Choose at least one product'), self: tx('اختر منتجًا غير منتج الهدية', 'Choose a product other than the gift') };
 
   const results = (
@@ -44,7 +45,7 @@ export default function FreeGiftScreen({ id }: { id: FreeAppId }) {
       <Card aria-labelledby="fg-gift">
         <CardHeader id="fg-gift" title={tx('الهدية', 'The gift')} hint={<InfoHint>{tx('منتج من مخزونك؛ يُضاف بسعر صفر ويُحجز مخزونه عند الدفع.', 'A product from your stock; added at no price, its stock is held at payment.')}</InfoHint>} />
         <div className="grid gap-3 px-5 pb-5 sm:grid-cols-2">
-          <Field label={tx('المنتج', 'Product')} error={errs.includes('gift') && !s.productId ? errText.gift : null}>{(p) => (
+          <Field label={tx('المنتج', 'Product')} error={errs.includes('gift') && !s.productId && d.dirty ? errText.gift : null}>{(p) => (
             <Select {...p} value={s.productId} onChange={(e) => { const np = products.find((x) => x.id === e.target.value); d.set({ productId: e.target.value, sku: np ? giftSkus(np)[0]?.sku ?? '' : '' }); }}>
               <option value="">{tx('اختر منتجًا', 'Choose a product')}</option>
               {products.map((p) => <option key={p.id} value={p.id}>{p.name[lang]}</option>)}

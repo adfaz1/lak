@@ -16,6 +16,8 @@ import { BUILT, SECTIONS } from './pages';
 import { useReviewMode } from '../../core/review';
 import { matchTool } from './model/tools';
 import { pushRecentTool } from './prefs';
+// Webhook events fire for changes made in the dashboard as well as in the store.
+import './apps/free/webhooks-runtime';
 import '../../ds/lak.css';
 
 const hrefOf = (r: Route) => dhref(r.path.join('/'), Object.fromEntries(r.query.entries()));

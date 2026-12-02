@@ -1,6 +1,7 @@
 // Registry of every merchant tool the dashboard offers. One source for the global search, the tool
 // directory, favourites and recents. A tool is a place the merchant can open (a section, a tab, a
 // saved view or a flow), not a button inside a page. Sections add their tools here as they are built.
+import { FREE_APPS } from '../apps/free/registry';
 import type { L } from '../../merchant/domain';
 import { canSee, type Page, type Role } from '../../merchant/perms';
 
@@ -248,6 +249,8 @@ export const TOOLS: Tool[] = [
   t('ads-tracking', 'customers', 'أدوات التتبع (بكسل)', 'Tracking tools (pixels)', 'معرّف البكسل وCAPI لكل منصة', 'Pixel and CAPI IDs per platform', 'pixel capi tracking conversions api snap pixel tiktok pixel meta pixel google tag بكسل تتبع', 'ads/tracking', undefined, GROWTH),
   t('ads-feed', 'customers', 'كتالوج المنتجات للمنصات', 'Product catalogue feed', 'رابط سري بمنتجاتك يُجدَّد ويُلغى', 'A secret feed of your products you can renew or revoke', 'catalog feed xml product feed catalogue كتالوج رابط منتجات', 'ads/feed', undefined, GROWTH),
   t('utm-links', 'customers', 'روابط UTM', 'UTM links', 'أنشئ رابط حملة وقِس طلباته', 'Make a campaign link and measure its orders', 'utm link builder campaign tracking رابط تتبع حملة', 'ads/links', undefined, GROWTH),
+  // Every free LAK app is a tool too, so search and the directory find it by name or purpose.
+  ...FREE_APPS.map((a) => t(`app-${a.id}`, 'team', a.name.ar, a.name.en, a.pitch.ar, a.pitch.en, `app تطبيق ${a.permissions.map((p) => `${p.ar} ${p.en}`).join(' ')}`, `apps/free/${a.id}`)),
 ];
 
 export const toolById = (id: string): Tool | undefined => TOOLS.find((x) => x.id === id);

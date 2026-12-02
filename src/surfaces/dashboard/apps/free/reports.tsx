@@ -56,7 +56,7 @@ function Screen({ id }: { id: FreeAppId }) {
     toast({ tone: 'ok', text: tx('سُجّل الإرسال التجريبي. لا يخرج بريد فعلي من هذه المعاينة.', 'Test recorded. No real email leaves this preview.') });
   };
   const toggle = (m: MetricId, on: boolean) => f.set({ metrics: on ? METRICS.filter((x) => x === m || d.metrics.includes(x)) : d.metrics.filter((x) => x !== m) });
-  const E = (e: string) => errs.includes(e as never);
+  const E = (e: string) => f.dirty && errs.includes(e as never);
 
   return (
     <div className="space-y-4">

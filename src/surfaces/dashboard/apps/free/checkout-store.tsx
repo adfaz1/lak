@@ -28,7 +28,7 @@ export function useAddOnTotals(base: Totals, ships: boolean): Totals {
   const apps = freeAppsStore.use();
   const co = checkoutStore.use();
   const pick = checkoutPickStore.use();
-  return applyAddOns(base, addOnsFor(base, { gift: co.gift, sid: co.sessionId, ships }, apps, pick));
+  return applyAddOns(base, addOnsFor(base, { gift: co.gift, sid: co.sessionId, ships, cod: co.method === 'cod' }, apps, pick));
 }
 
 /** The checkout's gift tick: «Gift wrap it (+fee)» when the gift-wrap app is on, else the store's own label. */
@@ -58,7 +58,7 @@ export function RoundUpOption({ totals }: { totals: Totals }) {
   const apps = freeAppsStore.use();
   const co = checkoutStore.use();
   const pick = pickFor(co.sessionId, checkoutPickStore.use());
-  if (!roundOn(apps)) return null;
+  if (!roundOn(apps) || co.method === 'cod') return null;
   const r = roundOf(apps);
   const before = stripAddOns(totals).total + (totals.wrap ?? 0);
   const d = roundUp(before, r.step);

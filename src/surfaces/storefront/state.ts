@@ -140,7 +140,7 @@ export function buildDraft(): Draft {
     shipMethod: chosen,
     ref: nextStoreRef(merchantOrders.get(), ordersStore.get()),
     // Gift wrap and round-up donation (free apps), on the totals of this bag, delivery and payment method.
-    addOns: addOnsFor(computeTotals(lines, { discount, ship: chosen, freeShip: deals.freeShip, cod: co.method === 'cod', codFee: cfg.codFee }), { gift: co.gift, sid: co.sessionId, ships: needs.address }),
+    addOns: addOnsFor(computeTotals(lines, { discount, ship: chosen, freeShip: deals.freeShip, cod: co.method === 'cod', codFee: cfg.codFee }), { gift: co.gift, sid: co.sessionId, ships: needs.address, cod: co.method === 'cod' }),
   };
 }
 

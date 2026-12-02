@@ -55,10 +55,13 @@ export const checkoutPickStore = createStore.key('storefront.freeApps.checkout')
 export const pickFor = (sid: string, p: CheckoutPick = checkoutPickStore.get()): CheckoutPick => (p.sid === sid ? p : { sid, roundup: false });
 export const setPick = (sid: string, patch: Partial<CheckoutPick>) => checkoutPickStore.set((p) => ({ ...pickFor(sid, p), ...patch, sid }));
 
-/** Gift wrap and donation for a checkout: wrap needs the shopper's gift tick and something that ships. */
-export function addOnsFor(base: Totals, ctx: { gift: boolean; sid: string; ships: boolean }, apps: Apps = freeAppsStore.get(), pick: CheckoutPick = checkoutPickStore.get()): AddOns {
+/**
+ * Gift wrap and donation for a checkout: wrap needs the shopper's gift tick and something that ships. The donation is
+ * offered only with online payment: a courier collecting cash would collect the order total, which leaves it out.
+ */
+export function addOnsFor(base: Totals, ctx: { gift: boolean; sid: string; ships: boolean; cod?: boolean }, apps: Apps = freeAppsStore.get(), pick: CheckoutPick = checkoutPickStore.get()): AddOns {
   const wrap = isOn(apps, 'giftwrap') && ctx.gift && ctx.ships ? wrapOf(apps).fee : 0;
-  const donation = roundOn(apps) && pickFor(ctx.sid, pick).roundup ? roundUp(stripAddOns(base).total + wrap, roundOf(apps).step) : 0;
+  const donation = roundOn(apps) && !ctx.cod && pickFor(ctx.sid, pick).roundup ? roundUp(stripAddOns(base).total + wrap, roundOf(apps).step) : 0;
   return { ...(wrap ? { wrap } : {}), ...(donation ? { donation, donationTo: roundOf(apps).charity.trim() } : {}) };
 }
 
