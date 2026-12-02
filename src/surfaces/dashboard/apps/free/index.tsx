@@ -10,11 +10,13 @@ import { Badge, Button, Card, CardHeader, EmptyState, LinkButton, Skeleton, cn, 
 import { Alert, Modal, PageHeader, SearchInput, useToast } from '../../../../ds/kit';
 import { HubTabs } from '../hub';
 import { FREE_APPS, FREE_CATS, freeAppById, freeAppsStore, type FreeApp, type FreeAppId } from './registry';
-import { SCREENS } from './screens';
+import { SCREENS, hasScreen } from './screens';
 import { AppIcon } from './icons';
 import { useRole, NoAccess } from '../../marketing/access';
 import { canSee } from '../../../merchant/perms';
 
+// Only finished apps (with their own settings screen) are listed.
+const READY = FREE_APPS.filter((a) => hasScreen(a.id));
 const fhref = (id?: string) => (id ? link(`/dashboard/apps/free/${id}`) : link('/dashboard/apps', { tab: 'free' }));
 
 export default function FreeApps({ route }: { route: Route }) {
@@ -30,15 +32,15 @@ function Catalogue() {
   const { lang } = useLang();
   const st = freeAppsStore.use();
   const [q, setQ] = useState('');
-  const list = FREE_APPS.filter((a) => !q.trim() || `${a.name.ar} ${a.name.en} ${a.pitch.ar} ${a.pitch.en}`.toLowerCase().includes(q.trim().toLowerCase()));
-  const installed = FREE_APPS.filter((a) => st[a.id]);
+  const list = READY.filter((a) => !q.trim() || `${a.name.ar} ${a.name.en} ${a.pitch.ar} ${a.pitch.en}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const installed = READY.filter((a) => st[a.id]);
   return (
     <div className="space-y-6">
       <PageHeader title={tx('التطبيقات', 'Apps')} description={tx('تطبيقات «لك» المجانية: تثبّت بضغطة، وتُدار من مكان واحد', 'LAK’s free apps: install in one click, manage in one place')} />
       <HubTabs current="free" />
       <Card className="flex flex-wrap items-center gap-3 p-4">
         <span className="grid size-10 place-items-center rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"><Gift className="size-5" aria-hidden="true" /></span>
-        <p className="min-w-0 flex-1 text-sm text-muted">{tx(`${FREE_APPS.length} تطبيقًا مجانيًا من «لك» دون اشتراك. ثبّت منها ${installed.length}.`, `${FREE_APPS.length} free LAK apps, no subscription. ${installed.length} installed.`)}</p>
+        <p className="min-w-0 flex-1 text-sm text-muted">{tx(`${READY.length} ${READY.length <= 10 ? 'تطبيقات مجانية' : 'تطبيقًا مجانيًا'} من «لك» دون اشتراك. ثبّت منها ${installed.length}.`, `${READY.length} free LAK apps, no subscription. ${installed.length} installed.`)}</p>
         <div className="flex w-full sm:w-auto sm:max-w-xs sm:flex-1"><SearchInput value={q} onChange={setQ} placeholder={tx('ابحث في التطبيقات', 'Search apps')} /></div>
       </Card>
       {list.length === 0 ? <Card><EmptyState icon={<Search className="size-6" aria-hidden="true" />} title={tx('لا تطبيق بهذا الاسم', 'No app by that name')} /></Card> : FREE_CATS.map((c) => {
