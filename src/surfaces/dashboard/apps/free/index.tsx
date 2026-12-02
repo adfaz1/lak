@@ -11,6 +11,7 @@ import { Alert, Modal, PageHeader, SearchInput, useToast } from '../../../../ds/
 import { HubTabs } from '../hub';
 import { FREE_APPS, FREE_CATS, freeAppById, freeAppsStore, type FreeApp, type FreeAppId } from './registry';
 import { SCREENS } from './screens';
+import { AppIcon } from './icons';
 import { useRole, NoAccess } from '../../marketing/access';
 import { canSee } from '../../../merchant/perms';
 
@@ -37,7 +38,7 @@ function Catalogue() {
       <HubTabs current="free" />
       <Card className="flex flex-wrap items-center gap-3 p-4">
         <span className="grid size-10 place-items-center rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"><Gift className="size-5" aria-hidden="true" /></span>
-        <p className="min-w-0 flex-1 text-sm text-muted">{tx(`١٠ تطبيقات مجانية من «لك» دون اشتراك. ثبّت منها ${installed.length}.`, `10 free LAK apps, no subscription. ${installed.length} installed.`)}</p>
+        <p className="min-w-0 flex-1 text-sm text-muted">{tx(`${FREE_APPS.length} تطبيقًا مجانيًا من «لك» دون اشتراك. ثبّت منها ${installed.length}.`, `${FREE_APPS.length} free LAK apps, no subscription. ${installed.length} installed.`)}</p>
         <div className="flex w-full sm:w-auto sm:max-w-xs sm:flex-1"><SearchInput value={q} onChange={setQ} placeholder={tx('ابحث في التطبيقات', 'Search apps')} /></div>
       </Card>
       {list.length === 0 ? <Card><EmptyState icon={<Search className="size-6" aria-hidden="true" />} title={tx('لا تطبيق بهذا الاسم', 'No app by that name')} /></Card> : FREE_CATS.map((c) => {
@@ -61,8 +62,9 @@ function AppCard({ app }: { app: FreeApp }) {
   const Arrow = lang === 'ar' ? ArrowLeft : ArrowRight;
   return (
     <a href={fhref(app.id)} className="group flex h-full flex-col gap-3 rounded-2xl border border-border bg-surface p-4 transition-colors hover:border-brand-300">
-      <div className="flex items-start justify-between gap-2">
-        <span className="font-semibold text-fg">{app.name[lang]}</span>
+      <div className="flex items-start gap-3">
+        <AppIcon id={app.id} cat={app.cat} />
+        <span className="min-w-0 flex-1 pt-0.5 font-semibold leading-snug text-fg">{app.name[lang]}</span>
         {st ? <Badge tone={st.on ? 'green' : 'gray'}>{st.on ? tx('مفعّل', 'On') : tx('موقوف', 'Paused')}</Badge> : <Badge tone="brand">{tx('مجاني', 'Free')}</Badge>}
       </div>
       <p className="flex-1 text-sm text-muted">{app.pitch[lang]}</p>
@@ -98,6 +100,7 @@ function Detail({ id }: { id: string }) {
   };
   return (
     <div className="space-y-6">
+      <div className="flex items-center gap-3"><AppIcon id={app.id as FreeAppId} cat={app.cat} size="lg" /><span className="text-xs font-semibold text-muted">{tx('تطبيق مجاني من «لك»', 'Free LAK app')}</span></div>
       <PageHeader back={{ href: fhref(), label: tx('التطبيقات المجانية', 'Free apps') }} title={app.name[lang]} description={app.pitch[lang]}
         actions={inst
           ? <div className="flex gap-2"><Button variant="secondary" onClick={toggle}>{inst.on ? <Pause className="size-4" aria-hidden="true" /> : <Play className="size-4" aria-hidden="true" />}{inst.on ? tx('إيقاف مؤقت', 'Pause') : tx('تشغيل', 'Resume')}</Button><Button variant="ghost" onClick={() => setDialog('remove')}><Trash2 className="size-4" aria-hidden="true" />{tx('إزالة', 'Remove')}</Button></div>

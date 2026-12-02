@@ -6,7 +6,15 @@ import type { L } from '../../../merchant/domain';
 
 export type FreeAppId =
   | 'whatsapp' | 'livechat' | 'popup' | 'bar' | 'upsell'
-  | 'proof' | 'google' | 'accounting' | 'currency' | 'qr';
+  | 'proof' | 'google' | 'accounting' | 'currency' | 'qr'
+  // Product page
+  | 'volume' | 'freegift' | 'compare' | 'recent' | 'stickybuy' | 'fitfinder' | 'badges' | 'shiptoday'
+  // Checkout & orders
+  | 'giftwrap' | 'roundup' | 'slots' | 'minorder' | 'codconfirm' | 'fraud' | 'customorder'
+  // Marketing & messages
+  | 'sms' | 'newsletter' | 'faq' | 'reviewask' | 'referral' | 'linkbio' | 'nps'
+  // Operations & insight
+  | 'seocheck' | 'health' | 'barcodes' | 'purchase' | 'reports' | 'backup' | 'hours' | 'webhooks';
 
 export type FreeCat = 'messages' | 'conversion' | 'insight' | 'ops';
 
@@ -62,6 +70,71 @@ export const FREE_APPS: FreeApp[] = [
     storeEffects: [l('اختيار العملة في رأس المتجر مع تنبيه أن الدفع بالريال', 'A currency picker in the header, noting payment is in SAR')] },
   { id: 'qr', cat: 'insight', name: l('رموز QR وروابط مختصرة', 'QR codes & short links'), pitch: l('لكل لوحة محل أو منشور أو مؤثر رابط يُقاس أثره', 'A measurable link for every shop sign, flyer or influencer'),
     permissions: [l('إنشاء روابط تؤدي لمتجرك وقراءة الطلبات المنسوبة إليها', 'Create links to your store and read orders attributed to them')], storeEffects: [] },
+
+  // ---- Product page ----
+  { id: 'volume', cat: 'conversion', name: l('اشترِ أكثر وفّر أكثر', 'Buy more, save more'), pitch: l('خصومات بالكمية تظهر في صفحة المنتج وتُطبَّق في الحقيبة', 'Quantity discounts shown on the product page and applied in the bag'),
+    permissions: [l('قراءة المنتجات والأسعار', 'Read products and prices'), l('تطبيق خصم في الحقيبة', 'Apply a discount in the bag')], storeEffects: [l('جدول «كلما زادت الكمية قلّ السعر» في صفحة المنتج', 'A “more for less” table on product pages')] },
+  { id: 'freegift', cat: 'conversion', name: l('هدية مع الطلب', 'Free gift with order'), pitch: l('هدية تلقائية عند تجاوز مبلغ أو شراء منتج معين', 'An automatic gift above an amount or with a product'),
+    permissions: [l('إضافة منتج مجاني للحقيبة وحجز مخزونه', 'Add a free product to the bag and reserve its stock')], storeEffects: [l('تنبيه «باقي X وتحصل على هدية» وإضافة الهدية للحقيبة', '“X more for a gift” and the gift added to the bag')] },
+  { id: 'compare', cat: 'conversion', name: l('مقارنة المنتجات', 'Compare products'), pitch: l('يقارن العميل حتى ٤ منتجات جنبًا إلى جنب', 'Shoppers compare up to 4 products side by side'),
+    permissions: [l('قراءة المنتجات ومواصفاتها', 'Read products and their details')], storeEffects: [l('زر «قارن» وصفحة مقارنة', 'A “Compare” button and a compare page')] },
+  { id: 'recent', cat: 'conversion', name: l('شوهد مؤخرًا', 'Recently viewed'), pitch: l('يعيد للعميل ما تصفّحه ليكمل الشراء', 'Brings back what the shopper browsed so they can finish buying'),
+    permissions: [l('حفظ المنتجات التي شاهدها الزائر في جهازه فقط', 'Remember viewed products on the visitor’s device only')], storeEffects: [l('قسم «شاهدته مؤخرًا» في الرئيسية وصفحة المنتج', 'A “Recently viewed” row on home and product pages')] },
+  { id: 'stickybuy', cat: 'conversion', name: l('زر شراء ثابت', 'Sticky buy button'), pitch: l('زر الإضافة للحقيبة يبقى ظاهرًا أثناء التمرير على الجوال', 'Add to bag stays visible while scrolling on phones'),
+    permissions: [l('تعديل عرض صفحة المنتج', 'Change the product page layout')], storeEffects: [l('شريط سفلي بالسعر وزر الإضافة على الجوال', 'A bottom bar with price and add-to-bag on phones')] },
+  { id: 'fitfinder', cat: 'conversion', name: l('مساعد المقاس', 'Size advisor'), pitch: l('يقترح المقاس من الطول والوزن وجدول المقاسات', 'Suggests a size from height, weight and your size chart'),
+    permissions: [l('قراءة جداول المقاسات', 'Read size charts')], storeEffects: [l('«اعرف مقاسك» بجانب اختيار المقاس', '“Find my size” next to the size picker')] },
+  { id: 'badges', cat: 'conversion', name: l('شارات المنتجات', 'Product badges'), pitch: l('شارات تلقائية صادقة: جديد، الأكثر مبيعًا، خصم، قارب على النفاد', 'Honest automatic badges: new, best seller, on sale, almost gone'),
+    permissions: [l('قراءة المنتجات والطلبات والمخزون', 'Read products, orders and stock')], storeEffects: [l('شارة على صورة المنتج في القوائم والصفحة', 'A badge on product images in lists and pages')] },
+  { id: 'shiptoday', cat: 'conversion', name: l('اطلب الآن يُشحن اليوم', 'Order now, ships today'), pitch: l('عدّاد حتى آخر موعد للتجهيز اليوم من إعدادات الشحن', 'A countdown to today’s dispatch cut-off from your shipping settings'),
+    permissions: [l('قراءة وعود التوصيل وساعات العمل', 'Read delivery promises and working hours')], storeEffects: [l('«اطلب خلال ساعتين ويُشحن اليوم» في صفحة المنتج', '“Order within 2 h, ships today” on product pages')] },
+  // ---- Checkout & orders ----
+  { id: 'giftwrap', cat: 'ops', name: l('تغليف الهدايا ورسالة الإهداء', 'Gift wrap & message'), pitch: l('تغليف برسوم تحددها ورسالة تُطبع في قائمة التجهيز', 'Wrapping at a fee you set and a message printed on the packing slip'),
+    permissions: [l('إضافة خيار في إتمام الطلب', 'Add an option at checkout'), l('إضافة سطر في الطلب وقائمة التجهيز', 'Add a line to the order and packing slip')], storeEffects: [l('«غلّفه كهدية» في إتمام الطلب', '“Gift wrap it” at checkout')] },
+  { id: 'roundup', cat: 'ops', name: l('التقريب للخير', 'Round up for charity'), pitch: l('يقرّب العميل مبلغ طلبه تبرعًا لجهة تختارها أنت', 'Shoppers round up their order as a donation to a charity you choose'),
+    permissions: [l('إضافة مبلغ اختياري في إتمام الطلب', 'Add an optional amount at checkout')], storeEffects: [l('خيار «قرّب المبلغ للتبرع» في إتمام الطلب', 'A “round up to donate” option at checkout')] },
+  { id: 'slots', cat: 'ops', name: l('موعد التوصيل', 'Delivery slots'), pitch: l('يختار العميل يوم وفترة التوصيل حسب سعتك', 'Shoppers pick a delivery day and window within your capacity'),
+    permissions: [l('إضافة اختيار في إتمام الطلب', 'Add a choice at checkout'), l('قراءة الطلبات لحساب السعة', 'Read orders to count capacity')], storeEffects: [l('اختيار الموعد في إتمام الطلب', 'A slot picker at checkout')] },
+  { id: 'minorder', cat: 'ops', name: l('الحد الأدنى للطلب', 'Minimum order'), pitch: l('حد أدنى للمبلغ أو الكمية برسالة واضحة', 'A minimum amount or quantity with a clear message'),
+    permissions: [l('منع إتمام الطلب تحت الحد', 'Block checkout below the minimum')], storeEffects: [l('رسالة في الحقيبة توضح كم بقي', 'A message in the bag showing what is left')] },
+  { id: 'codconfirm', cat: 'ops', name: l('تأكيد الدفع عند الاستلام', 'Cash-on-delivery confirmation'), pitch: l('يطلب من العميل تأكيد طلبه قبل الشحن لتقليل الطلبات الملغاة', 'Asks the shopper to confirm before shipping to cut cancelled orders'),
+    permissions: [l('إرسال رسالة تأكيد للعميل', 'Send the shopper a confirmation message'), l('تعليق تجهيز الطلب حتى التأكيد', 'Hold fulfilment until confirmed')], storeEffects: [l('صفحة تأكيد يصلها العميل برابط', 'A confirmation page reached by a link')] },
+  { id: 'fraud', cat: 'ops', name: l('فلتر الطلبات المشبوهة', 'Suspicious order filter'), pitch: l('قواعد تكشف الطلبات المكررة والمخاطرة قبل تجهيزها', 'Rules that flag duplicate and risky orders before fulfilment'),
+    permissions: [l('قراءة الطلبات والعملاء', 'Read orders and customers'), l('وسم الطلبات وتعليقها', 'Tag and hold orders')], storeEffects: [] },
+  { id: 'customorder', cat: 'ops', name: l('طلبات خاصة وعروض أسعار', 'Custom requests & quotes'), pitch: l('نموذج يطلب فيه العميل منتجًا خاصًا وترد بعرض سعر', 'A form for special requests that you answer with a quote'),
+    permissions: [l('استقبال طلبات في صندوق خدمة العملاء', 'Receive requests in the service inbox'), l('إنشاء طلب يدوي من العرض المقبول', 'Create a manual order from an accepted quote')], storeEffects: [l('صفحة «اطلب منتجًا خاصًا»', 'A “Request something special” page')] },
+  // ---- Marketing & messages ----
+  { id: 'sms', cat: 'messages', name: l('رسائل نصية SMS', 'SMS messages'), pitch: l('رسائل الطلب والتذكيرات عبر SMS بقوالبك واسم مرسل معتمد', 'Order and reminder texts with your templates and an approved sender name'),
+    permissions: [l('إرسال رسائل للعملاء الموافقين', 'Text consenting customers')], storeEffects: [], external: l('اسم مرسل معتمد من مزوّد رسائل', 'An approved sender name from an SMS provider') },
+  { id: 'newsletter', cat: 'messages', name: l('النشرة البريدية', 'Email newsletter'), pitch: l('رسائل بريدية للمشتركين بمحرر بسيط ومعاينة ونتائج', 'Emails to subscribers with a simple editor, preview and results'),
+    permissions: [l('إرسال بريد للعملاء الموافقين', 'Email consenting customers')], storeEffects: [l('رابط إلغاء الاشتراك في كل رسالة', 'An unsubscribe link in every email')] },
+  { id: 'faq', cat: 'messages', name: l('الأسئلة الشائعة', 'FAQ'), pitch: l('أسئلة شائعة للمتجر ولكل منتج تقلّل الاستفسارات', 'Store and product FAQs that cut repeat questions'),
+    permissions: [l('إضافة محتوى لصفحات المتجر', 'Add content to store pages')], storeEffects: [l('صفحة أسئلة شائعة وقسم في صفحة المنتج', 'An FAQ page and a section on product pages')] },
+  { id: 'reviewask', cat: 'messages', name: l('طلب التقييم بعد التسليم', 'Review requests'), pitch: l('رسالة بعد التسليم تطلب التقييم مع حافز اختياري', 'A message after delivery asking for a review, with an optional reward'),
+    permissions: [l('قراءة الطلبات المسلّمة', 'Read delivered orders'), l('إرسال رسالة للعميل', 'Message the customer')], storeEffects: [l('صفحة تقييم سريعة من رابط الرسالة', 'A quick review page from the message link')] },
+  { id: 'referral', cat: 'messages', name: l('ادعُ صديقًا', 'Refer a friend'), pitch: l('العميل يدعو صديقه، يأخذ الصديق خصمًا ويأخذ الداعي مكافأة بعد الشراء', 'Customers invite friends: the friend gets a discount, the referrer a reward after purchase'),
+    permissions: [l('إنشاء كوبونات ومكافآت في المحفظة', 'Create coupons and wallet rewards')], storeEffects: [l('صفحة «ادعُ صديقًا» برابط لكل عميل', 'A “Refer a friend” page with a link per customer')] },
+  { id: 'linkbio', cat: 'insight', name: l('صفحة الروابط', 'Link-in-bio page'), pitch: l('صفحة روابط بهوية متجرك لإنستغرام وتيك توك وسناب', 'A branded links page for Instagram, TikTok and Snapchat'),
+    permissions: [l('إنشاء صفحة في متجرك', 'Create a page in your store')], storeEffects: [l('صفحة /links بهوية المتجر', 'A /links page in your brand')] },
+  { id: 'nps', cat: 'insight', name: l('استبيان رضا العملاء', 'Customer satisfaction survey'), pitch: l('سؤال واحد بعد التسليم يقيس الرضا ويُظهر أسباب عدم الرضا', 'One question after delivery to measure satisfaction and surface why'),
+    permissions: [l('قراءة الطلبات المسلّمة', 'Read delivered orders'), l('إنشاء حالة في صندوق الخدمة عند تقييم منخفض', 'Open an inbox case on a low score')], storeEffects: [l('صفحة استبيان قصيرة من رابط', 'A short survey page from a link')] },
+  // ---- Operations & insight ----
+  { id: 'seocheck', cat: 'insight', name: l('مدقق محركات البحث', 'SEO checker'), pitch: l('يجد العناوين والأوصاف والصور الناقصة ويصلحها دفعة واحدة', 'Finds missing titles, descriptions and alt text and fixes them in bulk'),
+    permissions: [l('قراءة وتعديل بيانات SEO للمنتجات والصفحات', 'Read and edit SEO data for products and pages')], storeEffects: [] },
+  { id: 'health', cat: 'insight', name: l('فحص المتجر', 'Store check-up'), pitch: l('تقرير جاهزية المتجر بخطوات إصلاح مرتبة بالأثر', 'A store readiness report with fixes ranked by impact'),
+    permissions: [l('قراءة إعدادات المتجر ومنتجاته', 'Read store settings and products')], storeEffects: [] },
+  { id: 'barcodes', cat: 'ops', name: l('ملصقات الباركود والأسعار', 'Barcode & price labels'), pitch: l('طباعة ملصقات باركود وأسعار للمنتجات والمتغيرات', 'Print barcode and price labels for products and variants'),
+    permissions: [l('قراءة المنتجات والمخزون', 'Read products and stock')], storeEffects: [] },
+  { id: 'purchase', cat: 'ops', name: l('طلبات الشراء من الموردين', 'Supplier purchase orders'), pitch: l('اقتراح كميات إعادة الطلب وإرسال طلب شراء ثم استلامه للمخزون', 'Suggested reorder quantities, a purchase order, and receiving into stock'),
+    permissions: [l('قراءة المبيعات والمخزون', 'Read sales and stock'), l('إضافة الكميات الواردة للمخزون', 'Add incoming stock')], storeEffects: [] },
+  { id: 'reports', cat: 'insight', name: l('تقارير مجدولة', 'Scheduled reports'), pitch: l('ملخص يومي أو أسبوعي بالبريد بالأرقام التي تهمك', 'A daily or weekly email with the numbers you care about'),
+    permissions: [l('قراءة الطلبات والمال والمخزون', 'Read orders, money and stock')], storeEffects: [] },
+  { id: 'backup', cat: 'ops', name: l('نسخة احتياطية للمتجر', 'Store backup'), pitch: l('تنزيل نسخة كاملة من منتجاتك وعملائك وطلباتك متى شئت', 'Download a full copy of products, customers and orders any time'),
+    permissions: [l('قراءة كل بيانات المتجر', 'Read all store data')], storeEffects: [] },
+  { id: 'hours', cat: 'ops', name: l('ساعات العمل والإجازات', 'Hours & holidays'), pitch: l('رسالة للعملاء وقبول أو إيقاف الطلبات في الإجازات', 'A shopper message and order acceptance during holidays'),
+    permissions: [l('عرض رسالة في المتجر وتعديل قبول الطلبات', 'Show a store message and change order acceptance')], storeEffects: [l('شريط «نحن في إجازة حتى…» وتوقيت التجهيز', 'A “We’re away until…” bar and dispatch timing')] },
+  { id: 'webhooks', cat: 'insight', name: l('الويب هوك للمطورين', 'Webhooks for developers'), pitch: l('أرسل أحداث المتجر لأنظمتك مع سجل وإعادة محاولة', 'Send store events to your systems with a log and retries'),
+    permissions: [l('إرسال بيانات الأحداث للعناوين التي تحددها', 'Send event data to addresses you set')], storeEffects: [] },
 ];
 
 export const freeAppById = (id: string) => FREE_APPS.find((a) => a.id === id);

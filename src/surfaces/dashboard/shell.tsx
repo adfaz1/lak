@@ -2,7 +2,7 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import {
   LayoutDashboard, ShoppingBag, Package, Warehouse, Users, BarChart3, Wallet, Megaphone,
-  Settings, LifeBuoy, LayoutGrid, Star, ListChecks, Sparkles, Inbox, Calculator, Search, Bell, Menu, X, Moon, Sun, Languages, ChevronsLeft, ChevronsRight, ArrowUpLeft, ExternalLink,
+  Settings, LifeBuoy, Blocks, LayoutGrid, Star, ListChecks, Sparkles, Inbox, Calculator, Search, Bell, Menu, X, Moon, Sun, Languages, ChevronsLeft, ChevronsRight, ArrowUpLeft, ExternalLink,
 } from 'lucide-react';
 import { useLang, type L } from '../../core/lang';
 import { link } from '../../core/router';
@@ -51,6 +51,7 @@ export function navGroups(counts: { orders: number }, role: Role, fav: Tool[]): 
 const FOOT: Item[] = [
   { key: 'settings', label: { ar: 'الإعدادات', en: 'Settings' }, icon: Settings, href: to('settings'), built: BUILT.has('settings') },
   { key: 'help', label: { ar: 'المساعدة', en: 'Help' }, icon: LifeBuoy, href: to('help'), built: BUILT.has('help') },
+  { key: 'apps', label: { ar: 'التطبيقات', en: 'Apps' }, icon: Blocks, href: dhref('apps', { tab: 'free' }), built: true },
 ];
 
 const ROLE_LABEL: Record<string, L> = { owner: { ar: 'المالكة', en: 'Owner' }, fulfilment: { ar: 'التجهيز', en: 'Fulfilment' }, finance: { ar: 'المالية', en: 'Finance' }, marketing: { ar: 'التسويق', en: 'Marketing' } };
