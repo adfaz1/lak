@@ -16,7 +16,9 @@ export type FreeAppId =
   // Operations & insight
   | 'seocheck' | 'health' | 'barcodes' | 'purchase' | 'reports' | 'backup' | 'hours' | 'webhooks'
   // From the top-100 Salla apps review (services we did not cover yet)
-  | 'heatmap' | 'tags' | 'aibot' | 'follow' | 'dropship' | 'businessmail' | 'locator' | 'wheel' | 'push' | 'spin360' | 'colorimages' | 'wishlist';
+  | 'heatmap' | 'tags' | 'aibot' | 'follow' | 'dropship' | 'businessmail' | 'locator' | 'wheel' | 'push' | 'spin360' | 'colorimages' | 'wishlist'
+  // From apps ranked 101–200
+  | 'smartsearch' | 'swatches' | 'videoshop' | 'zoom' | 'subscribe' | 'goldprice' | 'drivers' | 'contactform' | 'sidecart' | 'watermark';
 
 export type FreeCat = 'messages' | 'conversion' | 'insight' | 'ops';
 
@@ -162,6 +164,27 @@ export const FREE_APPS: FreeApp[] = [
     permissions: [l('ربط صور المنتج بألوانه', 'Link product photos to colours')], storeEffects: [l('معرض الصور يتبع اللون المختار', 'The gallery follows the chosen colour')] },
   { id: 'wishlist', cat: 'conversion', name: l('قائمة الأمنيات للزوار', 'Guest wishlist'), pitch: l('حفظ المنتجات بلا تسجيل، وتنبيه أصحابها عند نزول السعر أو التوفر', 'Save products without an account, and alert wishers on a price drop or restock'),
     permissions: [l('حفظ قائمة في متصفح الزائر', 'Keep a list in the visitor’s browser'), l('إرسال تنبيه لمن وافق', 'Alert those who opted in')], storeEffects: [l('زر القلب للزوار وصفحة «أمنياتي»', 'A heart button for guests and a “My wishlist” page')] },
+  // ---- From apps ranked 101–200 ----
+  { id: 'smartsearch', cat: 'conversion', name: l('البحث الذكي', 'Smart search'), pitch: l('بحث يفهم الأخطاء الإملائية والمرادفات واللهجة، مع اقتراحات فورية', 'Search that handles typos, synonyms and dialect, with instant suggestions'),
+    permissions: [l('قراءة المنتجات', 'Read products'), l('تسجيل كلمات البحث دون بيانات شخصية', 'Log search terms without personal data')], storeEffects: [l('اقتراحات فورية ونتائج أدق في بحث المتجر', 'Instant suggestions and better results in store search')] },
+  { id: 'swatches', cat: 'conversion', name: l('ربط المنتجات كألوان', 'Linked colour swatches'), pitch: l('اربط منتجات منفصلة لتظهر كخيارات ألوان في صفحة كل منها', 'Link separate products so each shows the others as colour swatches'),
+    permissions: [l('قراءة المنتجات وتجميعها', 'Read and group products')], storeEffects: [l('دوائر ألوان تنقل بين المنتجات المرتبطة', 'Colour dots that move between linked products')] },
+  { id: 'videoshop', cat: 'conversion', name: l('فيديوهات وقصص للتسوق', 'Shoppable videos & stories'), pitch: l('فيديوهات قصيرة مرتبطة بالمنتجات في الرئيسية وصفحة المنتج', 'Short videos linked to products on the home and product pages'),
+    permissions: [l('رفع فيديوهات وربطها بالمنتجات', 'Upload videos and link them to products')], storeEffects: [l('شريط قصص وفيديو بزر «أضف للسلة»', 'A stories strip and videos with “Add to bag”')] },
+  { id: 'zoom', cat: 'conversion', name: l('تكبير صور المنتج', 'Product image zoom'), pitch: l('عدسة تكبير على الكمبيوتر وتكبير بالإصبعين على الجوال', 'A zoom lens on desktop and pinch-to-zoom on mobile'),
+    permissions: [l('تعديل معرض صور المنتج', 'Change the product gallery')], storeEffects: [l('تكبير صور المنتج', 'Zoom on product images')] },
+  { id: 'subscribe', cat: 'conversion', name: l('الاشتراك في المنتجات', 'Product subscriptions'), pitch: l('اشترِ واشترك: طلب يتكرر كل فترة بخصم، والعميل يتحكم فيه', 'Subscribe & save: a repeat order every period at a discount, under the shopper’s control'),
+    permissions: [l('إنشاء طلبات متكررة', 'Create repeat orders'), l('تذكير العميل قبل كل تجديد', 'Remind the shopper before each renewal')], storeEffects: [l('خيار «اشترك ووفّر» في صفحة المنتج وإدارة الاشتراك في حسابي', 'A “Subscribe & save” option and subscription management in My account')] },
+  { id: 'goldprice', cat: 'ops', name: l('تسعير الذهب اليومي', 'Daily gold pricing'), pitch: l('أدخل سعر الغرام مرة، وتتحدث أسعار كل القطع حسب الوزن والعيار والمصنعية', 'Enter the gram price once and every piece reprices by weight, karat and making charge'),
+    permissions: [l('تعديل أسعار المنتجات', 'Change product prices')], storeEffects: [l('أسعار القطع محدّثة بسعر اليوم', 'Piece prices at today’s rate')] },
+  { id: 'drivers', cat: 'ops', name: l('مناديب التوصيل', 'Delivery drivers'), pitch: l('وزّع الطلبات على مناديبك وتابع التسليم والمبالغ المحصّلة', 'Assign orders to your own drivers and track delivery and cash collected'),
+    permissions: [l('قراءة الطلبات وتحديث حالة الشحن', 'Read orders and update shipping status')], storeEffects: [] },
+  { id: 'contactform', cat: 'messages', name: l('نماذج التواصل', 'Contact forms'), pitch: l('نموذج تواصل بحقولك يصل لصندوق خدمة العملاء', 'A contact form with your fields that lands in the service inbox'),
+    permissions: [l('إنشاء صفحة في متجرك', 'Create a page in your store'), l('فتح حالات في صندوق الخدمة', 'Open inbox cases')], storeEffects: [l('صفحة «تواصل معنا» بنموذجك', 'A “Contact us” page with your form')] },
+  { id: 'sidecart', cat: 'conversion', name: l('السلة الجانبية', 'Side cart'), pitch: l('سلة تنزلق من الجانب بعد الإضافة مع تقدّم الشحن المجاني واقتراحات', 'A cart that slides in after adding, with free-shipping progress and suggestions'),
+    permissions: [l('تعديل تجربة الإضافة للسلة', 'Change the add-to-bag experience')], storeEffects: [l('درج سلة جانبي', 'A side cart drawer')] },
+  { id: 'watermark', cat: 'ops', name: l('العلامة المائية للصور', 'Image watermark'), pitch: l('ضع شعارك أو اسم متجرك على صور المنتجات دفعة واحدة مع حفظ الأصل', 'Put your logo or store name on product photos in bulk, keeping the originals'),
+    permissions: [l('تعديل صور المنتجات', 'Edit product images')], storeEffects: [l('صور المنتجات بعلامتك المائية', 'Product photos with your watermark')] },
 ];
 
 export const freeAppById = (id: string) => FREE_APPS.find((a) => a.id === id);
