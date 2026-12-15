@@ -19,6 +19,8 @@ import { useHolidayPause } from '../../dashboard/apps/free/hours-store';
 import { BadgeChip, useProductBadge } from '../../dashboard/apps/free/badges-store';
 import { StoreCardSwatches } from '../../dashboard/apps/free/swatches-store';
 import { CompareToggle } from '../../dashboard/apps/free/compare-store';
+import { StoreTryOnButton, StoreTryOnCard, openTryOn, setupOf, useTryOnSettings } from '../../dashboard/apps/free/tryon-store';
+import { KIND_CTA, TRYON_KINDS } from '../tryon/config';
 import type { AddResult, ThemeDesign, ThemeKit, ThemeLinks } from './contract';
 import { BASE_DESIGN, loadedTheme, themeIdOf } from './registry';
 
@@ -86,7 +88,7 @@ function KitWish({ p, className }: { p: Product; className?: string }) {
   );
 }
 function KitCardApps({ p }: { p: Product }) {
-  return <><StoreCardSwatches p={p} /><CompareToggle p={p} card /></>;
+  return <><StoreCardSwatches p={p} /><CompareToggle p={p} card /><StoreTryOnCard p={p} /></>;
 }
 function KitStars({ productId, className }: { productId: string; className?: string }) {
   const { lang } = useS();
@@ -109,6 +111,8 @@ export function useThemeKit(): ThemeKit {
   const wish = useWishIds();
   const reviews = reviewsStore.use();
   const holiday = useHolidayPause();
+  const tryOnSettings = useTryOnSettings();
+  const tryKind = (p: Product) => setupOf(tryOnSettings, p)?.kind ?? null;
   const canOrder = shopperView(settingsStore.use().status) === 'open' && !holiday;
   const addToBag = (p: Product, qty = 1): AddResult => {
     if (!inStock(p)) return 'sold-out';
@@ -133,6 +137,12 @@ export function useThemeKit(): ThemeKit {
     fromPrice, hasRange: hasPriceRange,
     colors: (p) => p.colors.map((c) => ({ id: c, name: s.l(colorInfo(c).name), hex: colorInfo(c).hex })),
     hasPhoto, rating: (id) => ratingOf(reviews, id),
+    tryOn: {
+      kinds: TRYON_KINDS, available: tryKind,
+      label: (p) => { const k = tryKind(p); return k ? s.l(KIND_CTA[k]) : null; },
+      open: (p, vid) => { if (tryKind(p)) openTryOn(p, vid); },
+      Button: StoreTryOnButton,
+    },
     ui: { Price, Photo: ProductPhoto, Badge: KitBadge, WishButton: KitWish, CardApps: KitCardApps, Stars: KitStars, Swatch, cn, wrap: WRAP },
   };
 }

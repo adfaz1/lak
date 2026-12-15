@@ -16,9 +16,11 @@ import type { Category } from '../bridge';
 import type { ColorId, Product } from '../domain';
 import type { Strings } from '../i18n';
 import type { Testimonial } from '../theme';
+import type { TryOnKind } from '../tryon/config';
 import { FONT_IDS, isFontId, type FontId } from './fonts';
 
 export type { FontId } from './fonts';
+export type { TryOnKind } from '../tryon/config';
 
 /* ───────────────────────────── Catalogue facts about a theme ───────────────────────────── */
 
@@ -136,6 +138,30 @@ export interface ThemeLinks {
 export type AddResult = 'added' | 'choose' | 'sold-out' | 'closed' | 'max';
 export interface PriceProps { v: number; compareAt?: number; from?: boolean; className?: string }
 export interface PhotoProps { p: Product; color?: ColorId; variant?: 'card' | 'hero' | 'thumb'; className?: string; eager?: boolean }
+/** Props of `kit.tryOn.Button`. */
+export interface TryOnButtonProps {
+  p: Product;
+  /** Start on this variant (e.g. the shade picked on the product page). */
+  variantId?: string;
+  /** solid = brand button, soft = tinted (default), outline = bordered, icon = round 40px icon button (cards). */
+  look?: 'solid' | 'soft' | 'outline' | 'icon';
+  /** Your own short words instead of the default «جرّبيه على وجهك» / «جرّبها على وجهك». */
+  label?: string;
+  className?: string;
+}
+/** Camera try-on (free app «التجربة الافتراضية»). Everything here is inert while the app is off. */
+export interface ThemeTryOn {
+  /** Every kind the engine supports. */
+  kinds: readonly TryOnKind[];
+  /** The product's try-on kind, or null when the app is off or the merchant hasn't set the product up. */
+  available: (p: Product) => TryOnKind | null;
+  /** The default call to action for this product in the shopper's language, or null (same rule as `available`). */
+  label: (p: Product) => string | null;
+  /** Open the try-on panel yourself (for your own trigger). Does nothing when `available(p)` is null. */
+  open: (p: Product, variantId?: string) => void;
+  /** Ready button; renders nothing when `available(p)` is null. Stop the click from following a card link: it does. */
+  Button: ComponentType<TryOnButtonProps>;
+}
 export interface ThemeKit {
   lang: Lang; dir: 'rtl' | 'ltr';
   /** Every storefront string in the shopper's language (i18n.ts). Prefer these over your own words. */
@@ -164,6 +190,8 @@ export interface ThemeKit {
   hasPhoto: (id: string) => boolean;
   /** Real published reviews only; null when there are none. Never show a rating otherwise. */
   rating: (productId: string) => { avg: number; count: number } | null;
+  /** Camera try-on for make-up, lenses and eyewear (null-safe: check `tryOn.available(p)`). */
+  tryOn: ThemeTryOn;
   /** Ready-made pieces that already respect the free apps (currency, badges, swatches, compare, watermark). */
   ui: {
     Price: ComponentType<PriceProps>;
@@ -172,7 +200,7 @@ export interface ThemeKit {
     Badge: ComponentType<{ p: Product; className?: string }>;
     /** Heart toggle with accessible labels. */
     WishButton: ComponentType<{ p: Product; className?: string }>;
-    /** Free-app extras every card must render (linked swatches, compare toggle). */
+    /** Free-app extras every card must render (linked swatches, compare toggle, try-on icon). */
     CardApps: ComponentType<{ p: Product }>;
     /** Real-review stars, nothing when the product has none. */
     Stars: ComponentType<{ productId: string; className?: string }>;

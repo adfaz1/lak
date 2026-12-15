@@ -1,0 +1,13 @@
+Virtual try-on runtime files (served as-is, loaded only when a shopper opens the try-on panel).
+
+vision_wasm_internal.js, vision_wasm_internal.wasm
+  From the npm package @mediapipe/tasks-vision 1.4.0 (wasm/ folder), Copyright Google LLC.
+  Licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+
+face_landmarker.task
+  MediaPipe Face Landmarker model (float16, version 1), downloaded from
+  https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+  Copyright Google LLC. Licensed under the Apache License, Version 2.0 (see the model card:
+  https://developers.google.com/mediapipe/solutions/vision/face_landmarker).
+
+Upgrade: keep these files on the same version as the @mediapipe/tasks-vision package in package.json.

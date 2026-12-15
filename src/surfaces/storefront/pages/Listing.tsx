@@ -18,6 +18,7 @@ import { addSearch, redirectFor } from '../../merchant/demand';
 import { riyadhDate } from '../bridge';
 import { BadgeChip, useProductBadge } from '../../dashboard/apps/free/badges-store';
 import { CompareToggle } from '../../dashboard/apps/free/compare-store';
+import { StoreTryOnCard } from '../../dashboard/apps/free/tryon-store';
 import { useWishIds } from '../../dashboard/apps/free/wishlist-hooks';
 import { SmartSearchNote, useSmartQuery, useSmartSuggest } from '../../dashboard/apps/free/smartsearch-store';
 import { StoreCardSwatches } from '../../dashboard/apps/free/swatches-store';
@@ -349,6 +350,7 @@ function BaseProductCard({ p, eager, layout = 'grid' }: { p: Product; eager?: bo
         <Heart className={cn('size-[18px]', wish && 'fill-current text-brand-700 dark:text-brand-300')} aria-hidden="true" />
       </button>
       <CompareToggle p={p} card />
+      <StoreTryOnCard p={p} />
     </article>
   );
 }

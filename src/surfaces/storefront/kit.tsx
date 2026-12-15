@@ -1,6 +1,6 @@
 // Storefront building blocks on the LAK design system (src/ds), dressed in the merchant's brand (theme.ts).
 import { useState, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, Droplet, Gift, ImageOff, Lamp, Minus, Package, Plus, Ribbon, Shirt, ShoppingBag, Trash2, Check, Info, X, type LucideIcon } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Droplet, Gift, Glasses, ImageOff, Lamp, Sparkles, Minus, Package, Plus, Ribbon, Shirt, ShoppingBag, Trash2, Check, Info, X, type LucideIcon } from 'lucide-react';
 import { formatMoney } from '../../core/format';
 import { useLang, type L, type Lang } from '../../core/lang';
 import { link } from '../../core/router';
@@ -80,7 +80,7 @@ export function Crumbs({ items }: { items: { label: ReactNode; href?: string }[]
 /* ───────────── Product photo or placeholder ───────────── */
 
 /** Placeholder icon by category slug (merchant categories) or kind (rule fixtures). */
-const KIND_ICON: Record<string, LucideIcon> = { fashion: Shirt, abaya: Shirt, dress: Shirt, fragrance: Droplet, perfume: Droplet, scarf: Ribbon, bags: ShoppingBag, bag: ShoppingBag, home: Lamp, gifts: Gift };
+const KIND_ICON: Record<string, LucideIcon> = { fashion: Shirt, abaya: Shirt, dress: Shirt, fragrance: Droplet, perfume: Droplet, scarf: Ribbon, bags: ShoppingBag, bag: ShoppingBag, home: Lamp, gifts: Gift, beauty: Sparkles, 'eyewear-lenses': Glasses };
 
 /**
  * Product image box with a fixed aspect so nothing jumps while photos load. Licensed photos where one shows the

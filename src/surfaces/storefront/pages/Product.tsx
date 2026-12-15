@@ -40,6 +40,7 @@ import { StoreProductFaq } from '../../dashboard/apps/free/marketing-store';
 import { StoreLinkedSwatches } from '../../dashboard/apps/free/swatches-store';
 import { StoreSubscribeChoice } from '../../dashboard/apps/free/subscribe-store';
 import { StoreGoldFacts } from '../../dashboard/apps/free/goldprice-store';
+import { StoreTryOnButton } from '../../dashboard/apps/free/tryon-store';
 import { useSfTheme, useThemeKit } from '../themes/kit';
 import { productLayoutOf, type AfterPart, type ProductPart } from '../themes/contract';
 
@@ -160,6 +161,8 @@ export default function ProductPage({ route, id }: { route: Route; id: string })
     <>
       {/* The store's photo; a gallery when «Images by colour» or «360° view» (free apps) is on. */}
       <StoreZoom name={l(p.name)}><StoreGallery p={p} color={color} /></StoreZoom>
+      {/* «Virtual try-on» free app: opens the camera try-on on the shade picked here. */}
+      <StoreTryOnButton p={p} variantId={variant?.id} className="mt-3 w-full" />
       <StoreProductVideos productId={p.id} />
     </>
   );

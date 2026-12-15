@@ -45,6 +45,7 @@ import { StoreWelcomePopup } from '../dashboard/apps/free/popup-store';
 import { StoreWheel } from '../dashboard/apps/free/wheel-store';
 import { StorePush } from '../dashboard/apps/free/push-store';
 import { StoreSideCart } from '../dashboard/apps/free/sidecart-store';
+import { StoreTryOnHost } from '../dashboard/apps/free/tryon-store';
 import { StoreBarTop } from '../dashboard/apps/free/bar-store';
 import { useSmartSuggest } from '../dashboard/apps/free/smartsearch-store';
 import { StoreHoursBar } from '../dashboard/apps/free/hours-store';
@@ -218,6 +219,7 @@ export default function Storefront({ route }: { route: Route }) {
         {live && <StorePush route={route} />}
         {live && <StoreSideCart route={route} />}
         {live && <StoreCompareTray page={a} />}
+        {!closed && <StoreTryOnHost />}
         {live && <StoreHeatmap path={`/${route.path.join('/')}`} />}
         {!pv && <StoreTags path={`/${route.path.join('/')}`} />}
         {!pv && <ReviewPanel />}

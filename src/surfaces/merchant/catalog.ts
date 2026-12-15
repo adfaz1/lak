@@ -154,6 +154,53 @@ export function typeFixtures(): Product[] {
   ];
 }
 
+/**
+ * Added 2026-12-15 for the «virtual try-on» free app: make-up, coloured lenses and eyewear, so the demo store has
+ * products to try on. Kept apart from the fixtures above (screens and tests built on them are unchanged); the session
+ * store starts with all three (stores.ts). Shades are a free option shown as swatches with their real colour (hex),
+ * the same shape the product editor saves. No brand names; no photos (the store shows its standard placeholder).
+ */
+export function beautyFixtures(): Product[] {
+  type Shade = [ar: string, en: string, code: string, hex: string];
+  const shaded = (id: string, ar: string, en: string, sku: string, price: number, optAr: string, optEn: string, shades: Shade[], extra: Partial<Product>): Product =>
+    prod(id, ar, en, sku, price, {
+      options: [{ id: 'shade', name: { ar: optAr, en: optEn }, display: 'swatch', values: shades.map(([v, e, , hex]) => ({ v, en: e, hex })) }],
+      variants: shades.map(([v, , code]) => ({ color: '', size: v, sku: `${sku}-${code}`, price, opts: [v] })),
+      ...extra,
+    });
+  const beauty = cat('تجميل', 'Beauty'), eyewear = cat('نظارات وعدسات', 'Eyewear & lenses');
+  return [
+    shaded('p24', 'أحمر شفاه مخملي', 'Velvet lipstick', 'LIP-VLV', 7900, 'الدرجة', 'Shade', [
+      ['وردي ترابي', 'Dusty rose', 'DRS', '#b4646c'], ['أحمر كلاسيكي', 'Classic red', 'RED', '#a11a2c'], ['نود دافئ', 'Warm nude', 'NUD', '#b47e6b'],
+      ['توتي', 'Berry', 'BRY', '#7a2944'], ['مرجاني', 'Coral', 'CRL', '#cf5a4c'], ['بني محروق', 'Burnt brown', 'BRN', '#7b3c2f'],
+    ], { category: beauty, weight: 40, cost: 2600, desc: { ar: 'أحمر شفاه بلمسة مخملية شبه مطفية، 3.5 غرام، بست درجات.', en: 'Lipstick with a soft, almost-matte velvet finish; 3.5 g, in six shades.' } }),
+    shaded('p25', 'ملمّع شفاه لامع', 'Shine lip gloss', 'LIP-GLS', 5500, 'الدرجة', 'Shade', [
+      ['وردي شفاف', 'Sheer pink', 'PNK', '#d98a98'], ['خوخي', 'Peach', 'PCH', '#dd8467'], ['فوشي', 'Fuchsia', 'FUC', '#b52a63'], ['قرفة', 'Cinnamon', 'CIN', '#94503f'],
+    ], { category: beauty, weight: 30, cost: 1800, desc: { ar: 'ملمّع شفاه لامع غير لزج، 6 مل، بأربع درجات.', en: 'Non-sticky high-shine lip gloss, 6 ml, in four shades.' } }),
+    shaded('p26', 'ظل عيون فردي', 'Single eyeshadow', 'EYE-SHD', 6500, 'الدرجة', 'Shade', [
+      ['برونزي', 'Bronze', 'BRZ', '#8a5636'], ['ذهبي رملي', 'Sand gold', 'GLD', '#b38d55'], ['بنفسجي دخاني', 'Smoky plum', 'PLM', '#6a4469'], ['رمادي فحمي', 'Charcoal', 'CHR', '#474344'],
+    ], { category: beauty, weight: 20, cost: 2000, desc: { ar: 'ظل عيون مضغوط بلمسة ساتان، 2 غرام، بأربع درجات.', en: 'Pressed eyeshadow with a satin finish, 2 g, in four shades.' } }),
+    shaded('p27', 'بلشر بودرة', 'Powder blush', 'BLS-PWD', 6900, 'الدرجة', 'Shade', [
+      ['وردي', 'Rose', 'RSE', '#d47783'], ['خوخي', 'Peach', 'PCH', '#de8c6c'], ['توتي', 'Berry', 'BRY', '#ad5068'],
+    ], { category: beauty, weight: 25, cost: 2100, desc: { ar: 'بلشر بودرة خفيف يتدرّج بسهولة، 5 غرام، بثلاث درجات.', en: 'Light powder blush that blends easily, 5 g, in three shades.' } }),
+    shaded('p28', 'عدسات ملونة شهرية (بدون درجة)', 'Monthly colour lenses (no prescription)', 'LNS-MON', 8900, 'اللون', 'Colour', [
+      ['عسلي', 'Hazel', 'HZL', '#a57a42'], ['رمادي', 'Grey', 'GRY', '#8b959b'], ['أزرق', 'Blue', 'BLU', '#4d7fae'], ['أخضر', 'Green', 'GRN', '#5c8a5b'],
+    ], { category: eyewear, weight: 60, cost: 3000, desc: { ar: 'زوج عدسات تجميلية بدون درجة تُستخدم لمدة شهر. استشر مختص العيون قبل الاستخدام واتّبع تعليمات العناية في العلبة.', en: 'One pair of cosmetic lenses with no prescription, for one month of wear. Ask an eye-care professional before use and follow the care steps in the box.' } }),
+    shaded('p29', 'نظارة طبية بإطار مستطيل', 'Rectangle optical frame', 'OPT-REC', 32000, 'لون الإطار', 'Frame colour', [
+      ['أسود', 'Black', 'BLK', '#1c1a19'], ['صدفي بني', 'Brown tortoise', 'TRT', '#5b3a23'], ['كحلي', 'Navy', 'NVY', '#24304a'],
+    ], { category: eyewear, weight: 120, cost: 11000, desc: { ar: 'إطار أسيتات مستطيل بعرض 138 مم، يُركّب عليه عدسات طبية حسب وصفتك.', en: 'Rectangle acetate frame, 138 mm wide, ready for prescription lenses.' } }),
+    shaded('p30', 'نظارة طبية بإطار دائري', 'Round optical frame', 'OPT-RND', 29000, 'لون الإطار', 'Frame colour', [
+      ['ذهبي', 'Gold', 'GLD', '#b8975b'], ['فضي', 'Silver', 'SLV', '#a7abaf'], ['أسود', 'Black', 'BLK', '#1f1d1c'],
+    ], { category: eyewear, weight: 90, cost: 9800, desc: { ar: 'إطار دائري خفيف بعرض 132 مم، يُركّب عليه عدسات طبية حسب وصفتك.', en: 'Light round frame, 132 mm wide, ready for prescription lenses.' } }),
+    shaded('p31', 'نظارة طبية عين القطة', 'Cat-eye optical frame', 'OPT-CAT', 34000, 'لون الإطار', 'Frame colour', [
+      ['أسود', 'Black', 'BLK', '#1b1919'], ['عنابي', 'Burgundy', 'BRG', '#6a1f2e'], ['صدفي بني', 'Brown tortoise', 'TRT', '#61401f'],
+    ], { category: eyewear, weight: 110, cost: 12000, desc: { ar: 'إطار أسيتات بزوايا مرفوعة بعرض 136 مم، يُركّب عليه عدسات طبية حسب وصفتك.', en: 'Acetate frame with lifted corners, 136 mm wide, ready for prescription lenses.' } }),
+    shaded('p32', 'نظارة شمسية طيار', 'Aviator sunglasses', 'SUN-AVI', 45000, 'لون الإطار', 'Frame colour', [
+      ['ذهبي بعدسة خضراء', 'Gold, green lens', 'GLD', '#b9975a'], ['فضي بعدسة رمادية', 'Silver, grey lens', 'SLV', '#a9adb1'],
+    ], { category: eyewear, weight: 80, cost: 16000, desc: { ar: 'نظارة شمسية بإطار معدني بعرض 140 مم وعدسات داكنة.', en: 'Sunglasses with a metal frame, 140 mm wide, and dark lenses.' } }),
+  ];
+}
+
 /** A Riyadh calendar date `n` days from today (fixture booking slots stay in the future). */
 const dayFrom = (n: number) => new Date(Date.now() + 3 * 3_600_000 + n * 86_400_000).toISOString().slice(0, 10);
 /** Brands and custom-field values on the demo products (catalog-extras fixtures). */
@@ -558,6 +605,8 @@ export function categoryFixtures(): Category[] {
   return [
     catFx('c-fashion', 'أزياء', 'Fashion', 0), catFx('c-fragrance', 'عطور', 'Fragrance', 1), catFx('c-bags', 'حقائب', 'Bags', 2),
     catFx('c-home', 'منزل', 'Home', 3), catFx('c-gifts', 'هدايا', 'Gifts', 4), catFx('c-food', 'أغذية', 'Food', 5), catFx('c-general', 'عام', 'General', 6),
+    // 2026-12-15: the try-on demo products (beautyFixtures).
+    catFx('c-beauty', 'تجميل', 'Beauty', 7), catFx('c-eyewear', 'نظارات وعدسات', 'Eyewear & lenses', 8),
   ];
 }
 

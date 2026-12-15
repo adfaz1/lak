@@ -2,7 +2,7 @@
 // Simulated state only: not a ledger, not a permission system.
 import { createStore } from '../../core/store';
 import { allOrders, bindLocations, locationFixtures, type Location } from './domain';
-import { categoryFixtures, collectionFixtures, productFixtures, shipsWeighed, skusOf, typeFixtures, type Category, type Collection, type ProductDraft } from './catalog';
+import { categoryFixtures, collectionFixtures, beautyFixtures, productFixtures, shipsWeighed, skusOf, typeFixtures, type Category, type Collection, type ProductDraft } from './catalog';
 import { initialLevels, syncStockAlerts, transferFixtures, withStateFixtures, type StockAlertEntry, type StockLog } from './inventory';
 import { financeFixtures, type BankDetails, type Plan } from './finance';
 import {
@@ -18,10 +18,10 @@ import { shippingFixture, type ShippingSetup } from './workspace';
 import type { Role } from './perms';
 
 export const ordersStore = createStore.key('merchant.ordersStore')(allOrders);
-export const productsStore = createStore.key('merchant.productsStore')(() => [...productFixtures(), ...typeFixtures()]);
+export const productsStore = createStore.key('merchant.productsStore')(() => [...productFixtures(), ...typeFixtures(), ...beautyFixtures()]);
 // Digital products (gift cards) have no warehouse stock.
 // withStateFixtures: a few demo holds (awaiting payment, damaged, safety reserve) so every stock state has an example.
-export const levelsStore = createStore.key('merchant.levelsStore')(() => withStateFixtures(initialLevels([...productFixtures(), ...typeFixtures()].filter((p) => shipsWeighed(p.type)).flatMap(skusOf))));
+export const levelsStore = createStore.key('merchant.levelsStore')(() => withStateFixtures(initialLevels([...productFixtures(), ...typeFixtures(), ...beautyFixtures()].filter((p) => shipsWeighed(p.type)).flatMap(skusOf))));
 export const stockLogStore = createStore.key('merchant.stockLogStore')<StockLog[]>(() => [
   { id: 'ADJ-201', sku: 'OUD-100', loc: 'ryd', delta: -2, before: 6, after: 4, reason: 'damaged', who: 'فيصل', note: 'انكسرت أثناء التغليف' },
   { id: 'ADJ-200', sku: 'BAG-LTH-01', loc: 'ryd', delta: 5, before: 2, after: 7, reason: 'received', who: 'فيصل', note: 'توريد من المورّد' },

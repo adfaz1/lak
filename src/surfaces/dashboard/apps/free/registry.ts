@@ -18,7 +18,9 @@ export type FreeAppId =
   // From the top-100 Salla apps review (services we did not cover yet)
   | 'heatmap' | 'tags' | 'aibot' | 'follow' | 'dropship' | 'businessmail' | 'locator' | 'wheel' | 'push' | 'spin360' | 'colorimages' | 'wishlist'
   // From apps ranked 101–200
-  | 'smartsearch' | 'swatches' | 'videoshop' | 'zoom' | 'subscribe' | 'goldprice' | 'drivers' | 'contactform' | 'sidecart' | 'watermark';
+  | 'smartsearch' | 'swatches' | 'videoshop' | 'zoom' | 'subscribe' | 'goldprice' | 'drivers' | 'contactform' | 'sidecart' | 'watermark'
+  // Camera try-on (make-up, lenses, eyewear)
+  | 'tryon';
 
 export type FreeCat = 'messages' | 'conversion' | 'insight' | 'ops';
 
@@ -185,6 +187,9 @@ export const FREE_APPS: FreeApp[] = [
     permissions: [l('تعديل تجربة الإضافة للسلة', 'Change the add-to-bag experience')], storeEffects: [l('درج سلة جانبي', 'A side cart drawer')] },
   { id: 'watermark', cat: 'ops', name: l('العلامة المائية للصور', 'Image watermark'), pitch: l('ضع شعارك أو اسم متجرك على صور المنتجات دفعة واحدة مع حفظ الأصل', 'Put your logo or store name on product photos in bulk, keeping the originals'),
     permissions: [l('تعديل صور المنتجات', 'Edit product images')], storeEffects: [l('صور المنتجات بعلامتك المائية', 'Product photos with your watermark')] },
+  { id: 'tryon', cat: 'conversion', name: l('التجربة الافتراضية', 'Virtual try-on'), pitch: l('عملاؤك يجرّبون المكياج والعدسات الملونة والنظارات على وجوههم بالكاميرا قبل الشراء، وكل شيء على أجهزتهم', 'Shoppers try make-up, coloured lenses and glasses on their own face with the camera before buying, all on their device'),
+    permissions: [l('قراءة المنتجات وخياراتها وألوان درجاتها', 'Read products, their options and shade colours'), l('تشغيل كاميرا العميل بعد موافقته فقط، على جهازه، دون رفع أو حفظ أي صورة', 'Use the shopper’s camera only after they agree, on their device, without uploading or saving any picture')],
+    storeEffects: [l('زر «جرّبيه على وجهك» في صفحة المنتج وعلى البطاقات', 'A «Try it on» button on product pages and cards'), l('نافذة تجربة بالكاميرا أو بصورة، مع مقارنة قبل وبعد', 'A try-on window with the camera or a photo, with before/after')] },
 ];
 
 export const freeAppById = (id: string) => FREE_APPS.find((a) => a.id === id);

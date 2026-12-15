@@ -87,10 +87,24 @@ Section headings: use `<h2 id={headingId}>{title}</h2>`. The `title` is already 
 | `isWished`, `toggleWish`, `soldOut`, `onSale`, `discountPct`, `fromPrice`, `hasRange`, `colors`, `hasPhoto`, `rating` | Product facts. `rating` is null without real reviews. |
 | `ui.Price`, `ui.Photo`, `ui.Badge`, `ui.WishButton`, `ui.CardApps`, `ui.Stars`, `ui.Swatch` | Ready pieces. These already handle the free apps: currency, badges, swatches, compare, watermark, image fallback. |
 | `ui.cn`, `ui.wrap` | Class join and the page width/gutter (16px on phones) |
+| `tryOn.kinds`, `tryOn.available(p)`, `tryOn.label(p)`, `tryOn.open(p, variantId?)`, `tryOn.Button` | Virtual try-on (free app «التجربة الافتراضية»). See below. |
 
 **Free apps must keep working under your theme.** Free apps live in `dashboard/apps/free/*-store.tsx`, and that includes the gallery app and the overlays.
 - Keep the parts and `ui.*` pieces in place and they will.
 - Overlays (chat, popups, cookie bar) are mounted outside your slots, so do not cover the bottom 72px with fixed elements of your own.
+
+### Virtual try-on (`kit.tryOn`)
+
+The free app «التجربة الافتراضية» / "Virtual try-on" lets a shopper see make-up, colour lenses and glasses on their own face with the camera or a photo, entirely on their device.
+
+- `tryOn.available(p)` returns the product's kind (`'lips' | 'eyeshadow' | 'eyeliner' | 'blush' | 'brows' | 'foundation' | 'lenses' | 'glasses' | 'sunglasses'`) or `null`. It is `null` when the app is off, paused, or the product isn't set up, so you can branch on it freely.
+- `tryOn.kinds` lists every kind. `tryOn.label(p)` gives the gendered Arabic/English call to action («جرّبيه على وجهك» for make-up, «جرّبها على وجهك» for eyewear).
+- `<tryOn.Button p={p} variantId={variant?.id} look="solid|soft|outline|icon" label? className? />` renders nothing when unavailable. It opens the shared panel with that variant's shade selected. Use `look="icon"` on cards (it stops the card link click).
+- `tryOn.open(p, variantId?)` opens the panel from your own control.
+- The panel, camera consent, engine and privacy rules are shared. Do not build your own camera UI. The panel is a portal inside `.lak`, so your `body[data-sf] .lak` CSS variables apply to it.
+- Already wired: the base product page shows the button under the gallery, and `ui.CardApps` shows the card icon (merchant toggle «زر التجربة على بطاقات المنتجات»). If you keep `ui.CardApps` you get the card icon for free; on your product page place `tryOn.Button` near the gallery or the shade picker.
+- Demo data: install the app from Dashboard → Apps → Free. Products p24–p32 (two lipsticks, eyeshadow, blush, lenses, three glasses, one pair of sunglasses) are set up by default. The colours come from each variant's swatch hex.
+- Glasses without a merchant PNG are drawn from measurements and show the «تقريب للشكل» badge. Keep that honest.
 
 ## 4. Your own homepage sections
 

@@ -72,6 +72,7 @@ export const SCREENS: Partial<Record<FreeAppId, AppScreen>> = {
   swatches: lazy(() => import('./swatches')),
   subscribe: lazy(() => import('./subscribe')),
   goldprice: lazy(() => import('./goldprice')),
+  tryon: lazy(() => import('./tryon')),
 };
 
 export const hasScreen = (id: FreeAppId) => !!SCREENS[id];
