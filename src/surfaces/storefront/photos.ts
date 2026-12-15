@@ -5,7 +5,12 @@ import { productPhoto } from '../dashboard/model/media';
 import { watermarkedPhoto } from '../dashboard/apps/free/watermark-store';
 
 /** The colour each licensed photo actually shows, for products sold in several colours. */
-const SHOWN: Record<string, string> = { p1: 'Black' };
+const SHOWN: Record<string, string> = {
+  p1: 'Black',
+  // Beauty and eyewear (merchant/catalog.ts → beautyFixtures): the shade each photo actually shows, when it is not the
+  // product's first shade. Shades that are not on sale are named as what the photo shows.
+  p24: 'Coral', p25: 'Fuchsia', p26: 'Taupe', p27: 'Coral', p28: 'Green',
+};
 
 export function photoFor(productId: string, color?: string, size: 'thumb' | 'large' = 'large'): { src: string; shownColor?: string } | undefined {
   // The free «watermark» app's processed copy while it is on; otherwise the original file.

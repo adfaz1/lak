@@ -88,5 +88,77 @@
   "licenceUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
   "source": "https://commons.wikimedia.org/wiki/File:3824h_Curatorial_Image_(54380701850).jpg",
   "changes": "cropped and resized"
+ },
+ {
+  "file": "p24.jpg",
+  "title": "Lippenstift1.jpg",
+  "author": "Thomas Steiner",
+  "licence": "CC BY-SA 3.0",
+  "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Lippenstift1.jpg",
+  "changes": "cropped and resized"
+ },
+ {
+  "file": "p25.jpg",
+  "title": "Lipgloss.jpg",
+  "author": "Liwe-photos Photography",
+  "licence": "CC BY-SA 3.0 DE",
+  "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
+  "source": "https://commons.wikimedia.org/wiki/File:Lipgloss.jpg",
+  "changes": "cropped and resized"
+ },
+ {
+  "file": "p26.jpg",
+  "title": "Two shades of eye shadow.jpg",
+  "author": "Maria Morri",
+  "licence": "CC BY-SA 2.0",
+  "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Two_shades_of_eye_shadow.jpg",
+  "changes": "cropped to one compact and resized"
+ },
+ {
+  "file": "p27.jpg",
+  "title": "Blush and blush brush.jpg",
+  "author": "Jen",
+  "licence": "CC BY-SA 3.0",
+  "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Blush_and_blush_brush.jpg",
+  "changes": "cropped to the compact and resized"
+ },
+ {
+  "file": "p28.jpg",
+  "title": "Green-cosmetic-contact-lens-on-fingertip.jpg",
+  "author": "Roshalens (روشالنز)",
+  "licence": "CC BY-SA 4.0",
+  "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Green-cosmetic-contact-lens-on-fingertip.jpg",
+  "changes": "cropped and resized"
+ },
+ {
+  "file": "p29.jpg",
+  "title": "Full Frame Spectacles.jpg",
+  "author": "Devender Goyal",
+  "licence": "CC BY-SA 4.0",
+  "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Full_Frame_Spectacles.jpg",
+  "changes": "cropped, resized, background extended, printing on the temples blurred"
+ },
+ {
+  "file": "p30.jpg",
+  "title": "Eyeglasses and case (AM 71511-16).jpg",
+  "author": "H. V. Hubbard (Auckland War Memorial Museum collection)",
+  "licence": "CC BY 4.0",
+  "licenceUrl": "https://creativecommons.org/licenses/by/4.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Eyeglasses_and_case_(AM_71511-16).jpg",
+  "changes": "cropped, resized, background extended"
+ },
+ {
+  "file": "p32.jpg",
+  "title": "Aviator sunglasses 2.jpg",
+  "author": "Gohstyman",
+  "licence": "CC BY 4.0",
+  "licenceUrl": "https://creativecommons.org/licenses/by/4.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Aviator_sunglasses_2.jpg",
+  "changes": "cropped, resized, background extended"
  }
 ]

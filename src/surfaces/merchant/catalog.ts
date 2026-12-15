@@ -158,7 +158,8 @@ export function typeFixtures(): Product[] {
  * Added 2026-12-15 for the «virtual try-on» free app: make-up, coloured lenses and eyewear, so the demo store has
  * products to try on. Kept apart from the fixtures above (screens and tests built on them are unchanged); the session
  * store starts with all three (stores.ts). Shades are a free option shown as swatches with their real colour (hex),
- * the same shape the product editor saves. No brand names; no photos (the store shows its standard placeholder).
+ * the same shape the product editor saves. No brand names. Licensed photos (dashboard/model/media.ts) for all but p31,
+ * which shows the store's standard placeholder.
  */
 export function beautyFixtures(): Product[] {
   type Shade = [ar: string, en: string, code: string, hex: string];
