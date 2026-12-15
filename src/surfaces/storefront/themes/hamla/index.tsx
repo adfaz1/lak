@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Copy, Plus, Ticket } from 'lucide-react';
 import { defineTheme, type HeaderSlotProps, type ProductCardProps, type SectionProps, type ThemeKit } from '../contract';
-import { bands, pctOff, phaseOf, rankDeals, savings, split, topDiscount } from './logic';
+import { bands, fitColumns, pctOff, phaseOf, rankDeals, savings, split, topDiscount } from './logic';
 import meta from './meta';
 
 const SEC = 'pt-[var(--sf-section)] sm:pt-[var(--sf-section-sm)]';
@@ -214,6 +214,43 @@ function Deals({ kit, section, title, headingId, products, home }: SectionProps)
   );
 }
 
+/* ───────────── Categories: aisles with their real deal counts ───────────── */
+
+function Aisles({ kit, title, headingId, categories, products }: SectionProps) {
+  const { cn, wrap, Photo } = kit.ui;
+  const cats = categories.filter((c) => c.count > 0);
+  if (!cats.length) return null;
+  const cover = (id: string) => products.find((p) => p.cat === id && kit.hasPhoto(p.id)) ?? products.find((p) => p.cat === id);
+  const deals = (id: string) => products.filter((p) => p.cat === id && !kit.soldOut(p) && kit.discountPct(p) !== null).length;
+  const lg = fitColumns(cats.length, 6, 3);
+  const md = fitColumns(cats.length, 4, 2);
+  return (
+    <section aria-labelledby={headingId} className={cn(wrap, SEC)} data-theme-section="hamla-aisles">
+      <h2 id={headingId} className={H2} dir="auto">{title}</h2>
+      <ul className="mt-5 grid grid-cols-2 gap-3 md:[grid-template-columns:repeat(var(--md),minmax(0,1fr))] lg:[grid-template-columns:repeat(var(--lg),minmax(0,1fr))]" style={{ '--md': md, '--lg': lg } as never}>
+        {cats.map((c, i) => {
+          const p = cover(c.id);
+          const n = deals(c.id);
+          const wide = cats.length % 2 === 1 && i === cats.length - 1;
+          return (
+            <li key={c.id} className={cn(wide && 'max-md:col-span-2')}>
+              <a href={kit.href.category(c.id)} className={cn('group relative flex h-full overflow-hidden rounded-[var(--sf-radius-card)] border border-border bg-surface transition-colors hover:border-brand-600', wide ? 'max-md:flex-row' : '', 'flex-col', FOCUS)}>
+                {p ? <Photo p={p} variant="thumb" className={cn('!aspect-[4/3] w-full !rounded-none', wide && 'max-md:!aspect-square max-md:w-28 max-md:shrink-0')} />
+                  : <span className={cn('block aspect-[4/3] w-full bg-surface-2', wide && 'max-md:aspect-square max-md:w-28 max-md:shrink-0')} aria-hidden="true" />}
+                <span className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 p-3">
+                  <span className="truncate font-[family-name:var(--sf-font-heading)] text-lg leading-tight text-fg" dir="auto">{kit.l(c.name)}</span>
+                  <span className="text-xs text-muted tabular-nums">{kit.t.resultN(String(c.count))}</span>
+                  {n > 0 && <span className="text-xs font-bold text-brand-700 dark:text-brand-300">{kit.tx(`${n} بتخفيض`, `${n} on sale`)}</span>}
+                </span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 /* ───────────── Card ───────────── */
 
 function HamlaCard({ kit, product: p, layout, eager }: ProductCardProps) {
@@ -262,5 +299,5 @@ export default defineTheme(meta, {
   Header: HamlaHeader,
   Hero: Billboard,
   ProductCard: HamlaCard,
-  sections: { season: Season, deals: Deals },
+  sections: { season: Season, deals: Deals, categories: Aisles },
 });

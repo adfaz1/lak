@@ -45,3 +45,18 @@ describe('wahid buy bar variant', () => {
     expect(firstColor({ colors: [], sizes: [], variants: [] })).toBeUndefined();
   });
 });
+
+import { fitColumns as fit, shopperFacts } from './logic';
+describe('wahid shopper facts and columns', () => {
+  it('drops product codes, keeps weight and custom fields, skips files', () => {
+    expect(shopperFacts(['الوزن: 0.65 كجم', 'رمز المنتج: ABY-LIN', 'Product code: X1'], [{ label: 'الخامة', value: 'كريب' }, { label: 'Manual', value: 'a.pdf', kind: 'file' }]))
+      .toEqual(['الوزن: 0.65 كجم', 'الخامة: كريب']);
+  });
+  it('never leaves one tile alone', () => {
+    expect(fit(6, 5, 3)).toBe(3);
+    expect(fit(6, 6, 3)).toBe(6);
+    expect(fit(7, 6, 3)).toBe(4);
+    expect(fit(4, 6, 3)).toBe(4);
+    for (let n = 2; n <= 40; n++) { const c = fit(n, 6, 2); expect(n % c === 1 && c > 1).toBe(false); }
+  });
+});

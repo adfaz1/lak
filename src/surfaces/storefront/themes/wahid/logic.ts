@@ -49,3 +49,21 @@ export function sizesFor(p: ProductLike, color?: string): { size: string; out: b
 export function firstColor(p: ProductLike): string | undefined {
   return p.colors.find((c) => p.variants.some((v) => v.color === c && v.stock > 0)) ?? p.colors[0];
 }
+
+/** Detail lines a shopper cares about: product codes (SKU, barcode) are for the shop, never a benefit. */
+const CODE = /(رمز المنتج|رقم المنتج|الباركود|باركود|\bsku\b|product code|barcode|\bean\b|\bgtin\b)/i;
+export function shopperFacts(details: string[], attrs: { label: string; value: string; kind?: string }[] = []): string[] {
+  const out = details.map((x) => x.trim()).filter((x) => x && !CODE.test(x.split(/[:：]/)[0] ?? ''));
+  for (const a of attrs) if (a.kind !== 'file' && a.label.trim() && a.value.trim() && !CODE.test(a.label)) out.push(`${a.label.trim()}: ${a.value.trim()}`);
+  return [...new Set(out)];
+}
+
+/**
+ * Columns for a row of `n` tiles (at most `max`) that never leave one tile alone on the last row: a column count
+ * that divides n when there is one (largest first), else the one that fills the last row best.
+ */
+export function fitColumns(n: number, max: number, min = 2): number {
+  if (n <= max) return Math.max(1, n);
+  const opts = Array.from({ length: max - min + 1 }, (_, i) => max - i);
+  return opts.find((c) => n % c === 0) ?? opts.reduce((a, c) => ((n % c) / c > (n % a) / a ? c : a));
+}

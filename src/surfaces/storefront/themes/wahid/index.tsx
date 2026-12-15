@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, BadgeCheck, ChevronDown, Quote, Receipt, RotateCcw, Star, Truck } from 'lucide-react';
 import { defineTheme, type HeaderSlotProps, type HomeData, type ProductCardProps, type SectionProps, type ThemeKit } from '../contract';
-import { firstColor, lines, parseFaq, pickVariant, sizesFor } from './logic';
+import { firstColor, fitColumns, lines, parseFaq, pickVariant, shopperFacts, sizesFor } from './logic';
 import meta from './meta';
 
 type P = SectionProps['products'][number];
@@ -203,7 +203,9 @@ function Benefits({ kit, section, title, headingId, home, products }: SectionPro
   const { cn, wrap } = kit.ui;
   const p = home.image(section.image).product ?? leadOf(home, products);
   const own = lines(section.body);
-  const items = (own.length ? own : (p?.details ?? []).map(kit.l)).filter((x) => x.trim()).slice(0, 8);
+  const facts = p ? shopperFacts(p.details.map(kit.l), (p.x?.attrs ?? []).map((a) => ({ label: kit.l(a.label), value: kit.l(a.value), kind: a.kind }))) : [];
+  const items = (own.length ? own : facts).filter((x) => x.trim()).slice(0, 8);
+  if (!own.length && items.length < 2) return null;
   if (!items.length) return null;
   const split = (x: string) => { const i = x.search(/[:：]/); return i > 0 && i < 28 ? { k: x.slice(0, i).trim(), v: x.slice(i + 1).trim() } : null; };
   return (
@@ -341,6 +343,41 @@ function Voices({ kit, title, headingId, home, products }: SectionProps) {
   );
 }
 
+/** Categories as photo tiles; the column count fits the real number of categories, so no tile sits alone. */
+function Shelves({ kit, title, headingId, categories, products }: SectionProps) {
+  const { cn, wrap, Photo } = kit.ui;
+  const cats = categories.filter((c) => c.count > 0);
+  if (!cats.length) return null;
+  const cover = (id: string) => products.find((p) => p.cat === id && kit.hasPhoto(p.id)) ?? products.find((p) => p.cat === id);
+  const lg = fitColumns(cats.length, 6, 3);
+  const md = fitColumns(cats.length, 3, 2);
+  const Arrow = arrowOf(kit);
+  return (
+    <section aria-labelledby={headingId} className={cn(wrap, SEC)} data-theme-section="wahid-categories">
+      <div className="flex items-end justify-between gap-4">
+        <h2 id={headingId} className={H2} dir="auto">{title}</h2>
+        <a href={kit.href.all()} className={cn('inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-fg underline-offset-4 hover:underline', FOCUS)}>{kit.t.viewAll}<Arrow className="size-4" aria-hidden="true" /></a>
+      </div>
+      <ul className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 md:[grid-template-columns:repeat(var(--md),minmax(0,1fr))] lg:[grid-template-columns:repeat(var(--lg),minmax(0,1fr))]" style={{ '--md': md, '--lg': lg } as never}>
+        {cats.map((c, i) => {
+          const p = cover(c.id);
+          return (
+            <li key={c.id} className={cn(cats.length % 2 === 1 && i === cats.length - 1 && 'max-md:col-span-2')}>
+              <a href={kit.href.category(c.id)} className={cn('group flex h-full items-center gap-3 rounded-[var(--sf-radius-card)] border border-border bg-surface p-2.5 pe-4 transition-colors hover:border-fg/30', FOCUS)}>
+                {p ? <Photo p={p} variant="thumb" className="size-14 shrink-0 !rounded-full sm:size-16" /> : <span className="size-14 shrink-0 rounded-full bg-surface-2 sm:size-16" aria-hidden="true" />}
+                <span className="min-w-0">
+                  <span className="block truncate font-semibold text-fg" dir="auto">{kit.l(c.name)}</span>
+                  <span className="block text-xs text-muted tabular-nums">{kit.t.resultN(String(c.count))}</span>
+                </span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 /* ───────────── Card ───────────── */
 
 /** Wide card on a phone row (photo beside the words), upright card in narrow columns; the product's own blurb. */
@@ -377,5 +414,5 @@ export default defineTheme(meta, {
   Header: WahidHeader,
   Hero: Stage,
   ProductCard: WahidCard,
-  sections: { why: Why, benefits: Benefits, steps: Steps, faq: Faq, promise: Assurance, testimonials: Voices },
+  sections: { why: Why, benefits: Benefits, steps: Steps, faq: Faq, promise: Assurance, testimonials: Voices, categories: Shelves },
 });

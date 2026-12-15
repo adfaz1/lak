@@ -52,3 +52,12 @@ describe('hamla campaign dates', () => {
     expect(split(-5)).toEqual({ d: 0, h: 0, m: 0, s: 0 });
   });
 });
+
+import { fitColumns } from './logic';
+describe('hamla columns', () => {
+  it('fits the real count without a lone last tile', () => {
+    expect(fitColumns(6, 6, 3)).toBe(6);
+    expect(fitColumns(5, 4, 2)).toBe(3);
+    expect(fitColumns(9, 4, 2)).toBe(3);
+  });
+});

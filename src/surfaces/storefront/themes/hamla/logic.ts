@@ -74,3 +74,10 @@ export function split(ms: number): { d: number; h: number; m: number; s: number 
   const t = Math.max(0, Math.floor(ms / 1000));
   return { d: Math.floor(t / 86400), h: Math.floor((t % 86400) / 3600), m: Math.floor((t % 3600) / 60), s: t % 60 };
 }
+
+/** Columns for `n` tiles (at most `max`) that never strand one tile on the last row (divisor first, else fullest last row). */
+export function fitColumns(n: number, max: number, min = 2): number {
+  if (n <= max) return Math.max(1, n);
+  const opts = Array.from({ length: max - min + 1 }, (_, i) => max - i);
+  return opts.find((c) => n % c === 0) ?? opts.reduce((a, c) => ((n % c) / c > (n % a) / a ? c : a));
+}
