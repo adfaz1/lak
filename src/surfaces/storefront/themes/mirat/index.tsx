@@ -3,7 +3,7 @@
 // every real shade into colour families («اختاري درجتك») and bundles lips + eyes + cheeks into one look with its real
 // total («إطلالة كاملة»). Every try-on entry comes from `kit.tryOn` and disappears when the app is off.
 import { ArrowLeft, ArrowRight, Check, Plus, ScanFace, ShoppingBag } from 'lucide-react';
-import { Fragment, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { defineTheme, type FooterSlotProps, type HeaderSlotProps, type ProductCardProps, type ProductPageProps, type SectionProps, type ThemeKit } from '../contract';
 import meta from './meta';
 import { FAMILY_NAMES, ZONE_NAMES, exactShades, familyOf, hashQuery, lookProducts, lookTotal, onlyVariant, pickedShade, shadeFamilies, shadesOf, zoneOf, type Family, type Shade, type Zone } from './shades';
@@ -57,7 +57,7 @@ function MirrorHeader({ kit, parts }: HeaderSlotProps) {
         <span className="lg:hidden">{parts.menuButton}</span>
         <a href={kit.href.home()} className={cn('flex min-w-0 items-center gap-2.5 rounded-lg py-1', focus)}>
           {!parts.logoSrc && <MirrorMark />}
-          <span dir="auto" className="min-w-0 max-w-[44vw] truncate font-[family-name:var(--sf-font-heading)] text-xl font-semibold tracking-tight text-fg sm:max-w-[28vw] sm:text-2xl">{parts.logo}</span>
+          <span dir="auto" className="min-w-0 max-w-[44vw] truncate font-[family-name:var(--sf-font-heading)] text-xl font-semibold text-fg ltr:tracking-tight sm:max-w-[28vw] sm:text-2xl">{parts.logo}</span>
         </a>
         {parts.nav.length > 0 && (
           <nav aria-label={kit.t.cats} className="ms-6 hidden min-w-0 lg:block">
@@ -123,7 +123,7 @@ function VanityHero({ kit, section, title, headingId, home, products }: SectionP
               <a href={kit.href.product(star.id, cur?.query)} aria-label={kit.l(star.name)} className={cn('mirat-glass block', focus)}>
                 {pic.src ? <img src={pic.src} alt="" className="aspect-[4/5] w-full object-cover" />
                   : kit.hasPhoto(star.id) ? <Photo p={star} eager variant="hero" className="!rounded-none" />
-                    : <ShadeTile hex={cur?.hex} label={cur?.name ?? kit.l(star.name)} big />}
+                    : <MirrorArt hex={cur?.hex ?? '#b4646c'} kind={kit.tryOn.available(star) ?? zoneOf(star) ?? null} name={cur?.name ?? kit.l(star.name)} sub={cur && familyOf(cur.hex) ? kit.l(FAMILY_NAMES[familyOf(cur.hex)!]) : undefined} />}
               </a>
             </Vanity>
             <div className="mx-auto mt-4 max-w-[440px] rounded-2xl bg-surface p-3 ring-1 ring-border sm:p-4">
@@ -152,6 +152,51 @@ function VanityHero({ kit, section, title, headingId, home, products }: SectionP
         )}
       </div>
     </section>
+  );
+}
+
+/** The hero mirror's picture without a product photo: a drawn lipstick (lips) or a pressed-powder compact (other
+ * make-up) in the chosen shade, with its reflection. A drawing of the shade, not of the merchant's product. */
+function MirrorArt({ hex, kind, name, sub }: { hex: string; kind: string | null; name: string; sub?: string }) {
+  const id = useId().replace(/:/g, '');
+  const lips = !kind || kind === 'lips';
+  const piece = lips ? (
+    <>
+      <rect x="62" y="168" width="76" height="112" rx="7" fill={`url(#${id}c)`} />
+      <rect x="58" y="156" width="84" height="16" rx="3" fill={`url(#${id}g)`} />
+      <rect x="70" y="104" width="60" height="54" rx="3" fill={`url(#${id}g)`} />
+      <path d="M75 108V58c0-12 7-19 19-25l29-15c2-1 3 0 3 2v88z" fill={hex} />
+      <path d="M75 108V58c0-12 7-19 19-25l29-15c2-1 3 0 3 2v88z" fill={`url(#${id}s)`} />
+    </>
+  ) : (
+    <>
+      <circle cx="100" cy="150" r="88" fill={`url(#${id}c)`} />
+      <circle cx="100" cy="150" r="78" fill="none" stroke={`url(#${id}g)`} strokeWidth="5" />
+      <circle cx="100" cy="150" r="66" fill={hex} />
+      <circle cx="100" cy="150" r="66" fill={`url(#${id}p)`} />
+      <circle cx="100" cy="150" r="66" fill={`url(#${id}s)`} />
+    </>
+  );
+  return (
+    <span role="img" aria-label={`${name}${sub ? ` · ${sub}` : ''}`} className="mirat-art relative flex aspect-[4/5] w-full flex-col items-center justify-center overflow-hidden">
+      <svg viewBox={lips ? '0 0 200 400' : '0 0 200 380'} className="h-[78%] w-auto" aria-hidden="true">
+        <defs>
+          <linearGradient id={`${id}c`} x1="0" x2="1"><stop offset="0" stopColor="#2a2226" /><stop offset=".45" stopColor="#4a3f44" /><stop offset="1" stopColor="#17121a" /></linearGradient>
+          <linearGradient id={`${id}g`} x1="0" x2="1"><stop offset="0" stopColor="#a8875a" /><stop offset=".4" stopColor="#ecdcb8" /><stop offset="1" stopColor="#9c7c4e" /></linearGradient>
+          <linearGradient id={`${id}s`} x1="0" x2="1" y1="0" y2=".6"><stop offset="0" stopColor="#fff" stopOpacity=".42" /><stop offset=".35" stopColor="#fff" stopOpacity=".06" /><stop offset="1" stopColor="#000" stopOpacity=".22" /></linearGradient>
+          <pattern id={`${id}p`} width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r=".8" fill="#fff" opacity=".12" /><circle cx="4.5" cy="4.5" r=".7" fill="#000" opacity=".08" /></pattern>
+          <linearGradient id={`${id}f`} x1="0" x2="0" y1="0" y2="1"><stop offset=".4" stopColor="#fff" stopOpacity="0" /><stop offset=".72" stopColor="#fff" stopOpacity=".38" /></linearGradient>
+          <mask id={`${id}m`}><rect x="0" y="0" width="200" height="400" fill={`url(#${id}f)`} /></mask>
+        </defs>
+        {piece}
+        <g transform={lips ? 'translate(0 566) scale(1 -1)' : 'translate(0 482) scale(1 -1)'}>
+          <g mask={`url(#${id}m)`}>{piece}</g>
+        </g>
+      </svg>
+      <span className="absolute inset-x-0 bottom-4 flex justify-center px-4">
+        <span className="max-w-full truncate rounded-full bg-surface px-4 py-1.5 text-[14px] font-semibold text-fg shadow-sm ring-1 ring-border" dir="auto">{name}{sub && <span className="font-normal text-muted"> · {sub}</span>}</span>
+      </span>
+    </span>
   );
 }
 
@@ -296,6 +341,40 @@ function ShadesSection({ kit, section, title, headingId, home, products }: Secti
         })}
       </ul>
       <p className="mt-4 text-[13px] text-muted">{honest(kit, anyTry)}</p>
+    </section>
+  );
+}
+
+/** Categories as mirror-shaped tiles, rows of up to four with the last row centred (no lopsided rows). */
+function MirrorCategories({ kit, title, headingId, categories, products }: SectionProps) {
+  const { Photo, cn, wrap } = kit.ui;
+  if (!categories.length) return null;
+  const cover = (id: string) => products.find((p) => p.cat === id && kit.hasPhoto(p.id));
+  const per = categories.length % 3 === 0 && categories.length <= 6 ? 3 : 4;
+  return (
+    <section aria-labelledby={headingId} className={cn(wrap, SEC)} data-theme-section="mirat-categories">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <h2 id={headingId} className={H2}>{title}</h2>
+        <a href={kit.href.all()} className={cn(LINK, focus)}>{kit.t.viewAll}<Arrow kit={kit} /></a>
+      </div>
+      <ul className={cn('flex flex-wrap justify-center gap-3 sm:gap-5', per === 3 ? 'mirat-cats-3' : 'mirat-cats-4')}>
+        {categories.map((c) => {
+          const p = cover(c.id);
+          return (
+            <li key={c.id} className="mirat-cat">
+              <a href={kit.href.category(c.id)} className={cn('group flex items-center gap-3 rounded-[var(--sf-radius-card)] bg-surface p-2 pe-4 ring-1 ring-border transition-shadow hover:ring-fg/40', focus)}>
+                <span className="block w-16 shrink-0 overflow-hidden rounded-[999px_999px_14px_14px] bg-surface-2 sm:w-20">
+                  {p ? <Photo p={p} variant="thumb" className="!aspect-[4/5] !rounded-none" /> : <span className="grid aspect-[4/5] place-items-center" aria-hidden="true"><MirrorMark /></span>}
+                </span>
+                <span className="min-w-0">
+                  <span dir="auto" className="line-clamp-2 text-[15px] font-semibold leading-snug text-fg">{kit.l(c.name)}</span>
+                  <span className="text-[12.5px] text-muted tabular-nums">{kit.t.resultN(String(c.count))}</span>
+                </span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
@@ -459,7 +538,7 @@ function MirrorPage({ kit, product: p, layout, crumbs, gallery, parts, after, st
 function MirrorFooter({ kit, parts }: FooterSlotProps) {
   const { cn, wrap } = kit.ui;
   const a = cn('inline-block rounded py-1 text-muted transition-colors hover:text-fg', focus);
-  const col = (label: string, body: ReactNode) => <nav aria-label={label}><h2 className="text-[13px] font-semibold uppercase tracking-wide text-fg">{label}</h2><ul className="mt-3 space-y-1 text-sm">{body}</ul></nav>;
+  const col = (label: string, body: ReactNode) => <nav aria-label={label}><h2 className="text-[13px] font-semibold text-fg ltr:uppercase ltr:tracking-wide">{label}</h2><ul className="mt-3 space-y-1 text-sm">{body}</ul></nav>;
   return (
     <footer className="mt-24 border-t border-border bg-surface" data-theme-footer="mirat">
       <div className={cn(wrap, 'grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]')}>
@@ -483,12 +562,17 @@ const css = (s: string) => `
 ${s} .mirat-frame{background:linear-gradient(165deg,var(--color-brand-50),var(--surface-2,#efebe8) 70%)}
 ${s}.dark .mirat-frame,${s} .dark .mirat-frame{background:linear-gradient(165deg,#2a2229,#19161a 70%)}
 ${s} .mirat-frame .mirat-glass{position:relative}
+${s} .mirat-art{background:radial-gradient(90% 60% at 50% 30%,#fff 0%,var(--surface-2) 75%)}
+${s}.dark .mirat-art,${s} .dark .mirat-art{background:radial-gradient(90% 60% at 50% 30%,#3a3138 0%,#1b181c 75%)}
 ${s} .mirat-frame .mirat-glass::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 70% at 50% 0%,color-mix(in srgb,var(--mirat-glow,transparent) 22%,transparent),transparent 70%)}
 ${s} .mirat-bulb{display:block;width:8px;height:8px;border-radius:999px;background:#fff8ec;box-shadow:0 0 0 1px rgb(150 110 70/.22),0 0 8px 2px rgb(255 205 150/.55)}
 ${s}.dark .mirat-bulb,${s} .dark .mirat-bulb{background:#ffe9c7;box-shadow:0 0 10px 3px rgb(255 200 140/.45)}
 ${s} .mirat-mark::after{content:"";position:absolute;inset-inline-start:3px;top:4px;width:4px;height:8px;border-radius:999px;background:currentColor;opacity:.25}
 ${s} .mirat-sheen{background-image:linear-gradient(125deg,rgb(255 255 255/.30),rgb(255 255 255/0) 42%,rgb(0 0 0/.08))}
 ${s} .mirat-out{position:relative;background-image:linear-gradient(135deg,transparent 46%,rgb(255 255 255/.9) 46% 54%,transparent 54%)}
+${s} .mirat-cat{flex:0 0 calc(50% - 6px);min-width:0}
+@media (min-width:640px){${s} .mirat-cat{flex-basis:calc(33.333% - 14px)}}
+@media (min-width:1024px){${s} .mirat-cats-4 .mirat-cat{flex-basis:calc(25% - 15px)}}
 ${s} [data-mirat-card] > [data-tryon-open]{display:none}
 ${s} [data-mirat-gallery] [data-tryon-open]{display:none}
 @media (prefers-reduced-motion:no-preference){
@@ -503,6 +587,6 @@ export default defineTheme(meta, {
   Hero: VanityHero,
   ProductCard: MirrorCard,
   ProductPage: MirrorPage,
-  sections: { shades: ShadesSection, look: LookSection },
+  sections: { shades: ShadesSection, look: LookSection, categories: MirrorCategories },
   css,
 });
