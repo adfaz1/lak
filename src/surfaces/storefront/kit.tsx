@@ -12,6 +12,7 @@ import { strings, type Strings } from './i18n';
 import { photoFor } from './photos';
 import { cartStore, couponResult } from './state';
 import { ApproxPrice } from '../dashboard/apps/free/currency-store';
+import { useWatermarkTick } from '../dashboard/apps/free/watermark-store';
 
 /* ───────────── Language helpers ───────────── */
 
@@ -82,6 +83,7 @@ const KIND_ICON: Record<string, LucideIcon> = { fashion: Shirt, abaya: Shirt, dr
 export function ProductPhoto({ p, color, variant = 'card', className, eager }: { p: Product; color?: ColorId; variant?: 'card' | 'hero' | 'thumb'; className?: string; eager?: boolean }) {
   const { t, l } = useS();
   const [broken, setBroken] = useState(false);
+  useWatermarkTick(); // free «watermark» app: re-render when its copies change or it is paused
   const ph = photoFor(p.id, color, variant === 'thumb' ? 'thumb' : 'large');
   const c0 = color ?? p.colors[0];
   const tint = c0 ? colorInfo(c0).hex : '#cdb796';

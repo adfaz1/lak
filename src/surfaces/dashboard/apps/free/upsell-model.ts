@@ -70,14 +70,23 @@ export function suggestionsFor(id: string, co: CoMap, s: Pick<UpsellSettings, 'm
 
 /** One suggestion for the bag: the product most often bought with what is in it (manual picks of bag items first). */
 export function bagSuggestion(bag: string[], co: CoMap, s: Pick<UpsellSettings, 'minSupport' | 'manual' | 'exclude'>, store: Product[]): Suggestion | null {
-  if (!bag.length) return null;
+  return bagSuggestions(bag, co, s, store, 1)[0] ?? null;
+}
+
+/**
+ * Up to `max` suggestions for the whole bag (the side cart shows three): manual picks of bag items first (in bag
+ * order), then products most often bought with what is in it. Same rules as the single bag suggestion.
+ */
+export function bagSuggestions(bag: string[], co: CoMap, s: Pick<UpsellSettings, 'minSupport' | 'manual' | 'exclude'>, store: Product[], max = 3): Suggestion[] {
+  if (!bag.length || max <= 0) return [];
   const byId = new Map(store.map((p) => [p.id, p]));
   const ok = (x: string) => !bag.includes(x) && !s.exclude.includes(x) && sellableNow(byId.get(x));
-  for (const b of bag) { const m = (s.manual[b] ?? []).find(ok); if (m) return { id: m, together: co.get(b)?.get(m) ?? 0, manual: true }; }
+  const out: Suggestion[] = [];
+  for (const b of bag) for (const m of s.manual[b] ?? []) if (ok(m) && !out.some((o) => o.id === m)) out.push({ id: m, together: co.get(b)?.get(m) ?? 0, manual: true });
   const sum = new Map<string, number>();
   for (const b of bag) for (const [x, n] of co.get(b) ?? []) if (n >= s.minSupport && ok(x)) sum.set(x, (sum.get(x) ?? 0) + n);
-  const best = [...sum.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
-  return best ? { id: best[0], together: best[1], manual: false } : null;
+  const auto = [...sum.entries()].filter(([x]) => !out.some((o) => o.id === x)).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return [...out, ...auto.map(([id, together]) => ({ id, together, manual: false }))].slice(0, max);
 }
 
 /** Top pairs for the merchant's table: each pair once, most orders first. */

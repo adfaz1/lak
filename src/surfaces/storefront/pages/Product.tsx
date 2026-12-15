@@ -33,8 +33,13 @@ import { StoreFitFinder } from '../../dashboard/apps/free/fitfinder-store';
 import { StoreBadgeInline } from '../../dashboard/apps/free/badges-store';
 import { StoreShipToday } from '../../dashboard/apps/free/shiptoday-store';
 import { StoreGallery } from '../../dashboard/apps/free/gallery-store';
+import { StoreZoom } from '../../dashboard/apps/free/zoom-store';
+import { StoreProductVideos } from '../../dashboard/apps/free/videoshop-store';
 import { useWishIds } from '../../dashboard/apps/free/wishlist-hooks';
 import { StoreProductFaq } from '../../dashboard/apps/free/marketing-store';
+import { StoreLinkedSwatches } from '../../dashboard/apps/free/swatches-store';
+import { StoreSubscribeChoice } from '../../dashboard/apps/free/subscribe-store';
+import { StoreGoldFacts } from '../../dashboard/apps/free/goldprice-store';
 
 export default function ProductPage({ route, id }: { route: Route; id: string }) {
   const { t, l, lang, dl, m } = useS();
@@ -127,7 +132,8 @@ export default function ProductPage({ route, id }: { route: Route; id: string })
       <div className="grid gap-8 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-14">
         <div className="md:sticky md:top-24 md:self-start">
           {/* The store's photo; a gallery when «Images by colour» or «360° view» (free apps) is on. */}
-          <StoreGallery p={p} color={color} />
+          <StoreZoom name={l(p.name)}><StoreGallery p={p} color={color} /></StoreZoom>
+          <StoreProductVideos productId={p.id} />
         </div>
 
         <div className="min-w-0 space-y-6">
@@ -144,12 +150,14 @@ export default function ProductPage({ route, id }: { route: Route; id: string })
           </div>
 
           {x && <ProductFacts x={x} price={price} brandHref={x.brand ? to('/c/all', { brand: x.brand.id }) : undefined} />}
+          <StoreGoldFacts productId={p.id} />
           {x?.type === 'booking' && (
             <div ref={sizeRef as never}>
               <SlotPicker slots={p.variants.map((v) => ({ id: v.id, size: v.size ?? '', left: v.stock }))} value={size} onPick={(s) => pick('size', s)} error={err.includes('size') ? tx('اختر موعدًا', 'Choose a time') : undefined} />
             </div>
           )}
 
+          <StoreLinkedSwatches p={p} />{/* «Linked colour swatches» free app: sibling products as colours */}
           {p.colors.length > 1 && (
             <fieldset ref={colorRef} aria-describedby={err.includes('color') ? 'sf-err-color' : undefined}>
               <legend className="mb-3 text-sm font-semibold">{t.color}{color && <span className="font-normal text-muted"> · {l(colorInfo(color).name)}</span>}</legend>
@@ -202,6 +210,7 @@ export default function ProductPage({ route, id }: { route: Route; id: string })
           {variant && variant.stock > 0 && room <= 0 && <p className="text-[13px] text-muted">{t.maxed}</p>}
           {!allOut && <StoreProof p={p} variant={variant} />}
 
+          {!unavailable && <StoreSubscribeChoice productId={p.id} unit={price} />}
           <div ref={buyRef} className="flex items-center gap-2">
             {unavailable ? (
               <Button size="lg" variant="secondary" className="h-12 flex-1" disabled={notified} onClick={() => {

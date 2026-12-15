@@ -20,6 +20,7 @@ import {
 import { useCatalog, useConfig } from '../data';
 import { shipOptions, walletAtCheckout } from '../bridge';
 import { StoreGiftBag } from '../../dashboard/apps/free/freegift-store';
+import { StoreSubscribeNote } from '../../dashboard/apps/free/subscribe-store';
 import { StoreDispatchNote, useHolidayPause } from '../../dashboard/apps/free/hours-store';
 import { GiftWrapLabel, MinOrderNote, RoundUpOption, SlotPicker, checkoutAppsBlock, useAddOnTotals, useGiftMax, useMinOrder } from '../../dashboard/apps/free/checkout-store';
 import { WALLET_TODAY, walletCheckoutStore, walletSettingsStore, walletStore } from '../../merchant/wallet-store';
@@ -254,6 +255,7 @@ export default function Checkout() {
         })}
       </ul>
       <StoreGiftBag />
+      <div className="mt-3 empty:hidden"><StoreSubscribeNote /></div>
       <CouponBox idp={idp} products={products} />
       <Breakdown totals={totals} coupon={deals.couponCode} volume={deals.volume}
         shippingLabel={shipOk ? l(ship.name) : t.shipping} shippingPending={!shipOk} />

@@ -9,6 +9,8 @@ import { inlineRuns, toBlocks, type StorePage } from '../../dashboard/storefront
 import { contentStore } from '../../dashboard/storefront/state';
 import { docTitle, servedPage, storeName } from '../bridge';
 import { Crumbs, H1, PANEL, WRAP, to, useS } from '../kit';
+// Free app «contactform»: the merchant's form on this same contact page (only when installed and on).
+import { StoreContactForm } from '../../dashboard/apps/free/contactform-store';
 
 function Rich({ src }: { src: string }) {
   const runs = (t: string) => inlineRuns(t).map((r, i) => (r.bold ? <strong key={i} className="font-semibold text-fg">{r.text}</strong> : <span key={i}>{r.text}</span>));
@@ -38,6 +40,7 @@ export default function ContentPage({ page }: { page: StorePage }) {
           {store.phone && !/x/i.test(store.phone) && <li className="flex items-center gap-3"><Phone className="size-4 text-muted" aria-hidden="true" /><a href={`tel:${store.phone.replace(/\s/g, '')}`} dir="ltr" className="font-medium underline-offset-2 hover:underline">{store.phone}</a></li>}
         </ul>
       )}
+      {page.kind === 'contact' && <StoreContactForm />}
     </div>
   );
 }

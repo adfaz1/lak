@@ -19,6 +19,9 @@ import { riyadhDate } from '../bridge';
 import { BadgeChip, useProductBadge } from '../../dashboard/apps/free/badges-store';
 import { CompareToggle } from '../../dashboard/apps/free/compare-store';
 import { useWishIds } from '../../dashboard/apps/free/wishlist-hooks';
+import { SmartSearchNote, useSmartQuery, useSmartSuggest } from '../../dashboard/apps/free/smartsearch-store';
+import { StoreCardSwatches } from '../../dashboard/apps/free/swatches-store';
+import { StoreStories } from '../../dashboard/apps/free/videoshop-store';
 
 const csv = (s: string | null) => (s ? s.split(',').filter(Boolean) : []);
 
@@ -65,7 +68,10 @@ export default function Listing({ route, cat, search }: { route: Route; cat?: st
   const q = readQuery(route, category?.id);
   const redirects = searchRedirectsStore.use();
   const xq = readX(route);
-  const found = validCat ? listProducts(products, q).filter((p) => xMatch(p, xq)) : [];
+  // «Smart search» free app on: its ranked matches replace the term filter (off → the store's own search, unchanged).
+  const sq = useSmartQuery(products, search ? q.q : undefined);
+  const qq = { ...q, q: sq.q };
+  const found = validCat ? sq.order(listProducts(sq.pool, qq), q.sort).filter((p) => xMatch(p, xq)) : [];
   // A term that finds nothing may have a redirect the merchant set from the search report (category or product).
   const redirect = search && q.q && !found.length ? redirectFor(redirects, q.q) : undefined;
   const results = redirect ? products.filter((p) => (redirect.target.kind === 'product' ? p.id === redirect.target.id : p.cat === redirect.target.id)) : found;
@@ -75,14 +81,15 @@ export default function Listing({ route, cat, search }: { route: Route; cat?: st
     const t = window.setTimeout(() => searchLogStore.set((l) => addSearch(l, q.q ?? '', found.length, riyadhDate(Date.now()), lang)), 1200);
     return () => window.clearTimeout(t);
   }, [search, q.q]); // eslint-disable-line react-hooks/exhaustive-deps
-  const f = facets(products.filter((p) => p.x?.type !== 'booking'), category?.id, q.q);
+  const f = facets(sq.pool.filter((p) => p.x?.type !== 'booking'), category?.id, sq.q);
   const cx = catalogXStore.use();
   const keys = filterKeys(cx.filters, cx.fields);
-  const scope = products.filter((p) => (!category || p.cat === category.id) && (!q.q || listProducts([p], { ...q, sizes: [], colors: [], inStockOnly: false, price: undefined }).length));
+  const scope = sq.pool.filter((p) => (!category || p.cat === category.id) && (!sq.q || listProducts([p], { ...qq, sizes: [], colors: [], inStockOnly: false, price: undefined }).length));
   const preview = filterPreview(scope.map((p) => ({ brand: p.x?.brand?.id, colors: p.colors, sizes: p.sizes, attrs: p.x?.attrValues, inStock: p.variants.some((v) => v.stock > 0), price: Math.min(...p.variants.map((v) => v.price)) })), keys, cx.filters, { brands: cx.brands, fields: cx.fields });
   const shown = (k: FilterKey) => preview.find((x) => x.key === k)?.hiddenWhy !== 'off';
   const [drawer, setDrawer] = useState(false);
   const [typed, setTyped] = useState(q.q ?? '');
+  const sg = useSmartSuggest(typed);
   useEffect(() => { setTyped(q.q ?? ''); }, [q.q]);
   const set = (patch: Partial<ListQuery>, xPatch?: Partial<XQuery>) => replace(hrefFor(base, { ...q, ...patch }, { ...xq, ...xPatch }));
   const toggle = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
@@ -156,6 +163,7 @@ export default function Listing({ route, cat, search }: { route: Route; cat?: st
         <h1 className={H1}>{title}</h1>
         {!(search && !q.q) && !noCatalogue && <p className="text-sm text-muted" role="status">{t.resultN(String(results.length))}</p>}
       </header>
+      {!search && <StoreStories where="listing" />}
 
       {search && (
         <form role="search" className="relative mt-5 max-w-xl" onSubmit={(e) => { e.preventDefault(); set({ q: typed.trim() || undefined }); }}>
@@ -163,7 +171,8 @@ export default function Listing({ route, cat, search }: { route: Route; cat?: st
           <Search className="pointer-events-none absolute top-1/2 start-4 size-5 -translate-y-1/2 text-subtle" aria-hidden="true" />
           <input id="sf-q2" type="search" value={typed} autoFocus={!q.q} placeholder={t.searchPh} autoComplete="off"
             onChange={(e) => { setTyped(e.target.value); set({ q: e.target.value || undefined }); }}
-            className="h-14 w-full rounded-2xl border border-border bg-surface ps-12 pe-4 text-base placeholder:text-subtle focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/15" />
+            className="h-14 w-full rounded-2xl border border-border bg-surface ps-12 pe-4 text-base placeholder:text-subtle focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/15" {...sg.inputProps} />
+          {sg.box}
         </form>
       )}
 
@@ -214,6 +223,7 @@ export default function Listing({ route, cat, search }: { route: Route; cat?: st
               </div>
             )}
             <div className="mt-6">
+              <SmartSearchNote q={search ? q.q : undefined} count={results.length} partial={sq.partial} />
               {redirect && results.length > 0 && <p role="status" className="mb-4 text-sm text-muted">{lang === 'ar' ? `لا نتائج لـ«${q.q}». نعرض لك: ${redirect.target.name.ar}` : `No results for “${q.q}”. Showing: ${redirect.target.name.en}`}</p>}
               {results.length ? <ProductGrid products={results} /> : search && !nActive ? (
                 <EmptyState as="h2" icon={<Search className="size-6" aria-hidden="true" />} title={t.noSearch(q.q ?? '')}>{t.noSearchHint}</EmptyState>
@@ -285,6 +295,7 @@ export function ProductCard({ p, eager }: { p: Product; eager?: boolean }) {
           )}
         </span>
       </a>
+      <StoreCardSwatches p={p} />
       <button type="button" aria-pressed={wish} aria-label={wish ? t.wishOff(name) : t.wishFor(name)} onClick={() => toggleWish(p.id)}
         className="absolute top-2 end-2 grid size-10 place-items-center rounded-full bg-surface/85 text-fg backdrop-blur transition-colors hover:bg-surface">
         <Heart className={cn('size-[18px]', wish && 'fill-current text-brand-700 dark:text-brand-300')} aria-hidden="true" />

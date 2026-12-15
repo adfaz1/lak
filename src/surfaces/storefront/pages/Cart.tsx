@@ -14,6 +14,7 @@ import { StoreDispatchNote, useHolidayPause } from '../../dashboard/apps/free/ho
 import { MinOrderNote, useMinOrder } from '../../dashboard/apps/free/checkout-store';
 import { StoreVolumeNote } from '../../dashboard/apps/free/volume-store';
 import { StoreGiftBag } from '../../dashboard/apps/free/freegift-store';
+import { StoreSubscribeNote } from '../../dashboard/apps/free/subscribe-store';
 
 export default function CartPage() {
   const { t, l, lang, m } = useS();
@@ -102,7 +103,7 @@ export default function CartPage() {
               );
             })}
           </ul>
-          <div className="mt-4 space-y-2 empty:hidden"><StoreGiftBag /><StoreVolumeNote /></div>
+          <div className="mt-4 space-y-2 empty:hidden"><StoreGiftBag /><StoreVolumeNote /><StoreSubscribeNote /></div>
           <StoreBagSuggestion />
           <a href={to('/c/all')} className="mt-5 inline-block text-sm font-semibold underline-offset-4 hover:underline">{t.keepShopping}</a>
         </section>

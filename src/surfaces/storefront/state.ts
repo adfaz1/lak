@@ -30,6 +30,7 @@ import { appSettings, freeAppsStore, isOn } from '../dashboard/apps/free/registr
 import { afterWishToggle, guestNow, guestWishStore, mergeGuestInto, toggleGuest } from '../dashboard/apps/free/wishlist-state';
 import { VOLUME_DEFAULTS, type VolumeSettings } from '../dashboard/apps/free/volume-model';
 import { GIFT_DEFAULTS, type GiftSettings } from '../dashboard/apps/free/freegift-model';
+import { recordSubscriptions, withSubscribe } from '../dashboard/apps/free/subscribe-run';
 import { appDeals, type Deals } from './bridge';
 
 const sid = () => Math.random().toString(36).slice(2, 10);
@@ -112,7 +113,8 @@ export function bagDeals(cart: Cart, products: Product[]): Deals {
   const apps = freeAppsStore.get();
   const volume = isOn(apps, 'volume') ? appSettings(apps, 'volume', VOLUME_DEFAULTS as unknown as Record<string, unknown>) as unknown as VolumeSettings : null;
   const gift = isOn(apps, 'freegift') ? appSettings(apps, 'freegift', GIFT_DEFAULTS as unknown as Record<string, unknown>) as unknown as GiftSettings : null;
-  return appDeals(pricedLines(cart, products), couponResult(cart, products), { volume, gift }, productsStore.get(), levelsStore.get());
+  // Subscribe & save (free app «subscribe»): the subscribe discount on subscribed lines is part of the order discount.
+  return withSubscribe(appDeals(pricedLines(cart, products), couponResult(cart, products), { volume, gift }, productsStore.get(), levelsStore.get()), pricedLines(cart, products));
 }
 
 export function buildDraft(): Draft {
@@ -247,6 +249,7 @@ export function payEvent(ref: string, e: PayEvent, method: PayMethod): Order | u
   if (book.coupons !== couponsStore.get()) couponsStore.set(book.coupons);
   if (book.orders !== merchantOrders.get()) merchantOrders.set(book.orders);
   screenPlaced(ref);
+  recordSubscriptions(order); // free app «subscribe»: once placed, subscribed lines become subscriptions
   if (!isSettled(before.pay.state) && isSettled(order.pay.state)) settle(order);
   return order;
 }

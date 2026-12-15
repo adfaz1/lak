@@ -10,6 +10,7 @@ import { useCatalog, useOrders } from '../data';
 import { ProductGrid } from './Listing';
 import { fulTone, payTone, shipTone } from './Order';
 import { StoreWishlistBody, useWishApp } from '../../dashboard/apps/free/wishlist-store';
+import { StoreMySubscriptions } from '../../dashboard/apps/free/subscribe-store';
 
 type Tab = 'orders' | 'addresses' | 'wishlist';
 const TABS: Tab[] = ['orders', 'addresses', 'wishlist'];
@@ -46,6 +47,7 @@ export default function AccountPage({ route }: { route: Route }) {
       ) : (
         <div className="space-y-6">
           <Tabs label={t.accTitle} items={TABS.map((x) => ({ href: to('/account', { tab: x === 'orders' ? undefined : x }), label: t.tabs[x], current: tab === x, count: counts[x] }))} />
+          {tab === 'orders' && <StoreMySubscriptions />}
           {tab === 'orders' && <Orders />}
           {tab === 'addresses' && <Addresses />}
           {tab === 'wishlist' && <Wishlist />}

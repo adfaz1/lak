@@ -39,7 +39,9 @@ import { StoreLiveChat } from '../dashboard/apps/free/livechat-store';
 import { StoreWelcomePopup } from '../dashboard/apps/free/popup-store';
 import { StoreWheel } from '../dashboard/apps/free/wheel-store';
 import { StorePush } from '../dashboard/apps/free/push-store';
+import { StoreSideCart } from '../dashboard/apps/free/sidecart-store';
 import { StoreBarTop } from '../dashboard/apps/free/bar-store';
+import { useSmartSuggest } from '../dashboard/apps/free/smartsearch-store';
 import { StoreHoursBar } from '../dashboard/apps/free/hours-store';
 import '../dashboard/apps/free/webhooks-runtime';
 import '../dashboard/apps/free/dropship-runtime';
@@ -55,6 +57,7 @@ import { useWishHref, useWishIds } from '../dashboard/apps/free/wishlist-hooks';
 import { StoreHeatmap } from '../dashboard/apps/free/heatmap-store';
 import { StoreTags } from '../dashboard/apps/free/tags-store';
 import { BranchesLink, BranchesPage } from '../dashboard/apps/free/locator-store';
+import { DriverRoute } from '../dashboard/apps/free/drivers-page';
 import '../../ds/lak.css';
 
 function readPref(key: string, fallback: string) { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } }
@@ -135,6 +138,8 @@ export default function Storefront({ route }: { route: Route }) {
     window.scrollTo({ top: 0 });
   }, [pathKey]);
 
+  // Free app «drivers»: a driver's private route page, without the shop around it (a closed store still delivers).
+  if (a === 'driver') return <DriverRoute token={b ?? ''} dark={dark} setDark={setDark} />;
   const announcement = liveAnnouncement(theme, Date.now());
   const annC = announcement ? annColours(announcement) : null;
   // A closed store keeps its policies and order tracking reachable; review mode can still look around.
@@ -173,6 +178,7 @@ export default function Storefront({ route }: { route: Route }) {
         {!closed && <StoreWelcomePopup route={route} />}
         {!closed && <StoreWheel route={route} />}
         {!closed && <StorePush route={route} />}
+        {!closed && <StoreSideCart route={route} />}
         {!closed && <StoreCompareTray page={a} />}
         {!closed && <StoreHeatmap path={`/${route.path.join('/')}`} />}
         <StoreTags path={`/${route.path.join('/')}`} />
@@ -276,6 +282,7 @@ function Header({ route, dark, setDark }: { route: Route; dark: boolean; setDark
   const routeQ = onSearch ? route.query.get('q') ?? '' : '';
   const [q, setQ] = useState(routeQ);
   useEffect(() => { setQ(routeQ); }, [routeQ]);
+  const sg = useSmartSuggest(q, { className: 'end-0 w-[min(26rem,90vw)]' }); // «Smart search» free app; nothing when off
   const curCat = route.path[0] === 'c' ? route.path[1] : undefined;
   useEffect(() => { setMenu(false); }, [route]);
 
@@ -311,12 +318,13 @@ function Header({ route, dark, setDark }: { route: Route; dark: boolean; setDark
             : navLink(to(x.path!), l(x.label), x.path === `/c/${curCat}` || (!!route.path[0] && x.path === `/${route.path.join('/')}`))))}
         </nav>
         <div className="ms-auto flex items-center gap-0.5">
-          <form role="search" className="relative me-1 hidden xl:block" onSubmit={(e) => { e.preventDefault(); navigate(to('/search', { q: q.trim() || undefined })); }}>
+          <form role="search" className="relative me-1 hidden xl:block" onSubmit={(e) => { e.preventDefault(); sg.close(); navigate(to('/search', { q: q.trim() || undefined })); }}>
             <label htmlFor="sf-q" className="sr-only">{t.search}</label>
             <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-subtle" aria-hidden="true" />
             <input id="sf-q" type="search" value={q} placeholder={t.searchPh} autoComplete="off"
               onChange={(e) => { setQ(e.target.value); if (onSearch) replace(to('/search', { q: e.target.value || undefined, sort: route.query.get('sort') ?? undefined })); }}
-              className="h-10 w-60 rounded-full border border-border bg-surface ps-9 pe-3 text-sm placeholder:text-subtle focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/15" />
+              className="h-10 w-60 rounded-full border border-border bg-surface ps-9 pe-3 text-sm placeholder:text-subtle focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/15" {...sg.inputProps} />
+            {sg.box}
           </form>
           <CurrencyPicker />
           <a href={to('/search')} aria-label={t.search} className="grid size-10 place-items-center rounded-xl text-fg hover:bg-surface-2 xl:hidden"><Search className="size-5" aria-hidden="true" /></a>
