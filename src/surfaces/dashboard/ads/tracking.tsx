@@ -1,15 +1,13 @@
-// Tracking (`#/dashboard/ads/tracking`) and catalogue feed (`#/dashboard/ads/feed`): pixel / Conversions API IDs per
-// platform with format checks and a simulated connection and test event; a product feed URL protected by a token
-// the merchant can rotate or switch off, with the products it leaves out and why.
+// Tracking (`#/dashboard/ads/tracking`): pixel / Conversions API IDs per platform with format checks and a simulated
+// connection and test event. The product feeds moved to feed.tsx (one feed per platform with a pre-check).
 import { useState } from 'react';
-import { Copy, Plug, RefreshCw, Unplug, Zap } from 'lucide-react';
+import { Plug, Unplug, Zap } from 'lucide-react';
 import { useLang } from '../../../core/lang';
 import { useReviewMode } from '../../../core/review';
-import { currentActor, levelsStore, logAction, productsStore } from '../../merchant/stores';
-import { AD_PLATFORMS, checkPixel, checkToken, cleanId, EVENTS, feedExclusion, feedUrl, ID_FORMAT, maskToken, newToken, PLATFORM_NAME, type AdPlatform, type FeedExclusion } from '../../merchant/ads';
-import { Badge, Button, Card, CardHeader, InfoHint, ProductImage, Ref, useTx, type Tone } from '../../../ds/ui';
-import { Alert, Field, Input, Modal, Simulated, Switch, useToast } from '../../../ds/kit';
-import { listPhoto, stockOf } from '../products/model';
+import { currentActor, logAction } from '../../merchant/stores';
+import { AD_PLATFORMS, checkPixel, checkToken, cleanId, EVENTS, ID_FORMAT, maskToken, PLATFORM_NAME, type AdPlatform } from '../../merchant/ads';
+import { Badge, Button, Card, CardHeader, InfoHint, useTx, type Tone } from '../../../ds/ui';
+import { Alert, Field, Input, Modal, Simulated, useToast } from '../../../ds/kit';
 import { useUnsaved } from '../unsaved';
 import { adsStore, setAds } from './state';
 
@@ -83,57 +81,6 @@ export function Tracking({ canManage }: { canManage: boolean }) {
     <div className="space-y-4">
       <Alert tone="info" title={tx('ما يُرسل', 'What is sent')}>{tx(`الأحداث: ${EVENTS.join('، ')} — فقط بعد موافقة الزائر على ملفات التتبع. لا أسماء ولا أرقام جوال صريحة.`, `Events: ${EVENTS.join(', ')} — only after the visitor accepts tracking cookies. No plain names or phone numbers.`)} <Simulated /></Alert>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{AD_PLATFORMS.map((p) => <PlatformCard key={p} p={p} canManage={canManage} />)}</div>
-    </div>
-  );
-}
-
-export function FeedPage({ canManage }: { canManage: boolean }) {
-  const tx = useTx();
-  const { lang } = useLang();
-  const toast = useToast();
-  const s = adsStore.use();
-  const products = productsStore.use();
-  const levels = levelsStore.use();
-  const [rotate, setRotate] = useState(false);
-  const f = s.feed;
-  const store = 'darnuwa';
-  const rows = products.filter((p) => p.status !== 'archived').map((p) => ({ p, why: feedExclusion(p, stockOf(p, levels), !!listPhoto(p)) }));
-  const inFeed = rows.filter((r) => !r.why);
-  const out = rows.filter((r) => r.why);
-  const why = (w: FeedExclusion) => ({ inactive: tx('غير نشط', 'Not active'), noPhoto: tx('بلا صورة', 'No photo'), noStock: tx('نفد المخزون', 'Out of stock'), noDesc: tx('وصف قصير', 'Description too short'), digital: tx('رقمي لا يُعلن عنه في الكتالوج', 'Digital, not catalogue-eligible') })[w];
-  const copy = (u: string) => { try { void navigator.clipboard?.writeText(u); } catch { /* ignore */ } toast({ tone: 'ok', text: tx('نُسخ الرابط', 'Link copied') }); };
-  return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader title={tx('رابط كتالوج المنتجات', 'Product catalogue feed')} hint={tx('الصقه في مدير الكتالوج لدى المنصة فتُحدّث المنتجات والأسعار والمخزون تلقائيًا.', 'Paste it into the platform’s catalogue manager so products, prices and stock update automatically.')}
-          action={canManage && <Switch checked={f.on} label={tx('تفعيل الرابط', 'Feed on')} onChange={(on) => { setAds((x) => ({ feed: { ...x.feed, on } })); logAction('marketing', { ar: on ? 'فعّل رابط الكتالوج' : 'أوقف رابط الكتالوج', en: on ? 'Turned the catalogue feed on' : 'Turned the catalogue feed off' }); }} />} />
-        <div className="space-y-3 px-5 pb-5">
-          <Alert tone="warn" title={tx('لا تشارك هذا الرابط', 'Do not share this link')}>{tx('من يملكه يرى كل منتجاتك وأسعارك ومخزونك. إن تسرّب، أنشئ رابطًا جديدًا فيتوقف القديم فورًا.', 'Anyone with it sees all your products, prices and stock. If it leaks, make a new one and the old one stops at once.')}</Alert>
-          {f.on ? AD_PLATFORMS.map((p) => (
-            <div key={p} className="flex flex-wrap items-center gap-2 rounded-xl border border-border px-3 py-2 text-sm">
-              <span className="w-28 shrink-0 font-semibold text-fg">{PLATFORM_NAME[p][lang].split(' (')[0]}</span>
-              <code className="min-w-0 flex-1 truncate text-xs text-muted" dir="ltr">{feedUrl(store, f, p).replace(f.token, `${f.token.slice(0, 4)}••••`)}</code>
-              <Button size="sm" variant="secondary" onClick={() => copy(feedUrl(store, f, p))}><Copy className="size-4" aria-hidden="true" />{tx('انسخ', 'Copy')}</Button>
-            </div>
-          )) : <p className="text-sm text-muted">{tx('الرابط متوقف؛ أي منصة تطلبه تتلقى رفضًا.', 'The feed is off; any platform that requests it is refused.')}</p>}
-          <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
-            <Simulated /><span>{tx('آخر تجديد للرمز', 'Token last renewed')} {new Date(f.rotatedAt).toLocaleDateString(lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en-GB')}{f.by && ` · ${f.by}`}</span>
-            {canManage && <Button size="sm" variant="ghost" className="ms-auto" onClick={() => setRotate(true)}><RefreshCw className="size-4" aria-hidden="true" />{tx('أنشئ رابطًا جديدًا', 'Make a new link')}</Button>}
-          </div>
-        </div>
-      </Card>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader title={tx(`في الكتالوج (${inFeed.length})`, `In the feed (${inFeed.length})`)} />
-          <ul className="divide-y divide-border">{inFeed.map(({ p }) => <li key={p.id} className="flex items-center gap-3 px-5 py-2.5 text-sm"><ProductImage src={listPhoto(p)} alt={p.name[lang]} size={32} /><span className="flex-1 truncate text-fg">{p.name[lang]}</span><Ref>{p.sku}</Ref></li>)}</ul>
-        </Card>
-        <Card>
-          <CardHeader title={tx(`مستبعد (${out.length})`, `Left out (${out.length})`)} hint={tx('المنصات ترفض المنتج بلا صورة أو مخزون أو وصف.', 'Platforms reject items without a photo, stock or description.')} />
-          <ul className="divide-y divide-border">{out.map(({ p, why: w }) => <li key={p.id} className="flex items-center gap-3 px-5 py-2.5 text-sm"><span className="flex-1 truncate text-fg">{p.name[lang]}</span><Badge tone="amber">{why(w!)}</Badge></li>)}</ul>
-        </Card>
-      </div>
-      {rotate && <Modal title={tx('رابط جديد للكتالوج', 'New catalogue link')} description={tx('يتوقف الرابط الحالي فورًا. الصق الجديد في كل منصة تستخدمه، وإلا توقفت مزامنة منتجاتك لديها.', 'The current link stops at once. Paste the new one into every platform that uses it, or their product sync stops.')} onClose={() => setRotate(false)}
-        footer={<><Button variant="secondary" onClick={() => setRotate(false)}>{tx('رجوع', 'Back')}</Button><Button onClick={() => { setAds((x) => ({ feed: { ...x.feed, token: newToken(), rotatedAt: Date.now(), by: currentActor().name } })); logAction('security', { ar: 'جدّد رمز رابط الكتالوج', en: 'Renewed the catalogue feed token' }); toast({ tone: 'ok', text: tx('أُنشئ رابط جديد وأُلغي القديم', 'New link made; the old one is revoked') }); setRotate(false); }}>{tx('أنشئ وألغِ القديم', 'Make new, revoke old')}</Button></>} />}
     </div>
   );
 }

@@ -9,6 +9,7 @@ import {
 import { available, levelOf } from './inventory';
 import { can } from './perms';
 import { draftsStore, levelsStore, productsStore, testStore } from './stores';
+import { hasFreeOptions, keepRichFields } from './variant-options';
 import { ActionLocked, Icon, Money, mhref, useL, useLeaveGuard, useTx } from './kit';
 import { useStatusName } from './products';
 
@@ -37,6 +38,7 @@ export function ProductEditor({ id }: { id: string }) {
   useLeaveGuard(dirty, setLeaveTo);
 
   if (!isNew && !product) return <><a className="back" href={mhref('products')}>{tx('العودة إلى المنتجات', 'Back to products')}</a><Alert tone="danger">{tx('لا يوجد منتج بهذا المعرف.', 'No product with this id.')}</Alert></>;
+  if (product && hasFreeOptions(product)) return <><a className="back" href={mhref('products')}>{tx('العودة إلى المنتجات', 'Back to products')}</a><Alert tone="info">{tx('هذا المنتج له خيارات حرة (مثل الوزن أو الطحن) لا يعرضها هذا المحرر، فلن نفتحه هنا كي لا تضيع. ', 'This product has free options (such as weight or grind) this editor can’t show, so it isn’t opened here to keep them safe. ')}<a href={`#/dashboard/products/${product.id}`}>{tx('افتحه في محرر المنتجات', 'Open it in the product editor')}</a></Alert></>;
   const canEdit = can(role, 'product.edit');
   const errors = validateDraft(draft, takenSkus(products, product?.id));
   const errCount = Object.keys(errors).length;
@@ -65,7 +67,7 @@ export function ProductEditor({ id }: { id: string }) {
       if (willFail) { setState('failed'); setFailNext(false); return; }
       const all = productsStore.get();
       const newId = isNew ? `p${Math.max(0, ...all.map((p) => Number(p.id.slice(1)) || 0)) + 1}` : id;
-      const saved = fromDraft(draft, newId, (product?.version ?? 0) + 1, draft.media);
+      const saved = keepRichFields(fromDraft(draft, newId, (product?.version ?? 0) + 1, draft.media), product);
       if (product) saved.category = product.category;
       productsStore.set(isNew ? [saved, ...all] : all.map((p) => (p.id === id ? saved : p)));
       // New SKUs start at the Riyadh warehouse with the initial quantity typed here. Later changes go through Inventory.

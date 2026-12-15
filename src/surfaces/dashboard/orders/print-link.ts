@@ -12,3 +12,12 @@ export function printHref(doc: Doc, refs: string[]): string {
   printJobStore.set({ id, refs });
   return ohref('print', { doc, job: id });
 }
+
+/** Pick list for selected orders. Up to 40 refs travel in the URL; larger selections use a session job. */
+export const pickJobStore = createStore.key('dashboard.orders.pickJob')<{ id: string; refs: string[] }>(() => ({ id: '', refs: [] }));
+export function pickHref(refs: string[]): string {
+  if (refs.length <= 40) return ohref('pick', { refs: refs.join(',') });
+  const id = Date.now().toString(36);
+  pickJobStore.set({ id, refs });
+  return ohref('pick', { job: id });
+}

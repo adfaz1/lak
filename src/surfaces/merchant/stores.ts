@@ -41,6 +41,8 @@ export const settingsStore = createStore.key('merchant.settingsStore')(() => ({
   store: storeFixture(),
   status: statusFixture(),
   cod: { min: 0, max: 200000 },
+  /** Fee the shopper pays for cash on delivery (halalas, VAT-inclusive). 0 = none. Older sessions may lack the key. */
+  codFee: 0 as number | undefined,
   plan: 'plus' as Plan,
   planRequest: null as Plan | null,
   storeLangs: { ar: true, en: true },

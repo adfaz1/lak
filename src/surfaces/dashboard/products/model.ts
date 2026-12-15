@@ -3,12 +3,16 @@
 // new screens need: list filtering, per-warehouse initial stock, media ordering, previews and import batches.
 import { LOC_IDS, type Channel, type L, type LocId } from '../../merchant/domain';
 import {
-  catKey, categoryTree, emptyDraft, parseCsv as parseCsvRows, fromDraft, margin, normaliseDigits, parseIntStrict, parseMoney, rebuildVariants, skusOf, toDraft, validateBulkRow, validateDraft,
-  variantSku, type BulkRow, type Category, type CheckedRow, type DraftError, type ImportField, type Media, type Product, type ProductDraft, type ProductStatus, type VariantDraft,
+  catKey, categoryTree, emptyDraft, parseCsv as parseCsvRows, fromDraft, margin, moneyInput, normaliseDigits, parseIntStrict, parseMoney, shipsWeighed, skusOf, toDraft, validateBulkRow, validateDraft,
+  type BulkRow, type Category, type CheckedRow, type DraftError, type ImportField, type Media, type Product, type ProductDraft, type ProductStatus, type Variant, type VariantDraft,
 } from '../../merchant/catalog';
 import { available, levelOf, lowStock, type AdjReason, type Level, type StockLog } from '../../merchant/inventory';
 import { productPhoto } from '../model/media';
 import { emptySpecDraft, fromSpecDraft, riyadhToday, stockFor, toSpecDraft, traits, type SpecDraft } from '../../merchant/catalog-extras';
+import {
+  MAX_OPTIONS, MAX_VALUES, MAX_VARIANTS, axisOnly, comboCount, comboKeyOf, combos, isDefaultOptions, legacyFields, optionSku, optionsOf, uniqueSku, validateOptions, valuesOf,
+  variantName, type OptionError, type OptionValue, type ProductOption,
+} from '../../merchant/variant-options';
 
 export const STATUSES: ProductStatus[] = ['active', 'draft', 'archived'];
 export const CHANNELS: Channel[] = ['online', 'market', 'app'];
@@ -116,7 +120,12 @@ export function bulkChanged(products: Product[], rows: BulkRow[]): string[] {
 /* ---------- Editor draft ---------- */
 
 export type StockBy = Record<LocId, string>;
-export interface EditVariant extends VariantDraft { stockBy: StockBy }
+export interface EditVariant extends VariantDraft {
+  stockBy: StockBy;
+  /* Free options (wave 1). Older session drafts may lack these. */
+  /** One value per option in `draftOptions(d)` order. */ opts?: string[];
+  /** Per-variant columns as typed; '' = use the product's value. */ compareAt?: string; cost?: string; weight?: string; barcode?: string;
+}
 /** The catalogue draft plus what this editor adds: category and initial stock per warehouse. */
 export interface EditDraft extends Omit<ProductDraft, 'variants'> {
   variants: EditVariant[]; category: L; stockBy: StockBy; tags: string[]; /** Name of the product this unsaved draft was copied from. */ copyOf?: string;
@@ -126,6 +135,7 @@ export interface EditDraft extends Omit<ProductDraft, 'variants'> {
   /** Type-specific fields as typed (catalog-extras SpecDraft). */ spec?: SpecDraft;
   /** Brand id; '' = none. */ brand?: string;
   /** Product custom-field values by field id. */ attrs?: Record<string, string>;
+  /** Free options (names, display types, value metadata). Colour/size values themselves stay in `colors`/`sizes`. Absent = colour × size. */ options?: ProductOption[];
 }
 
 export const CATEGORIES: L[] = [
@@ -157,16 +167,123 @@ export const listPhoto = (p: Product) => (p.media.length ? mediaSrc(p.media[0]) 
 export function toEditDraft(p: Product | undefined): EditDraft {
   if (!p) return { ...emptyDraft(), variants: [], category: CATEGORIES[0], stockBy: zeroStock(), tags: [], taxable: true, spec: emptySpecDraft(), brand: '', attrs: {} };
   const d = toDraft(p);
+  const options = optionsOf(p);
   return {
-    ...d, media: mediaOf(p), variants: d.variants.map((v) => ({ ...v, stockBy: zeroStock() })), category: p.category, stockBy: zeroStock(), tags: [...(p.tags ?? [])], taxable: p.taxable !== false, skip: missingCombos(p.colors, p.sizes, p.variants),
-    spec: toSpecDraft(p.spec), brand: p.brand ?? '', attrs: { ...(p.attrs ?? {}) },
+    ...d, media: mediaOf(p), variants: d.variants.map((v, i) => ({ ...v, stockBy: zeroStock(), ...variantCols(options, p.variants[i]) })), category: p.category, stockBy: zeroStock(), tags: [...(p.tags ?? [])], taxable: p.taxable !== false, skip: missingKeys(options, p.variants),
+    spec: toSpecDraft(p.spec), brand: p.brand ?? '', attrs: { ...(p.attrs ?? {}) }, ...(options.length ? { options } : {}),
   };
 }
+/** A saved variant's option values and per-variant columns as the editor shows them ('' = the product's value). */
+function variantCols(options: ProductOption[], v: Variant): Pick<EditVariant, 'opts' | 'compareAt' | 'cost' | 'weight' | 'barcode'> {
+  return {
+    opts: valuesOf(options, v), compareAt: v.compareAt == null ? '' : moneyInput(v.compareAt), cost: v.cost == null ? '' : moneyInput(v.cost),
+    weight: v.weight == null ? '' : String(v.weight), barcode: v.barcode ?? '',
+  };
+}
+/** The draft's options: stored metadata with colour/size values read from `colors`/`sizes`. */
+export const draftOptions = (d: Pick<EditDraft, 'colors' | 'sizes' | 'options'>): ProductOption[] => optionsOf({ colors: d.colors, sizes: d.sizes, options: d.options });
 
-/** Rebuild the colour × size matrix (catalogue rule), keeping typed values and giving new rows per-warehouse stock. */
+const BLANK_COLS = { compareAt: '', cost: '', weight: '', barcode: '' };
+/**
+ * Rebuild the variants as every combination of the options, keeping the rows (SKU, prices, typed stock) of
+ * combinations that still exist. A row that had no value for an option added since takes that option's first value,
+ * so adding «الخامة» to a product with stock keeps its SKUs instead of replacing them. Combinations the merchant removed
+ * on purpose (`skip`) stay out. New rows get a SKU from the base, unique within the product, and per-warehouse stock.
+ */
 export function rebuildEditVariants(d: EditDraft): EditVariant[] {
+  const options = draftOptions(d);
+  if (!comboCount(options)) return [];
   const skip = new Set(d.skip ?? []);
-  return rebuildVariants(d as ProductDraft).filter((v) => !skip.has(comboKey(v.color, v.size))).map((v) => ('stockBy' in v ? (v as EditVariant) : { ...v, stockBy: zeroStock() }));
+  const old = new Map<string, { v: EditVariant; filled: boolean }>();
+  for (const v of d.variants) {
+    const raw = valuesOf(options, v);
+    const vals = raw.map((x, i) => x || (options[i].values[0]?.v ?? ''));
+    const k = comboKeyOf(options, vals);
+    if (!old.has(k)) old.set(k, { v, filled: vals.some((x, i) => x !== raw[i]) });
+  }
+  const taken = new Set(d.variants.map((v) => v.sku.trim().toUpperCase()));
+  const out: EditVariant[] = [];
+  for (const vals of combos(options)) {
+    const k = comboKeyOf(options, vals);
+    if (skip.has(k)) continue;
+    const f = legacyFields(options, vals);
+    const hit = old.get(k);
+    if (hit) {
+      // A saved row keeps its SKU (stock and orders use it); an unsaved row that just took a new option's value gets a SKU that says so.
+      const prev = hit.v;
+      const sku = prev.isNew && hit.filled ? uniqueSku(optionSku(d.sku.trim() || 'SKU', options, vals), new Set([...taken].filter((x) => x !== prev.sku.trim().toUpperCase()))) : prev.sku;
+      taken.add(sku.toUpperCase());
+      out.push({ ...prev, ...f, opts: vals, sku, stockBy: prev.stockBy ?? zeroStock() });
+      continue;
+    }
+    const sku = uniqueSku(optionSku(d.sku.trim() || 'SKU', options, vals), taken);
+    taken.add(sku.toUpperCase());
+    out.push({ ...f, opts: vals, sku, price: d.price, stock: '0', isNew: true, stockBy: zeroStock(), ...BLANK_COLS });
+  }
+  return out;
+}
+
+/* ---------- Editing options (pure; the editor calls these and stores the patch) ---------- */
+
+export type OptionsPatch = Pick<EditDraft, 'options' | 'colors' | 'sizes' | 'variants' | 'skip'>;
+export type OptionsResult = { patch: OptionsPatch; error?: undefined } | { patch?: undefined; error: 'tooMany' | 'tooManyOptions'; count: number };
+/** Set the options and regenerate the variants; refused (nothing changes) above MAX_VARIANTS or MAX_OPTIONS. */
+export function applyOptions(d: EditDraft, options: ProductOption[], variants: EditVariant[] = d.variants): OptionsResult {
+  const count = comboCount(options);
+  if (options.length > MAX_OPTIONS) return { error: 'tooManyOptions', count };
+  if (count > MAX_VARIANTS) return { error: 'tooMany', count };
+  const colors = options.find((o) => o.axis === 'color')?.values.map((x) => x.v) ?? [];
+  const sizes = options.find((o) => o.axis === 'size')?.values.map((x) => x.v) ?? [];
+  const keys = new Set(combos(options).map((c) => comboKeyOf(options, c)));
+  const next: EditDraft = { ...d, options, colors, sizes, variants, skip: (d.skip ?? []).filter((k) => keys.has(k)) };
+  return { patch: { options, colors, sizes, variants: rebuildEditVariants(next), skip: next.skip } };
+}
+const optsOf = (d: EditDraft) => draftOptions(d).map((o) => ({ ...o, values: o.values.map((x) => ({ ...x })) }));
+const optId = (taken: ProductOption[], base: string) => { let id = base || 'opt', i = 2; while (taken.some((o) => o.id === id)) id = `${base || 'opt'}-${i++}`; return id; };
+/** Add an option (from a template, the library, or blank). Existing rows keep their SKUs and take its first value. */
+export function addOption(d: EditDraft, o: ProductOption): OptionsResult {
+  const cur = optsOf(d);
+  if (o.axis && cur.some((x) => x.axis === o.axis)) return applyOptions(d, cur);
+  const next = [...cur, { ...o, id: optId(cur, o.id), values: o.values.map((x) => ({ ...x })) }];
+  return applyOptions(d, next, d.variants.map((v) => ({ ...v, opts: [...valuesOf(cur, v), ''] })));
+}
+/** Remove a whole option: combinations that differ only by it collapse into the first one (its SKU and stock stay). */
+export function removeOption(d: EditDraft, oi: number): OptionsResult {
+  const cur = optsOf(d);
+  if (!cur[oi]) return applyOptions(d, cur);
+  const next = cur.filter((_, i) => i !== oi);
+  return applyOptions({ ...d, skip: [] }, next, d.variants.map((v) => ({ ...v, opts: valuesOf(cur, v).filter((_, i) => i !== oi), ...(cur[oi].axis === 'color' ? { color: '' } : cur[oi].axis === 'size' ? { size: '' } : {}) })));
+}
+export function updateOption(d: EditDraft, oi: number, patch: Partial<Pick<ProductOption, 'name' | 'display'>>): OptionsResult {
+  return applyOptions(d, optsOf(d).map((o, i) => (i === oi ? { ...o, ...patch } : o)));
+}
+export type ValueProblem = 'empty' | 'repeated' | 'tooMany' | 'tooManyValues';
+/** Add a value; refuses an empty or repeated value, or one that would push the variants over the cap. */
+export function addOptionValue(d: EditDraft, oi: number, value: OptionValue): OptionsResult | { error: ValueProblem; count?: number } {
+  const cur = optsOf(d);
+  const o = cur[oi];
+  const v = value.v.trim();
+  if (!o || !v) return { error: 'empty' };
+  if (o.values.some((x) => x.v.trim().toLowerCase() === v.toLowerCase())) return { error: 'repeated' };
+  if (o.values.length >= MAX_VALUES) return { error: 'tooManyValues' };
+  return applyOptions(d, cur.map((x, i) => (i === oi ? { ...x, values: [...x.values, { ...value, v }] } : x)));
+}
+export function removeOptionValue(d: EditDraft, oi: number, vi: number): OptionsResult {
+  return applyOptions(d, optsOf(d).map((x, i) => (i === oi ? { ...x, values: x.values.filter((_, j) => j !== vi) } : x)));
+}
+/** Reorder a value: the variants and the storefront follow the new order. */
+export function moveOptionValue(d: EditDraft, oi: number, vi: number, dir: -1 | 1): OptionsResult {
+  return applyOptions(d, optsOf(d).map((x, i) => (i === oi ? { ...x, values: moveItem(x.values, vi, dir) } : x)));
+}
+/** Change a value's metadata (English label, swatch colour, image) without touching variants or SKUs. */
+export function setValueMeta(d: EditDraft, oi: number, vi: number, meta: Partial<Omit<OptionValue, 'v'>>): Pick<EditDraft, 'options'> {
+  return { options: optsOf(d).map((x, i) => (i === oi ? { ...x, values: x.values.map((y, j) => (j === vi ? { ...y, ...meta } : y)) } : x)) };
+}
+/** Variants that removing one value of an option would drop. */
+export function variantsWithOptionValue(d: EditDraft, oi: number, vi: number): EditVariant[] {
+  const options = draftOptions(d);
+  const val = (options[oi]?.values[vi]?.v ?? '').trim().toLowerCase();
+  return d.variants.filter((v) => (valuesOf(options, v)[oi] ?? '').trim().toLowerCase() === val);
 }
 
 const okStock = (s: string | undefined) => { const n = parseIntStrict((s ?? '').trim() || '0'); return n !== null && n >= 0; };
@@ -175,8 +292,32 @@ const okStock = (s: string | undefined) => { const n = parseIntStrict((s ?? '').
  * Catalogue validation plus initial stock per warehouse. Initial stock is asked only for physical SKUs that do not
  * exist in inventory yet (`known`); existing stock changes go through Inventory with a reason.
  */
-export function validateEdit(d: EditDraft, taken: Set<string>, known: Set<string>): Record<string, DraftError> {
-  const e = validateDraft({ ...d, stock: '0', variants: d.variants.map((v) => ({ ...v, stock: '0' })) }, taken);
+export type VariantColError = 'barcode' | 'barcodeRepeated' | 'barcodeTaken';
+export type EditError = DraftError | OptionError | VariantColError;
+/** Barcodes used by other products (so a product can keep its own), upper case. */
+export function takenBarcodes(products: Product[], exceptId?: string): Set<string> {
+  return new Set(products.filter((p) => p.id !== exceptId).flatMap((p) => [p.barcode, ...p.variants.map((v) => v.barcode ?? '')]).map((b) => b.trim().toUpperCase()).filter(Boolean));
+}
+const BARCODE_RE = /^\d{8,14}$/;
+export function validateEdit(d: EditDraft, taken: Set<string>, known: Set<string>, barcodes: Set<string> = new Set()): Record<string, EditError> {
+  const e: Record<string, EditError> = validateDraft({ ...d, stock: '0', variants: d.variants.map((v) => ({ ...v, stock: '0' })) }, taken);
+  if (d.variants.length || d.options?.length) Object.assign(e, validateOptions(draftOptions(d)));
+  const seenBc = new Set<string>();
+  d.variants.forEach((v, i) => {
+    const price = parseMoney(v.price);
+    const cmp = (v.compareAt ?? '').trim();
+    if (cmp) { const c = parseMoney(cmp); if (c === null) e[`v.${i}.compareAt`] = 'money'; else if (price !== null && c <= price) e[`v.${i}.compareAt`] = 'compareAt'; }
+    if ((v.cost ?? '').trim() && parseMoney(v.cost!) === null) e[`v.${i}.cost`] = 'money';
+    if (shipsWeighed(d.type) && (v.weight ?? '').trim()) { const w = parseIntStrict(v.weight!); if (w === null || w <= 0 || w > 30000) e[`v.${i}.weight`] = 'weight'; }
+    const bc = (v.barcode ?? '').trim();
+    if (bc) {
+      const k = bc.toUpperCase();
+      if (!BARCODE_RE.test(normaliseDigits(bc))) e[`v.${i}.barcode`] = 'barcode';
+      else if (seenBc.has(k)) e[`v.${i}.barcode`] = 'barcodeRepeated';
+      else if (barcodes.has(k)) e[`v.${i}.barcode`] = 'barcodeTaken';
+      seenBc.add(k);
+    }
+  });
   if (traits(d.type).warehouse) {
     if (!d.variants.length && !known.has(d.sku.trim())) for (const loc of LOC_IDS) if (!okStock(d.stockBy[loc])) e[`stock.${loc}`] = 'stock';
     d.variants.forEach((v, i) => { if (!known.has(v.sku.trim())) for (const loc of LOC_IDS) if (!okStock(v.stockBy[loc])) e[`v.${i}.stock.${loc}`] = 'stock'; });
@@ -184,8 +325,20 @@ export function validateEdit(d: EditDraft, taken: Set<string>, known: Set<string
   return e;
 }
 
+/** Non-blocking warnings per variant row: selling under cost. Keys `v.<i>.belowCost`. */
+export function variantWarnings(d: Pick<EditDraft, 'variants' | 'cost'>): Record<string, 'belowCost'> {
+  const w: Record<string, 'belowCost'> = {};
+  d.variants.forEach((v, i) => { const m = rowMargin(d, v); if (m && m.amount < 0) w[`v.${i}.belowCost`] = 'belowCost'; });
+  return w;
+}
+/** A row's margin with its own cost, else the product's cost; null without a cost or a valid price. */
+export function rowMargin(d: Pick<EditDraft, 'cost'>, v: Pick<EditVariant, 'price' | 'cost'>) {
+  const cost = (v.cost ?? '').trim() ? parseMoney(v.cost!) : d.cost.trim() ? parseMoney(d.cost) : null;
+  return margin(parseMoney(v.price), cost);
+}
+
 /** Field keys in page order so the error summary lists them as the merchant meets them. */
-const ORDER = ['nameAr', 'nameEn', 'media', 'price', 'compareAt', 'cost', 'sku', 'stock', 'colors', 'sizes', 'v.', 'weight', 'slug'];
+const ORDER = ['nameAr', 'nameEn', 'media', 'price', 'compareAt', 'cost', 'sku', 'stock', 'colors', 'sizes', 'opt', 'v.', 'weight', 'slug'];
 export function orderErrors(keys: string[]): string[] {
   const rank = (k: string) => { const i = ORDER.findIndex((f) => k === f || k.startsWith(f)); return i < 0 ? 99 : i; };
   const num = (k: string) => Number(k.split('.')[1]) || 0;
@@ -211,10 +364,34 @@ export function fromEditDraft(d: EditDraft, id: string, version: number): Produc
   // Types without colour/size options keep no variants (codes, slots and components are the "options").
   const noVariants = d.type === 'code' || d.type === 'booking' || d.type === 'bundle' || d.type === 'service';
   const base = fromDraft(noVariants ? { ...(d as ProductDraft), colors: [], sizes: [], variants: [] } : (d as ProductDraft), id, version, d.media);
+  if (!noVariants) Object.assign(base, variantsOut(d, base.variants));
   return {
     ...base, category: d.category, ...(tags.length ? { tags } : {}), ...(d.taxable === false ? { taxable: false } : {}),
     ...(spec ? { spec } : {}), ...(d.brand ? { brand: d.brand } : {}), ...(Object.keys(attrs).length ? { attrs } : {}),
   };
+}
+
+/**
+ * Variants as saved. Colour × size products keep exactly their original shape (no `opts`, no `options`), so saving an
+ * untouched product writes back the same record. Per-variant columns are written only when typed.
+ */
+function variantsOut(d: EditDraft, base: Variant[]): Pick<Product, 'variants' | 'colors' | 'sizes'> & { options?: ProductOption[] } {
+  const options = draftOptions(d);
+  const axis = axisOnly(options);
+  const variants = d.variants.map((v, i) => {
+    const vals = valuesOf(options, v).map((x) => x.trim());
+    const out: Variant = axis ? { ...base[i] } : { ...base[i], ...legacyFields(options, vals), opts: vals };
+    const cmp = (v.compareAt ?? '').trim(), cost = (v.cost ?? '').trim(), w = (v.weight ?? '').trim(), bc = (v.barcode ?? '').trim();
+    if (cmp) out.compareAt = parseMoney(cmp);
+    if (cost) out.cost = parseMoney(cost);
+    if (w && shipsWeighed(d.type)) out.weight = parseIntStrict(w);
+    if (bc) out.barcode = normaliseDigits(bc);
+    return out;
+  });
+  const keep = options.length && !isDefaultOptions(options);
+  const stored = options.map((o) => ({ ...o, name: { ar: o.name.ar.trim(), en: o.name.en.trim() }, values: o.values.map((x) => ({ ...x, v: x.v.trim(), ...(x.en !== undefined ? { en: x.en.trim() } : {}) })) }));
+  const axisValues = (a: 'color' | 'size') => options.find((o) => o.axis === a)?.values.map((x) => x.v.trim()).filter(Boolean) ?? [];
+  return { variants, colors: axisValues('color'), sizes: axisValues('size'), ...(keep ? { options: stored } : {}) };
 }
 
 /** Inventory levels for SKUs that do not exist yet, with the initial quantities typed per warehouse. */
@@ -361,14 +538,15 @@ export function deleteBlock(c: Category, cats: Category[], products: Product[]):
 export function duplicateDraft(p: Product, products: Product[]): EditDraft {
   const taken = new Set(products.flatMap((x) => [x.sku, ...x.variants.map((v) => v.sku)]).map((x) => x.toUpperCase()));
   let sku = `${p.sku}-COPY`.slice(0, 32);
-  const clash = (base: string) => taken.has(base.toUpperCase()) || p.variants.some((v) => taken.has(variantSku(base, v.color, v.size).toUpperCase()));
+  const options = optionsOf(p);
+  const clash = (base: string) => taken.has(base.toUpperCase()) || p.variants.some((v) => taken.has(optionSku(base, options, valuesOf(options, v)).toUpperCase()));
   for (let i = 2; clash(sku); i++) sku = `${p.sku}-COPY${i}`.slice(0, 32);
   const d = toEditDraft(p);
   return {
     ...d, nameAr: `${p.name.ar} (نسخة)`, nameEn: `${p.name.en} (copy)`, status: 'draft', sku, slug: '', seoTitle: '', barcode: '',
     // Media ids are only unique within a product, so the copy keeps them (and with them the licensed photos).
     media: d.media.map((m) => ({ ...m })),
-    variants: d.variants.map((v) => ({ ...v, sku: variantSku(sku, v.color, v.size), isNew: true, stock: '0', stockBy: Object.fromEntries(LOC_IDS.map((l) => [l, '0'])) })),
+    variants: d.variants.map((v) => ({ ...v, sku: optionSku(sku, options, valuesOf(options, v)), isNew: true, stock: '0', barcode: '', stockBy: Object.fromEntries(LOC_IDS.map((l) => [l, '0'])) })),
     // Codes and bookings belong to the original: a copy starts with an empty pool and empty slots.
     spec: { ...(d.spec ?? emptySpecDraft()), codesText: '', sold: [], slots: (d.spec?.slots ?? []).map((x) => ({ ...x, booked: 0 })) },
   };
@@ -657,12 +835,15 @@ const money = (h: number | null) => (h === null ? '' : (h / 100).toFixed(2));
 export function exportRows(products: Product[], levels: Level[], cols: ExportCol[], perVariant: boolean): (string | number)[][] {
   const out: (string | number)[][] = [cols.map((c) => EXPORT_HEADER[c])];
   for (const p of products) {
-    const units = perVariant && p.variants.length ? p.variants.map((v) => ({ sku: v.sku, price: v.price, variant: [v.color, v.size].filter(Boolean).join(' / '), skus: [v.sku] })) : [{ sku: p.sku, price: p.price, variant: '', skus: skusOf(p) }];
+    // Per variant: its own name (any option), price, compare-at and cost (else the product's).
+    const units = perVariant && p.variants.length
+      ? p.variants.map((v) => ({ sku: v.sku, price: v.price, variant: variantName(p, v).ar, skus: [v.sku], compareAt: v.compareAt !== undefined ? v.compareAt : p.compareAt, cost: v.cost !== undefined ? v.cost : p.cost }))
+      : [{ sku: p.sku, price: p.price, variant: '', skus: skusOf(p), compareAt: p.compareAt, cost: p.cost }];
     for (const u of units) {
       const avail = !traits(p.type).warehouse ? '' : levels.filter((l) => u.skus.includes(l.sku)).reduce((s, l) => s + available(l), 0);
-      const m = margin(u.price, p.cost);
+      const m = margin(u.price, u.cost);
       const val: Record<ExportCol, string | number> = {
-        name: p.name.en, nameAr: p.name.ar, sku: u.sku, variant: u.variant, status: p.status, price: money(u.price), compareAt: money(p.compareAt), cost: money(p.cost),
+        name: p.name.en, nameAr: p.name.ar, sku: u.sku, variant: u.variant, status: p.status, price: money(u.price), compareAt: money(u.compareAt), cost: money(u.cost),
         margin: m ? m.pct : '', available: avail, category: p.category.en, channels: CHANNELS.filter((c) => p.channels[c]).join('|'), tags: (p.tags ?? []).join('|'),
       };
       out.push(cols.map((c) => val[c]));
@@ -684,6 +865,12 @@ export function pricingSummary(products: Product[]): { withCost: number; noCost:
 
 export const comboKey = (color: string, size: string) => `${color.trim().toLowerCase()}|${size.trim().toLowerCase()}`;
 /** Combinations of the product's colours × sizes that have no variant (removed on purpose earlier). */
+/** Combinations of the options that have no variant (removed on purpose earlier). Needs at least two options with values. */
+export function missingKeys(options: ProductOption[], variants: Pick<Variant, 'color' | 'size' | 'opts'>[]): string[] {
+  if (options.filter((o) => o.values.length).length < 2) return [];
+  const have = new Set(variants.map((v) => comboKeyOf(options, valuesOf(options, v))));
+  return combos(options).map((c) => comboKeyOf(options, c)).filter((k) => !have.has(k));
+}
 export function missingCombos(colors: string[], sizes: string[], variants: { color: string; size: string }[]): string[] {
   if (!colors.length || !sizes.length) return [];
   const have = new Set(variants.map((v) => comboKey(v.color, v.size)));
@@ -728,28 +915,49 @@ export function variantsWithValue(d: EditDraft, kind: 'colors' | 'sizes', i: num
 export function removeCombo(d: EditDraft, i: number): Pick<EditDraft, 'variants' | 'skip'> {
   const v = d.variants[i];
   if (!v) return { variants: d.variants, skip: d.skip };
-  return { variants: d.variants.filter((_, j) => j !== i), skip: [...new Set([...(d.skip ?? []), comboKey(v.color, v.size)])] };
+  return { variants: d.variants.filter((_, j) => j !== i), skip: [...new Set([...(d.skip ?? []), keyOfRow(d, v)])] };
+}
+/** The combination key of a draft row (`colour|size` for colour × size). */
+export const keyOfRow = (d: Pick<EditDraft, 'colors' | 'sizes' | 'options'>, v: Pick<EditVariant, 'color' | 'size' | 'opts'>) => { const o = draftOptions(d); return comboKeyOf(o, valuesOf(o, v)); };
+/** A fresh row for a removed combination (to add it back before saving). */
+export function freshRow(d: EditDraft, key: string): EditVariant | undefined {
+  return rebuildEditVariants({ ...d, variants: [], skip: [] }).find((x) => keyOfRow(d, x) === key);
 }
 /** Put a removed combination back at its place in the matrix (undo, or "add back"). */
 export function restoreCombo(d: EditDraft, v: EditVariant): Pick<EditDraft, 'variants' | 'skip'> {
-  const k = comboKey(v.color, v.size);
+  const k = keyOfRow(d, v);
   const skip = (d.skip ?? []).filter((x) => x !== k);
-  if (d.variants.some((x) => comboKey(x.color, x.size) === k)) return { variants: d.variants, skip };
-  const order = rebuildVariants({ ...(d as ProductDraft), variants: [...d.variants, v] }).map((x) => comboKey(x.color, x.size));
-  return { variants: [...d.variants, v].sort((a, b) => order.indexOf(comboKey(a.color, a.size)) - order.indexOf(comboKey(b.color, b.size))), skip };
+  if (d.variants.some((x) => keyOfRow(d, x) === k)) return { variants: d.variants, skip };
+  const options = draftOptions(d);
+  const order = combos(options).map((c) => comboKeyOf(options, c));
+  return { variants: [...d.variants, v].sort((a, b) => order.indexOf(keyOfRow(d, a)) - order.indexOf(keyOfRow(d, b))), skip };
 }
 
-export type FillCol = 'price' | 'sku' | `stock.${string}`;
-export interface FillScope { color?: string; size?: string }
-export type FillError = 'money' | 'stock' | 'base';
+export type FillCol = 'price' | 'compareAt' | 'cost' | 'weight' | 'sku' | `stock.${string}`;
+/** All rows, one colour / one size, or one value of any option (`opt` index + `value`). */
+export interface FillScope { color?: string; size?: string; opt?: number; value?: string }
+export type FillError = 'money' | 'stock' | 'base' | 'weight' | 'compareAt';
 /**
  * Fill one column for every variant in scope (all, or one colour / one size). Price takes an amount; SKU rebuilds
  * each SKU from the base SKU; stock fills a location's initial quantity for new SKUs only (existing stock changes
  * in Inventory, with a reason). Returns the rows that changed and those skipped.
  */
 export function fillColumn(d: EditDraft, col: FillCol, value: string, scope: FillScope, known: Set<string>): { variants: EditVariant[]; changed: number; skipped: number; error?: FillError } {
-  const inScope = (v: EditVariant) => (!scope.color || v.color === scope.color) && (!scope.size || v.size === scope.size);
-  if (col === 'price' && !parseMoney(value)) return { variants: d.variants, changed: 0, skipped: 0, error: 'money' };
+  const options = draftOptions(d);
+  const inScope = (v: EditVariant) => (!scope.color || v.color === scope.color) && (!scope.size || v.size === scope.size)
+    && (scope.opt === undefined || (valuesOf(options, v)[scope.opt] ?? '').trim().toLowerCase() === (scope.value ?? '').trim().toLowerCase());
+  const none = (error: FillError) => ({ variants: d.variants, changed: 0, skipped: 0, error });
+  if (col === 'price' && !parseMoney(value)) return none('money');
+  // Optional columns: an empty value clears the rows back to the product's own value.
+  if ((col === 'compareAt' || col === 'cost') && value.trim() && parseMoney(value) === null) return none('money');
+  if (col === 'weight' && value.trim()) { const w = parseIntStrict(value.trim()); if (w === null || w <= 0 || w > 30000) return none('weight'); }
+  if (col === 'compareAt' && value.trim() && d.variants.some((v) => inScope(v) && (parseMoney(v.price) ?? 0) >= parseMoney(value)!)) return none('compareAt');
+  if (col === 'compareAt' || col === 'cost' || col === 'weight') {
+    const nv = value.trim() ? (col === 'weight' ? String(parseIntStrict(value.trim())) : normaliseDigits(value)) : '';
+    let changed = 0;
+    const variants = d.variants.map((v) => { if (!inScope(v) || (v[col] ?? '') === nv) return v; changed++; return { ...v, [col]: nv }; });
+    return { variants, changed, skipped: 0 };
+  }
   if (col === 'sku' && !/^[A-Za-z0-9-]{3,32}$/.test(d.sku.trim())) return { variants: d.variants, changed: 0, skipped: 0, error: 'base' };
   if (col.startsWith('stock.')) { const n = parseIntStrict(value.trim()); if (n === null || n < 0) return { variants: d.variants, changed: 0, skipped: 0, error: 'stock' }; }
   let changed = 0, skipped = 0;
@@ -758,7 +966,7 @@ export function fillColumn(d: EditDraft, col: FillCol, value: string, scope: Fil
     if (col === 'price') { const p = normaliseDigits(value); if (v.price === p) return v; changed++; return { ...v, price: p }; }
     if (col === 'sku') {
       if (!v.isNew) { skipped++; return v; }
-      const sku = variantSku(d.sku.trim(), v.color, v.size);
+      const sku = optionSku(d.sku.trim(), options, valuesOf(options, v));
       if (v.sku === sku) return v;
       changed++; return { ...v, sku };
     }

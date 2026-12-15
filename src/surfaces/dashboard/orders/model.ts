@@ -9,6 +9,7 @@ import {
 } from '../../merchant/domain';
 import type { Customer, Zone } from '../../merchant/workspace';
 import { CITIES as CITIES_LIST, nextOrderRef, type Item } from '../../merchant/domain';
+import { variantName } from '../../merchant/variant-options';
 import { matchCustomer, reserve, zoneFor as zoneOf } from '../../storefront/bridge';
 import { shippingQuote as quoteZone } from '../settings/model';
 import type { Product } from '../../merchant/catalog';
@@ -43,6 +44,8 @@ export interface ListQuery {
   from?: string; to?: string; loc?: LocId; method?: PayMethodFilter; tag?: string; who?: string;
   /** Custom sub-status id, or '-' for orders without one (Settings → Order statuses). */
   sub?: string;
+  /** Where the order came from: `import` (CSV import) or `repeat` (repeat order). */
+  src?: 'import' | 'repeat';
 }
 
 const pick = <T extends string>(v: string | null, list: readonly T[]): T | undefined =>
@@ -63,6 +66,7 @@ export function readQuery(query: URLSearchParams): ListQuery {
     ...(isDate(g('from')) ? { from: g('from')! } : {}), ...(isDate(g('to')) ? { to: g('to')! } : {}),
     ...(g('loc') ? { loc: g('loc')! } : {}), ...(pick(g('method'), PAY_METHODS) ? { method: pick(g('method'), PAY_METHODS) } : {}),
     ...(g('tag') ? { tag: g('tag')! } : {}), ...(g('who') ? { who: g('who')! } : {}), ...(g('sub') ? { sub: g('sub')! } : {}),
+    ...(g('src') === 'import' || g('src') === 'repeat' ? { src: g('src') as 'import' | 'repeat' } : {}),
   };
 }
 const isDate = (s: string | null) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -75,12 +79,13 @@ export function toParams(q: ListQuery, over: Partial<ListQuery> = {}): Record<st
     sort: m.sort !== 'new' ? m.sort : undefined, page: m.page > 1 ? String(m.page) : undefined,
     ...(m.from || m.to || m.loc || m.method || m.tag || m.who ? { from: m.from, to: m.to, loc: m.loc, method: m.method, tag: m.tag, who: m.who } : {}),
     ...(m.sub ? { sub: m.sub } : {}),
+    ...(m.src ? { src: m.src } : {}),
   };
 }
 
-export const activeFilters = (q: ListQuery) => [q.ch, q.pay, q.ful, q.ship, q.from || q.to, q.loc, q.method, q.tag, q.who, q.sub].filter(Boolean).length;
+export const activeFilters = (q: ListQuery) => [q.ch, q.pay, q.ful, q.ship, q.from || q.to, q.loc, q.method, q.tag, q.who, q.sub, q.src].filter(Boolean).length;
 /** Every filter key cleared (search kept). */
-export const NO_FILTERS: Partial<ListQuery> = { ch: undefined, pay: undefined, ful: undefined, ship: undefined, from: undefined, to: undefined, loc: undefined, method: undefined, tag: undefined, who: undefined, sub: undefined };
+export const NO_FILTERS: Partial<ListQuery> = { ch: undefined, pay: undefined, ful: undefined, ship: undefined, from: undefined, to: undefined, loc: undefined, method: undefined, tag: undefined, who: undefined, sub: undefined, src: undefined };
 
 const RIYADH_MS = 3 * 3_600_000;
 /** The Riyadh calendar date an order was placed on. */
@@ -95,6 +100,8 @@ function extraFilter(q: ListQuery, now: number) {
     if (q.tag && !(o.tags ?? []).includes(q.tag)) return false;
     if (q.who && (q.who === '-' ? !!o.assignee : o.assignee !== q.who)) return false;
     if (q.sub && (q.sub === '-' ? !!liveSub(o) : liveSub(o)?.id !== q.sub)) return false;
+    if (q.src === 'import' && !o.imported) return false;
+    if (q.src === 'repeat' && !o.repeatOf) return false;
     return true;
   };
 }
@@ -165,7 +172,9 @@ export type NextKind = 'fulfil' | 'fulfilRest' | 'contact' | 'ship' | 'deliver' 
 export type NextReason = 'payFailed' | 'late' | 'ready' | 'partial' | 'refundPending' | 'labelIssued' | 'inTransit' | 'delivered' | 'refunded'
   | 'verifying' | 'link' | 'cancelled' | 'cancelRequest' | 'returnOpen' | 'bankDue'
   /** Nothing ships: downloads/codes were sent on payment, or a service/booking is scheduled. */
-  | 'digital' | 'scheduled';
+  | 'digital' | 'scheduled'
+  /** An edit added to a paid order and the difference link is not paid yet. */
+  | 'diffDue';
 export interface Next { kind: NextKind; reason: NextReason; remaining: number }
 
 /**
@@ -182,6 +191,7 @@ export function nextAction(o: Order): Next {
   if (pv === 'link') return { kind: 'contact', reason: 'link', remaining };
   if (o.pay === 'failed') return { kind: 'contact', reason: 'payFailed', remaining };
   if (openReturns(o).length) return { kind: 'returns', reason: 'returnOpen', remaining };
+  if (o.diffLink && !o.cancelled && collectedOf(o) > 0 && total(o) > collectedOf(o)) return { kind: 'contact', reason: 'diffDue', remaining };
   if (canFulfilPartial(o)) {
     if (o.ful === 'partial') return { kind: 'fulfilRest', reason: 'partial', remaining };
     return { kind: 'fulfil', reason: isLate(o) ? 'late' : 'ready', remaining };
@@ -354,7 +364,7 @@ export const canRefundOrder = (o: Order) => !o.cancelled && canRefund(o) && refu
 /* ---------- Bulk (extended) ---------- */
 
 export type OpsBulk = BulkAction | 'labels' | 'shipped' | 'invoices' | 'export';
-export type OpsIneligible = Ineligible | 'cancelled' | 'needsLocation' | 'noLabel' | 'verifying' | 'onHold';
+export type OpsIneligible = Ineligible | 'cancelled' | 'needsLocation' | 'noLabel' | 'verifying' | 'onHold' | 'diffDue';
 
 /** Why an order cannot take a bulk action. Export takes everything; invoices need a sale that is or will be collected. */
 export function opsBulkReason(o: Order, action: OpsBulk): OpsIneligible | null {
@@ -365,6 +375,7 @@ export function opsBulkReason(o: Order, action: OpsBulk): OpsIneligible | null {
   if (pv === 'verifying') return 'verifying';
   if (o.pay === 'failed') return 'payNotConfirmed';
   if (action === 'invoices') return null;
+  if (action === 'labels' && o.diffLink && total(o) > collectedOf(o)) return 'diffDue';
   if (action === 'shipped') return canMarkShipped(o) ? null : o.ship === 'none' ? 'noLabel' : 'alreadyFulfilled';
   if (o.ship !== 'none' || o.ful !== 'none') return 'alreadyFulfilled';
   if (o.pay === 'refunded' || o.pay === 'partially_refunded') return 'refunded';
@@ -501,11 +512,11 @@ export function skuOptions(products: Product[], levels: Level[], today = riyadhT
   return products.filter((p) => p.status === 'active' && (!physicalOnly || (p.type !== 'digital' && !noShipKind(p.type) && p.type !== 'bundle'))).flatMap((p) => {
     const ns = noShipKind(p.type);
     const typed = !!ns || p.type === 'bundle';
-    const vs = p.variants.length && !typed ? p.variants.map((v) => ({ sku: v.sku, unit: v.price, variant: variantLabel(v) })) : [{ sku: p.sku, unit: p.price, variant: undefined }];
+    const vs = p.variants.length && !typed ? p.variants.map((v) => ({ sku: v.sku, unit: v.price, variant: p.options?.length ? variantName(p, v) : variantLabel(v), weight: v.weight ?? undefined })) : [{ sku: p.sku, unit: p.price, variant: undefined, weight: undefined as number | undefined }];
     return vs.map((v) => {
       const avail: Partial<Record<LocId, number>> = {};
       if (!typed) levels.filter((l) => l.sku === v.sku).forEach((l) => { avail[l.loc] = Math.max(0, available(l)); });
-      const base = { productId: p.id, sku: v.sku, name: p.name, variant: v.variant, unit: v.unit, weight: typed ? 0 : p.weight ?? 0, avail };
+      const base = { productId: p.id, sku: v.sku, name: p.name, variant: v.variant, unit: v.unit, weight: typed ? 0 : v.weight ?? p.weight ?? 0, avail };
       if (ns === 'digital' || ns === 'service') return { ...base, noShip: ns, total: Number.POSITIVE_INFINITY, unlimited: true };
       if (ns === 'code') return { ...base, noShip: ns, total: (p.spec?.codes ?? []).filter((c) => !c.ref).length };
       if (ns === 'booking') {
@@ -553,6 +564,8 @@ export interface ManualDraft {
   /** `slot`: the booking slot id for a booking line. */
   lines: { sku: string; qty: string; slot?: string }[];
   freeShipping: boolean; discount: string; pay: ManualPay;
+  /** Started from «repeat order» on this order ref (edit-model.ts repeatDraft). */
+  repeatOf?: string;
 }
 export const emptyManual = (): ManualDraft => ({ customerId: '', newName: '', newPhone: '', newEmail: '', city: '', address: '', addressNote: '', customerNote: '', lines: [], freeShipping: false, discount: '', pay: 'cash' });
 
@@ -665,8 +678,10 @@ export function createManual(
     ...(nothingShips ? {} : { address: { name: customer.name.ar, line: d.address.trim(), city, notes: d.addressNote.trim() || undefined } }),
     customerNote: d.customerNote.trim() || undefined,
     ...(Object.keys(extras).length ? { extras } : {}),
+    ...(d.repeatOf ? { repeatOf: d.repeatOf } : {}),
   };
   order = act(order, 'manualCreated', who, now, { text: d.pay });
+  if (d.repeatOf) order = act(order, 'repeatedFrom', who, now, { ref: d.repeatOf });
   const held = items.reduce((s, it) => s + Object.values(it.reserved ?? {}).reduce<number>((a, b) => a + (b ?? 0), 0), 0);
   if (held) order = act(order, 'stockReserved', who, now, { units: held });
   return { order, levels, customers, errors: [], ...(products ? { products, short } : {}) };

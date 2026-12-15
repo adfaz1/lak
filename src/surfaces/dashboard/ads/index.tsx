@@ -13,7 +13,8 @@ import { Locked, NoAccess, ReviewRole, useRole } from '../marketing/access';
 import { DecisionMark } from '../pos/parts';
 import { adsStore } from './state';
 import { CampaignDetail, CampaignList, Links, Planner } from './campaigns';
-import { FeedPage, Tracking } from './tracking';
+import { Tracking } from './tracking';
+import { FeedPage } from './feed';
 
 type Tab = 'campaigns' | 'tracking' | 'feed' | 'links';
 
@@ -37,7 +38,7 @@ export default function Ads({ route }: { route: Route }) {
         meta={<><Simulated /><DecisionMark what={tx('رسوم «لك» للإعلانات ورصيدها', 'LAK ads fees and credit')} /></>}
         actions={canManage ? <LinkButton className="bg-brand-gradient" href={link('/dashboard/ads/new')}><Plus className="size-4" aria-hidden="true" />{tx('خطّط حملة', 'Plan a campaign')}</LinkButton> : <Locked>{tx('الإطلاق لدور التسويق أو المالك', 'Launching is for marketing or the owner')}</Locked>} />
       <ReviewRole />
-      <Tabs label={tx('أقسام الإعلانات', 'Ads sections')} items={([['campaigns', tx('الحملات', 'Campaigns'), s.campaigns.length], ['tracking', tx('أدوات التتبع', 'Tracking'), connected], ['feed', tx('كتالوج المنتجات', 'Product feed'), 0], ['links', tx('روابط UTM', 'UTM links'), s.links.length]] as [Tab, string, number][]).map(([id, label, count]) => ({ href: link(id === 'campaigns' ? '/dashboard/ads' : `/dashboard/ads/${id}`), label, current: tab === id, count: count || undefined }))} />
+      <Tabs label={tx('أقسام الإعلانات', 'Ads sections')} items={([['campaigns', tx('الحملات', 'Campaigns'), s.campaigns.length], ['tracking', tx('أدوات التتبع', 'Tracking'), connected], ['feed', tx('خلاصات المنتجات', 'Product feeds'), 0], ['links', tx('روابط UTM', 'UTM links'), s.links.length]] as [Tab, string, number][]).map(([id, label, count]) => ({ href: link(id === 'campaigns' ? '/dashboard/ads' : `/dashboard/ads/${id}`), label, current: tab === id, count: count || undefined }))} />
     </>
   );
   if (state === 'loading') return <div className="space-y-6" aria-busy="true">{header}<div className="grid gap-4 md:grid-cols-3" role="status" aria-label={tx('جارٍ التحميل', 'Loading')}>{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-32 rounded-2xl" />)}</div></div>;

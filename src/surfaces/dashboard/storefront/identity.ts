@@ -55,11 +55,36 @@ export const draftIdentity = (t: ThemeState): StoreIdentity => t.draftIdentity ?
 export const setIdentity = (t: ThemeState, patch: Partial<StoreIdentity>): ThemeState => ({ ...t, draftIdentity: { ...draftIdentity(t), ...patch } });
 
 export type IdentityKey = keyof StoreIdentity;
-export const IDENTITY_KEYS: IdentityKey[] = ['logo', 'favicon', 'accent', 'font', 'button', 'header'];
+export const IDENTITY_KEYS: IdentityKey[] = ['logo', 'favicon', 'accent', 'font', 'button', 'header', 'og'];
 export interface IdentityChange { key: IdentityKey; before: string | null; after: string | null }
 export function identityChanges(live: StoreIdentity, draft: StoreIdentity): IdentityChange[] {
   return IDENTITY_KEYS.filter((k) => (live[k] ?? null) !== (draft[k] ?? null)).map((k) => ({ key: k, before: live[k] ?? null, after: draft[k] ?? null }));
 }
+/* ---------- Share image (Open Graph) ---------- */
+
+export type ShareSource = 'og' | 'hero' | 'logo' | 'none';
+/**
+ * The picture a shared store link shows: the merchant's share image, else the homepage hero picture (an upload or a
+ * product photo; the hero falls back to the first product), else the logo. Returns a "m:" or "p:" reference.
+ */
+export function shareImage(id: StoreIdentity, sections: Section[]): { ref: string | null; source: ShareSource } {
+  if (id.og) return { ref: id.og, source: 'og' };
+  const hero = sections.find((s) => s.kind === 'hero' && s.visible);
+  if (hero) return { ref: hero.image || 'p:p1', source: 'hero' };
+  if (id.logo) return { ref: id.logo, source: 'logo' };
+  return { ref: null, source: 'none' };
+}
+export const OG_W = 1200;
+export const OG_H = 630;
+export type OgIssue = 'small' | 'ratio';
+/** Share images read best at 1200×630 (1.91:1). Narrower than 600 px looks blurry; other shapes get cropped. */
+export function ogIssues(w: number, h: number): OgIssue[] {
+  const out: OgIssue[] = [];
+  if (w < 600) out.push('small');
+  if (h > 0 && Math.abs(w / h - OG_W / OG_H) > 0.2) out.push('ratio');
+  return out;
+}
+
 export const identityIssue = (id: StoreIdentity): 'accent' | null => (isHex(id.accent) ? null : 'accent');
 
 /* ---------- Links ---------- */

@@ -273,7 +273,7 @@ function IdentityRow({ c, label, labels }: { c: IdentityChange; label: string; l
   const lib = mediaStore.use();
   const show = (v: string | null): ReactNode => {
     if (c.key === 'accent') return v ? <span className="inline-flex items-center gap-1.5"><span className="size-4 rounded-full ring-1 ring-border" style={{ background: v }} aria-hidden="true" /><bdi dir="ltr" className="font-mono text-xs">{v}</bdi></span> : '—';
-    if (c.key === 'logo' || c.key === 'favicon') { const src = mediaSrc(v, lib); return src ? <img src={src} alt="" className={cn('object-contain', c.key === 'logo' ? 'h-6 max-w-24' : 'size-5')} /> : <span className="text-xs text-muted">{tx('بلا', 'None')}</span>; }
+    if (c.key === 'logo' || c.key === 'favicon' || c.key === 'og') { const src = mediaSrc(v, lib); return src ? <img src={src} alt="" className={cn('object-contain', c.key === 'logo' ? 'h-6 max-w-24' : c.key === 'og' ? 'h-6 max-w-12 rounded' : 'size-5')} /> : <span className="text-xs text-muted">{tx('بلا', 'None')}</span>; }
     if (c.key === 'font') return labels.font(v as StoreIdentity['font']);
     if (c.key === 'button') return labels.button(v as StoreIdentity['button']);
     if (c.key === 'header') return labels.header(v as StoreIdentity['header']);

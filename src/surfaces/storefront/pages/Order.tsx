@@ -141,7 +141,7 @@ function Summary({ o }: { o: Order }) {
     <div className={cn(PANEL, 'space-y-5 p-5 sm:p-6')}>
       <h2 className={H3}>{t.summary}</h2>
       <Lines o={o} />
-      <Breakdown totals={o.totals} coupon={o.coupon} />
+      <Breakdown totals={o.totals} coupon={o.coupon} codWaived={(() => { const w = o.offers?.find((x) => x.kind === 'cod'); return w ? { code: w.code, amount: w.amount } : undefined; })()} />
       <WalletPaid orderRef={o.ref} total={o.totals.total} />
     </div>
   );

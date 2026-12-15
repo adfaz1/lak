@@ -24,7 +24,8 @@ import { can } from '../../merchant/perms';
 import type { MoreBulk } from './bulk-more-model';
 import { SubBadge, SubBulkModal, type SubOutcome } from './substatus-ui';
 import { subStatusesStore } from '../../merchant/stores';
-import { ListTree } from 'lucide-react';
+import { ListTree, ListChecks, FileUp } from 'lucide-react';
+import { pickHref } from './print-link';
 
 /** Scroll position per list URL, restored when coming back from an order. */
 const scrollMemo = new Map<string, number>();
@@ -80,6 +81,7 @@ export default function OrdersList({ route }: { route: Route }) {
       description={state === 'live' && all.length ? tx(`${formatInt(all.length)} طلب · ${r.counts.needs} يحتاج تجهيزًا`, `${formatInt(all.length)} orders · ${r.counts.needs} to fulfil`) : undefined}
       actions={state === 'live' && perms.see ? <div className="flex flex-wrap gap-2">
         <LinkButton variant="ghost" href={ohref('returns')}><RotateCcw className="size-4" aria-hidden="true" />{tx('المرتجعات', 'Returns')}</LinkButton>
+        {perms.fulfil && <LinkButton variant="ghost" href={ohref('import')}><FileUp className="size-4" aria-hidden="true" />{tx('استيراد', 'Import')}</LinkButton>}
         {perms.fulfil && <LinkButton variant="secondary" href={ohref('new')}><Plus className="size-4" aria-hidden="true" />{tx('طلب يدوي', 'Manual order')}</LinkButton>}
         {all.length > 0 && lq.view !== 'needs' && perms.fulfil && <LinkButton href={ohref('', { view: 'needs' })} className="bg-brand-gradient hover:opacity-95"><PackageCheck className="size-4" aria-hidden="true" />{tx('جهّز الطلبات', 'Fulfil orders')}</LinkButton>}
       </div> : undefined} />
@@ -150,6 +152,7 @@ export default function OrdersList({ route }: { route: Route }) {
     { key: 'who' as const, label: tx('المسؤول', 'Assignee'), options: [...members.map((m) => ({ value: m.name, label: m.name === who.name ? tx(`${m.name} (أنا)`, `${m.name} (me)`) : m.name })), { value: '-', label: tx('غير مسند', 'Unassigned') }] },
     ...(subDefs.length ? [{ key: 'sub' as const, label: tx('الحالة الفرعية', 'Sub-status'), options: [...subDefs.map((d) => ({ value: d.id, label: d.name[lang] + (d.archived ? tx(' (مؤرشفة)', ' (archived)') : '') })), { value: '-', label: tx('بلا حالة فرعية', 'No sub-status') }] }] : []),
     ...(tags.length ? [{ key: 'tag' as const, label: tx('الوسم', 'Tag'), options: tags.map((v) => ({ value: v, label: v })) }] : []),
+    { key: 'src' as const, label: tx('المصدر', 'Source'), options: [{ value: 'import', label: tx('استيراد', 'Imported') }, { value: 'repeat', label: tx('تكرار طلب', 'Repeated order') }] },
   ];
   const dateRange = (
     <span className="grid grid-cols-2 gap-2">
@@ -158,7 +161,7 @@ export default function OrdersList({ route }: { route: Route }) {
     </span>
   );
   const nf = activeFilters(lq);
-  const extra = [lq.method, lq.loc, lq.who, lq.tag, lq.sub, lq.from || lq.to].filter(Boolean).length;
+  const extra = [lq.method, lq.loc, lq.who, lq.tag, lq.sub, lq.src, lq.from || lq.to].filter(Boolean).length;
   const sortSelect = (
     <label className="relative inline-flex h-10 items-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-[13px] font-medium text-muted hover:text-fg">
       <ArrowUpDown className="size-3.5" aria-hidden="true" /><span>{L.sort(lq.sort)}</span>
@@ -194,6 +197,7 @@ export default function OrdersList({ route }: { route: Route }) {
       <Menu label={tx('طباعة وتصدير', 'Print & export')} size="sm" button={<MenuButtonLabel icon={<Printer className="size-4" aria-hidden="true" />}>{tx('طباعة وتصدير', 'Print & export')}</MenuButtonLabel>}>
         {(close) => <>
           <MenuItem icon={<FileText className="size-4" />} onClick={() => { close(); setBulk('invoices'); }}>{tx('اطبع الفواتير', 'Print invoices')}</MenuItem>
+          <MenuItem icon={<ListChecks className="size-4" />} onClick={() => { close(); navigate(pickHref(selectedOrders.map((o) => o.ref))); }}>{tx('قائمة التجهيز (مجمّعة بالمنتج)', 'Pick list (grouped by product)')}</MenuItem>
           <MenuItem icon={<Printer className="size-4" />} onClick={() => { close(); setBulk('slips'); }}>{tx('اطبع قوائم التعبئة', 'Print packing slips')}</MenuItem>
           <MenuItem icon={<Download className="size-4" />} onClick={() => { close(); setBulk('export'); }}>{tx('صدّر CSV', 'Export CSV')}</MenuItem>
           <MenuNote>{tx('لا يصل شيء للعميل من هنا', 'Nothing here reaches the customer')}</MenuNote>
@@ -235,7 +239,7 @@ export default function OrdersList({ route }: { route: Route }) {
         <span><Ref>#{o.ref}</Ref><span className="block text-xs font-normal text-muted">{age(o.hoursAgo)}</span></span>
       </span>
     ) },
-    { key: 'customer', header: tx('العميل', 'Customer'), cell: (o) => <span className="block max-w-48 truncate text-fg">{o.customer[lang]}<span className="block text-xs text-muted">{L.channel(o.channel)}</span></span> },
+    { key: 'customer', header: tx('العميل', 'Customer'), cell: (o) => <span className="block max-w-48 truncate text-fg">{o.customer[lang]}<span className="block text-xs text-muted">{L.channel(o.channel)}{o.imported && ` · ${tx('استيراد', 'Imported')}`}{o.repeatOf && ` · ${tx('مكرر', 'Repeat')}`}</span></span> },
     { key: 'pay', header: tx('الدفع', 'Payment'), cell: (o) => <PayBadge o={o} /> },
     { key: 'ful', header: tx('التجهيز', 'Fulfilment'), cell: (o) => <span className="flex flex-col items-start gap-1"><FulBadge o={o} /><SubBadge o={o} /></span> },
     { key: 'ship', header: tx('الشحن', 'Shipment'), cell: (o) => <ShipBadge o={o} />, hideBelow: 'lg' },

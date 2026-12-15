@@ -81,6 +81,10 @@ export default function NewOrder() {
         meta={dirty ? <span className="text-xs text-muted">{tx('المسودة محفوظة في هذه الجلسة', 'Draft saved in this session')}</span> : undefined}
         actions={<div className="hidden gap-2 md:flex">{dirty && <Button variant="ghost" onClick={() => { manualDraftStore.set(emptyManual()); setTried(false); setNewCustomer(false); }}>{tx('امسح المسودة', 'Discard draft')}</Button>}<Button className="bg-brand-gradient hover:opacity-95" onClick={toReview}>{tx('راجع الطلب', 'Review order')}</Button></div>} />
 
+      {d.repeatOf && <Alert tone="info" title={<>{tx('تكرار الطلب ', 'Repeating order ')}<a href={ohref(d.repeatOf)} className="hover:underline"><Ref>#{d.repeatOf}</Ref></a></>}>
+        {tx('نفس العميل والعنوان والمنتجات، بأسعار اليوم، والمخزون يُفحص من جديد. الدفع «رابط دفع» حتى تختار غيره. لا يتغير الطلب الأصلي.', 'Same customer, address and items, at today’s prices, with stock checked again. Payment is “payment link” until you choose otherwise. The original order is not changed.')}
+      </Alert>}
+
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-6">
           <Card aria-labelledby="h-c">

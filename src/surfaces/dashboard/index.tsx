@@ -12,13 +12,17 @@ import { Skeleton } from '../../ds/ui';
 import { Shell } from './shell';
 import Home from './home';
 import { ReviewBar } from './review';
-import { BUILT, SECTIONS } from './pages';
+import { BUILT, SECTIONS, preloadSection } from './pages';
 import { useReviewMode } from '../../core/review';
 import { matchTool } from './model/tools';
-import { pushRecentTool } from './prefs';
+import { pushRecentPlace, pushRecentTool } from './prefs';
+import { placeKey } from './model/recent';
 // Webhook events fire for changes made in the dashboard as well as in the store.
 import './apps/free/webhooks-runtime';
 import '../../ds/lak.css';
+
+// A direct link to a section starts fetching its code now, before the first render asks for it.
+if (typeof location !== 'undefined') { const m = location.hash.match(/^#\/dashboard\/([\w-]+)/); if (m) preloadSection(m[1]); }
 
 const hrefOf = (r: Route) => dhref(r.path.join('/'), Object.fromEntries(r.query.entries()));
 const keyOf = (r: Route) => `${r.path.join('/')}?${r.query.toString()}`;
@@ -47,6 +51,8 @@ export default function Dashboard({ route: live }: { route: Route }) {
   // Opening a tool by any route (menu, search, link) counts as using it.
   const routeKey = `${route.path.join('/')}?${route.query.toString()}`;
   useEffect(() => { const t = matchTool(route.path, route.query); if (t && t.id !== 'tools') pushRecentTool(t.id); }, [routeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // «الأخيرة» in the command palette: pages and records, newest first.
+  useEffect(() => { const k = placeKey(route.path, route.query); if (k) pushRecentPlace(k); }, [routeKey]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <ToastProvider>
       <Shell active={Section ? key : 'home'} counts={{ orders: needs }} store={store}>

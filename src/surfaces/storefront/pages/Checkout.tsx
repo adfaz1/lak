@@ -29,6 +29,8 @@ import { parseMoney } from '../../merchant/catalog';
 import { simNow, useSim } from '../review';
 import { CheckoutQuestions, useCheckoutExtras } from '../../dashboard/products/storefront-parts';
 import { bagNeeds } from '../../merchant/catalog-extras';
+import { legalStore } from '../../dashboard/settings/stores';
+import { checkoutSummary } from '../../dashboard/settings/legal-model';
 
 const FIELD_ORDER: (keyof AddrErr)[] = ['email', 'name', 'phone', 'city', 'district', 'street', 'building', 'nationalCode'];
 const radioCard = 'flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-surface p-4 transition-colors hover:border-fg/30 has-[:checked]:border-brand-600 has-[:checked]:bg-brand-500/[.04] has-[:checked]:ring-1 has-[:checked]:ring-brand-600 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60 has-[:disabled]:hover:border-border';
@@ -38,6 +40,7 @@ export default function Checkout() {
   const s = useS();
   const { t, l, lang, m, dl } = s;
   const tx = useTx();
+  const returnsSummary = checkoutSummary(legalStore.use(), lang);
   const cart = cartStore.use();
   const products = useCatalog();
   const co = checkoutStore.use();
@@ -82,7 +85,9 @@ export default function Checkout() {
   const offered = cfg.methods.filter((pm) => pm !== 'applepay' || sim.applePay);
   const methodOk = offered.includes(co.method) && !elig(co.method);
   // Gift wrap and round-up donation (free apps) are added on top of the store's totals.
-  const totals = useAddOnTotals(computeTotals(lines, { discount, ship, freeShip, cod: co.method === 'cod' && methodOk, codFee: cfg.codFee }), !noAddr);
+  // A COD-fee waiver offer (merchant «Coupons & offers») removes the fee when paying on delivery.
+  const codWaived = !!deals.codCode && co.method === 'cod' && methodOk;
+  const totals = useAddOnTotals(computeTotals(lines, { discount, ship, freeShip, cod: co.method === 'cod' && methodOk, codFee: codWaived ? 0 : cfg.codFee }), !noAddr);
   const goodsNow = lines.reduce((a, x) => a + x.amount, 0) - discount;
   const qtyNow = cart.lines.reduce((a, x) => a + x.qty, 0);
   const minBlocked = useMinOrder(goodsNow, qtyNow)?.ok === false;
@@ -257,7 +262,7 @@ export default function Checkout() {
       <StoreGiftBag />
       <div className="mt-3 empty:hidden"><StoreSubscribeNote /></div>
       <CouponBox idp={idp} products={products} />
-      <Breakdown totals={totals} coupon={deals.couponCode} volume={deals.volume}
+      <Breakdown totals={totals} coupon={deals.couponCode} volume={deals.volume} codWaived={codWaived && deals.codCode ? { code: deals.codCode, amount: cfg.codFee } : undefined}
         shippingLabel={shipOk ? l(ship.name) : t.shipping} shippingPending={!shipOk} />
       {walletApplied > 0 && (
         <dl className="mt-2.5 space-y-2.5 border-t border-dashed border-border pt-2.5 text-sm">
@@ -519,6 +524,7 @@ export default function Checkout() {
               {busy ? <><RefreshCw className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />{t.processing}</> : <><Lock className="size-4" aria-hidden="true" />{payLabel}</>}
             </Button>
             <SimNote className="justify-center text-center">{co.method === 'cod' ? t.codSim : co.method === 'bank' ? t.bankSim : t.paySim}</SimNote>
+            {returnsSummary && <p className="rounded-xl bg-surface-2 px-3 py-2 text-[13px] leading-relaxed text-fg" dir="auto" data-returns-summary="">{returnsSummary} <a className="font-semibold underline underline-offset-2" href={to('/page/returns')}>{t.pReturns}</a></p>}
             <p className="text-center text-xs text-muted">{t.terms} <a className="underline underline-offset-2" href={to('/page/terms')}>{t.pTerms}</a> · <a className="underline underline-offset-2" href={to('/page/returns')}>{t.pReturns}</a></p>
           </div>
 

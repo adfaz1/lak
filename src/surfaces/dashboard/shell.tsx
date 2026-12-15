@@ -1,18 +1,21 @@
 // Merchant dashboard shell: navigation, top bar, theme and language. Pages render inside <main>.
-import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import {
   LayoutDashboard, ShoppingBag, Package, Warehouse, Users, BarChart3, Wallet, Megaphone,
-  Settings, LifeBuoy, Blocks, LayoutGrid, Star, ListChecks, Sparkles, Inbox, Calculator, Search, Bell, Menu, X, Moon, Sun, Languages, ChevronsLeft, ChevronsRight, ArrowUpLeft, ExternalLink,
+  Settings, LifeBuoy, Blocks, LayoutGrid, Star, ListChecks, Sparkles, Inbox, Calculator, Search, Menu, X, Plus, Moon, Sun, Languages, ChevronsLeft, ChevronsRight, ArrowUpLeft, ExternalLink,
 } from 'lucide-react';
 import { useLang, type L } from '../../core/lang';
-import { link } from '../../core/router';
+import { link, navigate } from '../../core/router';
 import { cn, IconButton, useTx } from '../../ds/ui';
-import { BUILT } from './pages';
+import { BUILT, preloadSection, preloadWhenIdle } from './pages';
 import { SearchDialog } from './search';
 import { teamStore, testStore } from '../merchant/stores';
 import { canSee, type Page, type Role } from '../merchant/perms';
 import { canUseTool, toolById, type Tool } from './model/tools';
 import { useFavourites } from './prefs';
+import { resolveKey, SEQUENCE_MS, type Pending } from './model/create';
+import { BottomBar, CreateMenu, FRAME_CSS, GoHint, Kbd, ShortcutHelp, preloadMenus, runCreate } from './shell-tools';
+import { BellButton, NotificationCentre, preloadBellPanel } from './work/bell';
 
 export const dhref = (path = '', q?: Record<string, string | undefined>) => link(`/dashboard${path ? `/${path}` : ''}`, q);
 /** A section that is not rebuilt yet opens the previous workspace, which shows a bar to come back. */
@@ -71,15 +74,38 @@ export function Shell({ active, counts, store, children }: { active: string; cou
   const [dark, setDark] = useState(() => readPref('lak.theme', 'light') === 'dark');
   useEffect(() => { writePref('lak.theme', dark ? 'dark' : 'light'); }, [dark]);
   const [searching, setSearching] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [bell, setBell] = useState(false);
+  const [help, setHelp] = useState(false);
+  // «G then …» / «N then …»: the first key waits briefly for the second; a hint shows what is pending.
+  const [pending, setPending] = useState<Pending>(null);
+  const pendingRef = useRef<Pending>(null);
+  const timer = useRef(0);
+  const setSeq = (p: Pending) => { pendingRef.current = p; setPending(p); window.clearTimeout(timer.current); if (p) timer.current = window.setTimeout(() => setSeq(null), SEQUENCE_MS); };
+  const roleRef = useRef(role); roleRef.current = role;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setMobile(false);
+      if (e.repeat) return;
       const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
-      if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing)) { e.preventDefault(); setSearching(true); }
+      const dialogOpen = !!document.querySelector('[aria-modal="true"]');
+      const r = resolveKey(pendingRef.current, e, { role: roleRef.current, typing, dialogOpen });
+      if (r.kind === 'none') { if (pendingRef.current) setSeq(null); return; }
+      e.preventDefault();
+      if (r.kind === 'pending') { setSeq(r.pending); if (r.pending === 'n') setCreating(true); return; }
+      setSeq(null);
+      setCreating(false);
+      if (r.kind === 'search') { setBell(false); setSearching(true); }
+      else if (r.kind === 'help') setHelp(true);
+      else if (r.kind === 'notifications') setBell(true);
+      else if (r.kind === 'go') navigate(dhref(r.section));
+      else if (r.kind === 'create') void runCreate(r.entry);
     };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, []);
+    return () => { document.removeEventListener('keydown', onKey); window.clearTimeout(timer.current); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Orders and products are where most visits go next: fetch their code once the browser is idle.
+  useEffect(() => preloadWhenIdle(['orders', 'products'].filter((k) => canSee(role, k as Page)), [preloadMenus, preloadBellPanel]), [role]);
   const favIds = useFavourites();
   const groups = navGroups(counts, role, favIds.map(toolById).filter((t): t is Tool => !!t && canUseTool(t, role)));
   const Collapse = lang === 'ar' ? (collapsed ? ChevronsLeft : ChevronsRight) : (collapsed ? ChevronsRight : ChevronsLeft);
@@ -89,7 +115,7 @@ export function Shell({ active, counts, store, children }: { active: string; cou
     const Icon = i.icon;
     return (
       <li key={i.key}>
-        <a href={i.href} aria-current={on ? 'page' : undefined} title={compact ? i.label[lang] : !i.built ? tx('لم يُعَد بناؤه بعد: يفتح الإصدار السابق', 'Not rebuilt yet: opens the previous version') : undefined}
+        <a href={i.href} aria-current={on ? 'page' : undefined} onMouseEnter={() => i.built && preloadSection(i.key)} onFocus={() => i.built && preloadSection(i.key)} onTouchStart={() => i.built && preloadSection(i.key)} title={compact ? i.label[lang] : !i.built ? tx('لم يُعَد بناؤه بعد: يفتح الإصدار السابق', 'Not rebuilt yet: opens the previous version') : undefined}
           className={cn('group relative flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors',
             on ? 'bg-brand-500/10 text-brand-700 dark:text-brand-300' : 'text-muted hover:bg-surface-2 hover:text-fg', compact && 'justify-center px-0')}>
           {on && <span className="absolute inset-y-2 start-0 w-1 rounded-full bg-brand-600" aria-hidden="true" />}
@@ -126,7 +152,14 @@ export function Shell({ active, counts, store, children }: { active: string; cou
 
   return (
     <div className={cn('lak', dark && 'dark')} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-      <SearchDialog open={searching} onClose={() => setSearching(false)} />
+      <style>{FRAME_CSS}</style>
+      <SearchDialog open={searching} onClose={() => setSearching(false)} onHelp={() => { setSearching(false); setHelp(true); }} />
+      <Suspense fallback={null}>
+        {help && <ShortcutHelp role={role} onClose={() => setHelp(false)} />}
+        {creating && <CreateMenu role={role} onClose={() => { setCreating(false); setSeq(null); }} />}
+        {bell && <NotificationCentre onClose={() => setBell(false)} />}
+        {pending === 'g' && <GoHint role={role} />}
+      </Suspense>
       <a href="#lak-main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2">{tx('تخطَّ إلى المحتوى', 'Skip to content')}</a>
       <div className="flex min-h-screen bg-bg">
         <aside className={cn('sticky top-0 hidden h-screen shrink-0 flex-col border-e border-border bg-surface transition-[width] duration-200 lg:flex', collapsed ? 'w-[76px]' : 'w-64')}>
@@ -147,19 +180,23 @@ export function Shell({ active, counts, store, children }: { active: string; cou
           </div>
         )}
 
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col pb-[var(--lak-bb,0px)]">
           <header className="glass sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border px-4 sm:px-6">
             <IconButton label={tx('فتح القائمة', 'Open menu')} onClick={() => setMobile(true)} className="lg:hidden"><Menu className="size-5" aria-hidden="true" /></IconButton>
             <button type="button" onClick={() => setSearching(true)} aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K /"
               className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-border bg-surface-2/60 px-3 text-sm text-subtle transition-colors hover:border-brand-300 hover:text-muted sm:max-w-sm">
-              <Search className="size-4 shrink-0" aria-hidden="true" /><span className="min-w-0 flex-1 truncate text-start">{tx('ابحث في الطلبات والمنتجات والعملاء والإعدادات', 'Search orders, products, customers, settings')}</span>
+              <Search className="size-4 shrink-0" aria-hidden="true" /><span className="min-w-0 flex-1 truncate text-start"><span className="sm:hidden">{tx('ابحث', 'Search')}</span><span className="hidden sm:inline">{tx('ابحث في الطلبات والمنتجات والعملاء والإعدادات', 'Search orders, products, customers, settings')}</span></span>
               <kbd className="hidden rounded-md border border-border px-1.5 font-sans text-[11px] text-subtle md:inline">⌘K</kbd>
             </button>
             <div className="ms-auto flex items-center gap-1">
               <span className="me-1 hidden rounded-full bg-amber-500/12 px-2.5 py-1 text-xs font-semibold text-amber-800 sm:inline dark:text-amber-300" title={tx('كل البيانات أمثلة اختبار، والعمليات الخارجية محاكاة.', 'All data are test examples; external operations are simulated.')}>{tx('نسخة تجريبية', 'Demo')}</span>
+              <button type="button" onClick={() => { setBell(false); setCreating((c) => !c); }} onPointerEnter={preloadMenus} onFocus={preloadMenus} aria-haspopup="menu" aria-expanded={creating} aria-keyshortcuts="N" title={tx('أنشئ (N)', 'Create (N)')}
+                className="me-1 inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 sm:px-3.5">
+                <Plus className="size-[18px]" aria-hidden="true" /><span className="sr-only sm:not-sr-only">{tx('أنشئ', 'Create')}</span>
+              </button>
               <IconButton label={lang === 'ar' ? 'English' : 'العربية'} onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}><Languages className="size-5" aria-hidden="true" /></IconButton>
               <IconButton label={dark ? tx('الوضع الفاتح', 'Light mode') : tx('الوضع الداكن', 'Dark mode')} onClick={() => setDark((d) => !d)}>{dark ? <Sun className="size-5" aria-hidden="true" /> : <Moon className="size-5" aria-hidden="true" />}</IconButton>
-              <IconButton label={tx('الإشعارات: لا جديد', 'Notifications: none new')}><Bell className="size-5" aria-hidden="true" /></IconButton>
+              <BellButton open={bell} onToggle={() => { setCreating(false); setBell((b) => !b); }} />
               <span className="ms-1 grid size-9 place-items-center rounded-full bg-brand-gradient text-sm font-bold text-white" title={`${me} · ${ROLE_LABEL[role]?.[lang] ?? role}`} aria-label={`${me} · ${ROLE_LABEL[role]?.[lang] ?? role}`}>{me.slice(0, 1)}</span>
             </div>
           </header>
@@ -167,7 +204,9 @@ export function Shell({ active, counts, store, children }: { active: string; cou
           <footer className="mx-auto w-full max-w-[1320px] px-4 pb-8 text-xs text-subtle sm:px-6 lg:px-8">
             {tx('نسخة تجريبية ببيانات اختبار. صور المنتجات من ويكيميديا كومنز بتراخيص حرة.', 'Demo with test data. Product photos from Wikimedia Commons under free licences.')}{' '}
             <a href="/products/credits.html" target="_blank" rel="noopener" className="font-medium text-muted underline-offset-2 hover:underline">{tx('حقوق الصور', 'Image credits')}</a>
+            <button type="button" onClick={() => setHelp(true)} className="ms-3 hidden items-center gap-1 font-medium text-muted hover:text-fg md:inline-flex">{tx('اختصارات لوحة المفاتيح', 'Keyboard shortcuts')}<Kbd>?</Kbd></button>
           </footer>
+          <BottomBar role={role} active={active} toFulfil={counts.orders} moreOpen={mobile} onSearch={() => setSearching(true)} onMore={() => setMobile(true)} />
         </div>
       </div>
     </div>

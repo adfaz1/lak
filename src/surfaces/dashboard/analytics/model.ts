@@ -1,6 +1,6 @@
 // Analytics: pure rules for periods, equal-period comparison, daily rows and breakdowns. No React.
 // Daily figures come from merchant/growth.ts (analyticsSeries, summarize, change, periods); breakdowns from the order book.
-import { seeded, total, type Channel, type L, type Order } from '../../merchant/domain';
+import { seeded, subtotal, total, type Channel, type L, type Order } from '../../merchant/domain';
 import { analyticsSeries, change, periods, summarize, type DayStat } from '../../merchant/growth';
 import { topProducts } from '../model/home';
 import { toCsv } from '../../merchant/catalog';
@@ -164,4 +164,13 @@ export function overviewCsv(rows: RangeRow[]): string {
     ['date', 'orders', 'net_sales_sar', 'visits', 'conversion_pct', 'comparison_date', 'comparison_orders', 'comparison_net_sar'],
     ...rows.map((r) => [r.date, r.orders, (r.net / 100).toFixed(2), r.sessions ?? 'no data', r.conversion ?? '', r.prev?.date ?? '', r.prev?.orders ?? '', r.prev ? (r.prev.net / 100).toFixed(2) : '']),
   ]);
+}
+
+/**
+ * Today so far, from the order book: the daily statistics hold complete days only. Net = products − discounts of paid
+ * orders placed today; visits are not known until the day closes (null, never 0).
+ */
+export function todaySoFar(orders: Order[]): DayStat {
+  const os = orders.filter((o) => o.pay !== 'failed' && Math.floor(o.hoursAgo / 24) === 0);
+  return { date: TODAY, orders: os.length, net: os.reduce((s, o) => s + subtotal(o) - (o.discount ?? 0), 0), sessions: null };
 }

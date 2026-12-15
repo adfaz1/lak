@@ -265,7 +265,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="pointer-events-none fixed bottom-4 start-1/2 z-[60] flex w-[min(92vw,420px)] -translate-x-1/2 flex-col gap-2 rtl:translate-x-1/2" aria-live="polite">
+      <div className="pointer-events-none fixed bottom-[calc(var(--lak-bb,0px)+1rem)] start-1/2 z-[60] flex w-[min(92vw,420px)] -translate-x-1/2 flex-col gap-2 rtl:translate-x-1/2" aria-live="polite">
         {list.map((t) => {
           const I = Icon[t.tone];
           return (
@@ -305,7 +305,7 @@ export function SaveBar({ dirty, saving, error, onSave, onDiscard, saveLabel }: 
   const tx = useTx();
   if (!dirty && !error) return null;
   return (
-    <div className="sticky bottom-4 z-20 mx-auto flex w-full max-w-3xl flex-wrap items-center gap-3 rounded-2xl border border-border bg-fg px-4 py-3 text-bg shadow-pop" role="region" aria-label={tx('تغييرات غير محفوظة', 'Unsaved changes')}>
+    <div className="sticky bottom-[calc(var(--lak-bb,0px)+1rem)] z-20 mx-auto flex w-full max-w-3xl flex-wrap items-center gap-3 rounded-2xl border border-border bg-fg px-4 py-3 text-bg shadow-pop" role="region" aria-label={tx('تغييرات غير محفوظة', 'Unsaved changes')}>
       <span className="flex-1 text-sm">{error ?? tx('لديك تغييرات غير محفوظة', 'You have unsaved changes')}</span>
       <Button variant="ghost" size="sm" className="text-bg/80 hover:bg-white/10 hover:text-bg" onClick={onDiscard}>{tx('تجاهل', 'Discard')}</Button>
       <Button size="sm" className="bg-brand-gradient" onClick={onSave} disabled={saving}>{saving ? tx('جارٍ الحفظ…', 'Saving…') : saveLabel ?? tx('احفظ', 'Save')}</Button>

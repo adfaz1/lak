@@ -399,3 +399,20 @@ export function checkProviderDoc(f: { name: string; size: number; type: string }
   if (f.size > 5 * 1024 * 1024) return 'size';
   return null;
 }
+
+/* ---------- Money flow (Zid audit ops #6): one bar instead of nine equal cards ---------- */
+
+export type FlowStage = 'settled' | 'pending' | 'held' | 'transferred';
+/**
+ * Where gross sales are now, as one partition (the four parts add up to gross sales exactly, by each sale's status):
+ * settled by the provider and waiting for a payout, pending at the provider, held for a dispute (part of pending,
+ * shown apart), and already in a payout. Amounts are sales before fees and refunds.
+ */
+export function moneyFlow(f: FinanceData): { stage: FlowStage; amount: number; share: number }[] {
+  const sales = f.txs.filter((t) => t.type === 'sale');
+  const s = (st: TxStatus) => sales.filter((t) => t.status === st).reduce((a, t) => a + t.amount, 0);
+  const held = Math.min(s('pending'), activeHolds(f).reduce((a, h) => a + h.amount, 0));
+  const parts: [FlowStage, number][] = [['settled', s('available')], ['pending', s('pending') - held], ['held', held], ['transferred', s('paid_out')]];
+  const gross = parts.reduce((a, [, v]) => a + v, 0);
+  return parts.map(([stage, amount]) => ({ stage, amount, share: gross ? Math.round((amount * 1000) / gross) / 10 : 0 }));
+}

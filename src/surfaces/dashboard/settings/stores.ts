@@ -13,3 +13,6 @@ export const settingsSimStore = createStore.key('dashboard.settings.sim')(() => 
 export const accountsStore = createStore.key('dashboard.settings.accounts')<Record<string, AccountRecord>>(() => ({}));
 /** Custom roles (Pro): a name and a set of pages/actions; members keep a base role for this demo's checks. */
 export const customRolesStore = createStore.key('dashboard.settings.customRoles')<{ roles: CustomRole[]; assigned: Record<string, string> }>(() => ({ roles: customRoleFixtures(), assigned: {} }));
+/** Complaints and licences pages and the checkout returns summary (legal-model.ts). The storefront reads them live. */
+import { legalFixture, type LegalSettings } from './legal-model';
+export const legalStore = createStore.key('dashboard.settings.legal')<LegalSettings>(legalFixture);

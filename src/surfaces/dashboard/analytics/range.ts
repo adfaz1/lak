@@ -25,8 +25,11 @@ export const inRange = (d: string, r: Range | null) => !!r && d >= r.from && d <
 /** Every date of a range, oldest first. */
 export const daysOf = (r: Range) => Array.from({ length: r.days }, (_, i) => addDays(r.from, i));
 
-export type Preset = '7' | '30' | '90' | 'mtd' | 'custom';
-export const PRESETS: Preset[] = ['7', '30', '90', 'mtd', 'custom'];
+export type Preset = 'today' | 'yesterday' | '7' | '14' | '30' | '90' | 'mtd' | 'lastmonth' | 'qtd' | 'custom';
+export const PRESETS: Preset[] = ['today', 'yesterday', '7', '14', '30', '90', 'mtd', 'lastmonth', 'qtd', 'custom'];
+const isPreset = (v: string | null): v is Exclude<Preset, 'custom'> => !!v && v !== 'custom' && (PRESETS as string[]).includes(v);
+/** Whether a range reaches today, which is still running: its figures are «so far» and it is not compared. */
+export const includesToday = (r: Range) => r.to >= TODAY;
 export type CompareMode = 'prev' | 'yoy' | 'off';
 export const MAX_DAYS = 366;
 
@@ -54,8 +57,25 @@ export function checkRange(fromText: string, toText: string, max = YESTERDAY): {
   return { ok: true, range: range(from, to) };
 }
 
+/**
+ * Preset periods. «Today» runs to now (incomplete); every other preset ends yesterday at the latest. «Last month» is
+ * the whole previous calendar month; «this quarter» runs from the quarter's first day to yesterday.
+ */
 export function presetRange(p: Exclude<Preset, 'custom'>): Range {
+  if (p === 'today') return range(TODAY, TODAY);
+  if (p === 'yesterday') return range(YESTERDAY, YESTERDAY);
   if (p === 'mtd') return range(`${YESTERDAY.slice(0, 8)}01`, YESTERDAY);
+  if (p === 'lastmonth') {
+    const first = `${TODAY.slice(0, 8)}01`;
+    const end = addDays(first, -1);
+    return range(`${end.slice(0, 8)}01`, end);
+  }
+  if (p === 'qtd') {
+    const [y, m] = TODAY.split('-').map(Number);
+    const qm = Math.floor((m - 1) / 3) * 3 + 1;
+    const from = `${y}-${String(qm).padStart(2, '0')}-01`;
+    return range(from, from > YESTERDAY ? from : YESTERDAY);
+  }
   return range(addDays(YESTERDAY, -(Number(p) - 1)), YESTERDAY);
 }
 
@@ -69,7 +89,7 @@ export function readPeriod(q: URLSearchParams): { preset: Preset; range: Range; 
     const r = checkRange(q.get('from') ?? '', q.get('to') ?? '');
     return r.ok ? { preset: 'custom', range: r.range, error: null } : { preset: '30', range: presetRange('30'), error: r.error };
   }
-  const preset: Exclude<Preset, 'custom'> = p === '7' || p === '90' || p === 'mtd' ? p : '30';
+  const preset: Exclude<Preset, 'custom'> = isPreset(p) ? p : '30';
   return { preset, range: presetRange(preset), error: null };
 }
 export const readCompare = (q: URLSearchParams): CompareMode => {

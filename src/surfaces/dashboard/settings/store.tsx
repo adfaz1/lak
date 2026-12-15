@@ -68,7 +68,7 @@ export default function StorePage() {
         <div className="grid gap-4 sm:grid-cols-2">
           {SOCIAL_IDS.map((id) => {
             const r = social[id];
-            const err = tried && !r.ok ? (r.error === 'host' ? tx(`ليس رابط ${SOCIAL_NAME[id]}`, `Not a ${SOCIAL_NAME[id]} link`) : tx('رابط غير صالح', 'Invalid link')) : null;
+            const err = !r.ok && (tried || r.error !== 'format') ? (r.error === 'host' ? tx(`ليس رابط ${SOCIAL_NAME[id]}`, `Not a ${SOCIAL_NAME[id]} link`) : r.error === 'profile' ? tx('ليس رابط حساب: الصق رابط الصفحة الشخصية أو @الاسم، لا رابط منشور', 'Not an account link: paste the profile link or @name, not a post') : tx('رابط غير صالح', 'Invalid link')) : null;
             return (
               <Field key={id} optional label={SOCIAL_NAME[id]} error={err} hint={r.ok && r.url && r.url !== (d.social?.[id] ?? '').trim() ? <bdi dir="ltr" className="break-all">{r.url}</bdi> : undefined}>
                 {(p) => <Input {...p} dir="ltr" inputMode="url" value={d.social?.[id] ?? ''} placeholder={id === 'x' ? '@handle' : `${id}.com/…`} onChange={(e) => set({ social: { ...d.social, [id]: e.target.value } })} />}

@@ -13,6 +13,7 @@ import { Qty, Row, saveOrder, useActor } from './ui';
 import { act, stamp } from '../../merchant/ops';
 import { addDays, customerOf, refundToWallet } from '../../merchant/wallet';
 import { WALLET_TODAY, walletEvent, walletSettingsStore, walletStore } from '../../merchant/wallet-store';
+import { owedBack, requestEditRefund } from './edit-model';
 
 export function RefundModal({ order: o, onClose }: { order: Order; onClose: (msg?: string) => void }) {
   const tx = useTx();
@@ -160,6 +161,78 @@ export function RefundModal({ order: o, onClose }: { order: Order; onClose: (msg
         <Row label={tx('منها ضريبة 15%', 'Incl. 15% VAT')} tone="muted"><Money v={q.vat} /></Row>
       </dl>
       {errText && <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">{errText}</p>}
+    </Modal>
+  );
+}
+
+/**
+ * Refund the difference an order edit left owing: the same refund flow, pre-filled (amount, reason) and money only —
+ * the edit already released the stock. Original payment method (pending at the provider) or the customer's wallet.
+ */
+export function EditRefundModal({ order: o, onClose }: { order: Order; onClose: (msg?: string) => void }) {
+  const tx = useTx();
+  const who = useActor();
+  const owed = owedBack(o);
+  const last = [...(o.edits ?? [])].reverse().find((e) => e.balance < 0);
+  const [reason, setReason] = useState(tx(`فرق تعديل الطلب ${last?.id ?? ''}`.trim(), `Order edit difference ${last?.id ?? ''}`.trim()));
+  const [dest, setDest] = useState<'original' | 'wallet'>('original');
+  const [step, setStep] = useState<'form' | 'confirm'>('form');
+  const walletCustomer = customerOf(o, customersStore.use());
+  const wSet = walletSettingsStore.use();
+  const wExpires = wSet.expiryDays === null ? null : addDays(WALLET_TODAY, wSet.expiryDays);
+  const toWallet = dest === 'wallet' && !!walletCustomer;
+  const vat = Math.round((owed * 15) / 115);
+  const submit = () => {
+    const next = requestEditRefund(o, owed, reason, who, Date.now());
+    if (next === o) return onClose();
+    const r = next.refunds[next.refunds.length - 1];
+    if (toWallet && walletCustomer) {
+      saveOrder(settleRefund(next, r.id, true));
+      walletStore.set((l) => refundToWallet(l, { customerId: walletCustomer.id, amount: r.amount, orderRef: o.ref, refundId: r.id, reason: reason.trim(), expires: wExpires }, { by: tx('أنت', 'You'), today: WALLET_TODAY }));
+      walletEvent(walletCustomer.id, tx(`فرق تعديل ${formatMoney(r.amount)} ر.س كرصيد في المحفظة (#${o.ref})`, `Edit difference SAR ${formatMoney(r.amount)} as wallet credit (#${o.ref})`), tx('أنت', 'You'));
+    } else {
+      saveOrder(next);
+      financeStore.set((f) => ({ ...f, txs: [...f.txs, refundTx(next, r, `TX-${r.id}`, undefined, false)] }));
+    }
+    onClose(toWallet ? tx(`أُضيف ${formatMoney(r.amount)} ر.س لمحفظة العميل`, `SAR ${formatMoney(r.amount)} added to the customer’s wallet`) : tx(`طُلب رد الفرق ${formatMoney(r.amount)} ر.س، بانتظار المزوّد`, `Refund of the SAR ${formatMoney(r.amount)} difference requested, awaiting the provider`));
+  };
+  if (owed <= 0) return (
+    <Modal title={tx('لا فرق للرد', 'No difference to refund')} onClose={() => onClose()} footer={<Button onClick={() => onClose()}>{tx('حسنًا', 'OK')}</Button>}>
+      <p className="text-sm text-muted">{tx('الفرق رُدّ أو طُلب رده من قبل.', 'The difference was already refunded or requested.')}</p>
+    </Modal>
+  );
+  if (step === 'confirm') return (
+    <Modal title={tx('تأكيد رد الفرق', 'Confirm the refund of the difference')} onClose={() => onClose()}
+      footer={<><Button variant="secondary" onClick={() => setStep('form')}>{tx('رجوع', 'Back')}</Button><Button onClick={submit}>{toWallet ? tx('أضف للمحفظة', 'Credit wallet with') : tx('اطلب استرداد', 'Request refund of')}&nbsp;<Money v={owed} /></Button></>}>
+      <div className="rounded-xl bg-surface-2 p-5 text-center">
+        <p className="text-xs text-muted">{toWallet ? tx('إلى محفظة العميل في متجرك', 'To the customer’s store wallet') : tx('إلى وسيلة الدفع الأصلية', 'To the original payment method')}</p>
+        <p className="mt-1 text-3xl font-bold tracking-tight text-fg"><Money v={owed} /></p>
+        <p className="mt-1 text-xs text-muted">{tx('منها ضريبة', 'incl. VAT')} <Money v={vat} /></p>
+      </div>
+      <dl className="divide-y divide-border !rounded-xl !border !border-border !px-4">
+        <Row label={tx('السبب', 'Reason')}>{reason}</Row>
+        <Row label={tx('إعادة للمخزون', 'Restock')}>{tx('فُك الحجز عند التعديل', 'Released by the edit')}</Row>
+        {refundFromNextPayout(o) && !toWallet && <Row label={tx('من', 'From')}>{tx('التحويل القادم', 'Next payout')}</Row>}
+      </dl>
+      <Alert tone="info" title={toWallet ? tx('يُضاف للمحفظة فورًا', 'Credited to the wallet at once') : tx('يبقى «بانتظار المزوّد» حتى يؤكده', 'Stays “awaiting provider” until confirmed')}>
+        <span className="flex flex-wrap items-center gap-2">{tx('رد الفرق لا يغيّر حالة دفع الطلب؛ يبقى الطلب مدفوعًا وجاهزًا للتجهيز.', 'Refunding the difference does not change the order’s payment state; it stays paid and ready to fulfil.')}<Simulated /></span>
+      </Alert>
+    </Modal>
+  );
+  return (
+    <Modal title={tx(`رد فرق التعديل · #${o.ref}`, `Refund the edit difference · #${o.ref}`)} onClose={() => onClose()}
+      footer={<><Button variant="secondary" onClick={() => onClose(tx('لم يُرد الفرق بعد؛ تجده في صفحة الطلب', 'The difference is not refunded yet; it stays on the order page'))}>{tx('لاحقًا', 'Later')}</Button><Button disabled={!reason.trim()} onClick={() => setStep('confirm')}>{tx('راجع', 'Review')}</Button></>}>
+      <div className="flex items-center justify-between rounded-xl bg-surface-2 px-4 py-3">
+        <span className="text-sm text-muted">{tx('يستحقه العميل بعد التعديل', 'Owed to the customer after the edit')}</span><Money v={owed} className="text-lg font-semibold text-fg" />
+      </div>
+      {last && <p className="text-xs text-muted">{tx('الإجمالي', 'Total')} <span dir="ltr" className="inline-flex gap-1"><Money v={last.before.total} /> → <Money v={last.after.total} /></span> · {tx('المدفوع', 'paid')} <Money v={o.paidAmount ?? 0} /></p>}
+      <Field label={tx('السبب', 'Reason')}>{(p) => <Input {...p} value={reason} onChange={(e) => setReason(e.target.value)} />}</Field>
+      {walletCustomer && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[13px] font-semibold text-fg">{tx('إلى أين يعود المبلغ؟', 'Where does the money go?')}</span>
+          <Segmented label={tx('وجهة الاسترداد', 'Refund destination')} value={dest} onChange={setDest} options={[{ value: 'original', label: tx('وسيلة الدفع', 'Original method') }, { value: 'wallet', label: tx('محفظة العميل', 'Store wallet') }]} />
+        </div>
+      )}
     </Modal>
   );
 }

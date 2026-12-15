@@ -3,10 +3,12 @@
    session stores. Money is integer halalas. */
 import type { L } from '../../core/lang';
 import type { Product as MProduct } from '../merchant/catalog';
+import { axisOnly, comboName, optionsOf, valueText, valuesOf } from '../merchant/variant-options';
+import { productPhoto } from '../dashboard/model/media';
 import { LOC_IDS, nextOrderRef, total as mTotal, type LocId, type Order as MOrder, type Pay as MPay } from '../merchant/domain';
 import { available, type Level } from '../merchant/inventory';
 import { CUSTOMER, openReturn, storeReturnState } from '../merchant/ops';
-import { bestAutoOffer, offerDiscount, type Coupon as MCoupon, type OfferLine } from '../merchant/growth';
+import { applyOffer, batchOwner, bestAutoOffer, offerDiscount, offerGroup, pickOffers, useOffers, type AppliedOffer, type Coupon as MCoupon, type OfferChannel, type OfferLine } from '../merchant/growth';
 import { SOCIAL_IDS, normPolicy, type Customer, type Policy, type Provider, type SocialId, type StoreDetails, type Zone } from '../merchant/workspace';
 import { isServed, type LinkContext, type StorePage, type StoreSeo } from '../dashboard/storefront/content';
 import type { BankDetails, Plan } from '../merchant/finance';
@@ -19,8 +21,8 @@ import type { ShippingSetup } from '../merchant/workspace';
 import { combine, volumeDiscount, type VolumeSettings } from '../dashboard/apps/free/volume-model';
 import { GIFT_LABEL, giftLine, giftState, type GiftSettings, type GiftState } from '../dashboard/apps/free/freegift-model';
 import {
-  CITIES, DAY, MERCHANT, cityById, computeTotals, isSettled, vatIn,
-  type CityId, type Coupon, type CouponResult, type FulState, type Order, type PayMethod, type PayState, type PricedLine, type Product, type ShipMethod, type ShipState, type Variant,
+  CITIES, DAY, MERCHANT, cityById, colorInfo, computeTotals, evaluateCoupon as evaluateCouponFn, isSettled, vatIn,
+  type StoreOption, type CityId, type Coupon, type CouponResult, type FulState, type Order, type PayMethod, type PayState, type PricedLine, type Product, type ShipMethod, type ShipState, type Variant,
 } from './domain';
 
 /* ───────────── Catalogue ───────────── */
@@ -49,24 +51,38 @@ export function toStoreProducts(products: MProduct[], levels: Level[], x?: Catal
     const preLeft = px?.preorder ? (px.preorder.left ?? 999) : null;
     const stock = (sku: string) => (preLeft !== null ? preLeft : digital || typed === null ? Number.POSITIVE_INFINITY : traits(p.type).warehouse ? sellable(levels, sku) : typed);
     const slots = p.type === 'booking' ? openSlots(p.spec?.slots, today) : [];
+    // Free options (any name/display): variants carry their values and a combination label; colour × size products are unchanged.
+    const opts = optionsOf(p);
+    const free = p.type !== 'booking' && p.variants.length > 0 && traits(p.type).warehouse && !axisOnly(opts);
+    // Variants that weigh differently each carry a weight (their own, else the product's), shown when chosen and used for shipping.
+    const ownW = (v: MProduct['variants'][number]) => (v.weight != null && v.weight > 0 ? v.weight : p.weight ?? undefined);
+    const perVariantWeight = !digital && p.variants.some((v) => v.weight != null && v.weight > 0 && v.weight !== p.weight);
+    const ownCmp = (v: MProduct['variants'][number]) => ({ ...(v.compareAt != null && v.compareAt > v.price ? { compareAt: v.compareAt } : {}), ...(perVariantWeight && ownW(v) ? { weight: ownW(v) } : {}) });
     const variants: Variant[] = p.type === 'booking'
       ? slots.map((sl) => ({ id: `${p.id}~${p.sku}~${sl.id}`, sku: p.sku, size: slotKey(sl), price: p.price, stock: slotLeft(sl) }))
+      : free
+      ? p.variants.map((v) => { const vals = valuesOf(opts, v); const label = comboName(opts, vals); return { id: `${p.id}~${v.sku}`, sku: v.sku, size: label.ar, opts: vals, label, price: v.price, stock: stock(v.sku), ...ownCmp(v) }; })
       : p.variants.length && traits(p.type).warehouse
-      ? p.variants.map((v) => ({ id: `${p.id}~${v.sku}`, sku: v.sku, color: v.color || undefined, size: v.size || undefined, price: v.price, stock: stock(v.sku) }))
+      ? p.variants.map((v) => ({ id: `${p.id}~${v.sku}`, sku: v.sku, color: v.color || undefined, size: v.size || undefined, price: v.price, stock: stock(v.sku), ...ownCmp(v) }))
       : [{ id: `${p.id}~${p.sku}`, sku: p.sku, price: p.price, stock: stock(p.sku) }];
     if (!variants.length) variants.push({ id: `${p.id}~${p.sku}`, sku: p.sku, price: p.price, stock: 0 });
-    const colors = [...new Set(variants.flatMap((v) => (v.color ? [v.color] : [])))];
+    const colors = free ? [] : [...new Set(variants.flatMap((v) => (v.color ? [v.color] : [])))];
     // A booking with no open slot keeps one sold-out option (no size to choose).
-    const sizes = [...new Set(variants.flatMap((v) => (v.size ? [v.size] : [])))];
+    const sizes = free ? [] : [...new Set(variants.flatMap((v) => (v.size ? [v.size] : [])))];
+    const options: StoreOption[] | undefined = free ? opts.map((o) => ({
+      id: o.id, name: o.name, display: o.axis === 'color' ? 'swatch' : o.display,
+      values: o.values.map((x) => ({ v: x.v, label: { ar: valueText(o, x.v, 'ar'), en: valueText(o, x.v, 'en') }, ...(x.hex ? { hex: x.hex } : o.axis === 'color' ? { hex: colorInfo(x.v).hex } : {}), ...(x.media ? { img: mediaImg(p, x.media) } : {}) })),
+    })) : undefined;
     const low = Math.min(...variants.map((v) => v.price));
     const cat = catSlug(p.category);
     const details: L[] = [];
-    if (p.weight && !digital) details.push({ ar: `الوزن: ${(p.weight / 1000).toLocaleString('en-US')} كجم`, en: `Weight: ${(p.weight / 1000).toLocaleString('en-US')} kg` });
+    // A product whose variants weigh differently shows the chosen variant's weight on the page instead.
+    if (p.weight && !digital && !perVariantWeight) details.push({ ar: `الوزن: ${(p.weight / 1000).toLocaleString('en-US')} كجم`, en: `Weight: ${(p.weight / 1000).toLocaleString('en-US')} kg` });
     details.push({ ar: `رمز المنتج: ${p.sku}`, en: `Product code: ${p.sku}` });
     return {
       id: p.id, cat, kind: cat, catName: p.category, name: p.name, blurb: p.desc, details,
       compareAt: p.compareAt !== null && p.compareAt > low ? p.compareAt : undefined,
-      rank: i + 1, added: live.length - i, colors, sizes, variants,
+      rank: i + 1, added: live.length - i, colors, sizes, variants, ...(options ? { options } : {}),
       weight: p.weight ?? undefined, returnable: !digital && (!px || traits(p.type).returnable), digital,
       ...(px ? { x: px } : {}),
     };
@@ -82,6 +98,13 @@ export function categoriesOf(products: Product[]): Category[] {
     if (c) c.count++; else out.push({ id: p.cat, name: p.catName, count: 1 });
   }
   return out;
+}
+
+/** The picture for an option value: a photo the merchant uploaded this session, or the product's licensed photo. */
+function mediaImg(p: MProduct, id: string): string | undefined {
+  const m = p.media.find((x) => x.id === id);
+  if (!m) return undefined;
+  return m.src ?? productPhoto(m.id.startsWith('photo-') ? m.id.slice(6) : ({ m1: 'p1', m3: 'p2', m4: 'p3' } as Record<string, string>)[m.id] ?? p.id);
 }
 
 /** The variant id the store uses for a SKU, or undefined when no merchant product holds it. */
@@ -134,12 +157,12 @@ export function payMethodsFrom(providers: Provider[], plan: Plan): { methods: Pa
 }
 
 export function storeConfig(
-  s: { store: Pick<StoreDetails, 'name'>; providers: Provider[]; plan: Plan; cod: { min: number; max: number }; policies: Policy[]; zones: Zone[]; bank?: BankDetails | null; shipping?: ShippingSetup },
+  s: { store: Pick<StoreDetails, 'name'>; providers: Provider[]; plan: Plan; cod: { min: number; max: number }; policies: Policy[]; zones: Zone[]; bank?: BankDetails | null; shipping?: ShippingSetup; codFee?: number },
   checkout: { guest: boolean; codPerCustomer: number | null },
 ): StoreConfig {
   const pm = payMethodsFrom(s.providers, s.plan);
   return {
-    name: storeName(s.store), codFee: 0, codMin: s.cod.min, codMax: s.cod.max, codOpenLimit: checkout.codPerCustomer, guest: checkout.guest,
+    name: storeName(s.store), codFee: s.codFee ?? 0, codMin: s.cod.min, codMax: s.cod.max, codOpenLimit: checkout.codPerCustomer, guest: checkout.guest,
     returnDays: returnDaysFrom(s.policies), methods: s.bank?.iban ? pm.methods : pm.methods.filter((x) => x !== 'bank'), bank: s.bank?.iban ? s.bank : null, bnplNames: pm.bnplNames, zones: s.zones,
     shipping: setupOf(s.shipping),
   };
@@ -235,7 +258,7 @@ export const riyadhDate = (now: number) => new Date(now + RIYADH).toISOString().
 export function toStoreCoupon(c: MCoupon, usedByCustomer = 0): Coupon {
   const ends = c.ends ? dayStart(c.ends) + DAY - 1 : undefined;
   return {
-    code: c.code, kind: c.type === 'bogo' ? 'percent' : c.type, value: c.type === 'bogo' ? 0 : c.value, minSubtotal: c.minSpend || undefined, used: c.used,
+    code: c.code, kind: c.type === 'fixed' || c.type === 'freeShip' ? c.type : 'percent', value: c.type === 'percent' || c.type === 'fixed' ? c.value : 0, minSubtotal: c.minSpend || undefined, used: c.used,
     limit: c.limitTotal ?? undefined, perCustomer: c.limitPerCustomer ?? undefined, usedByCustomer,
     starts: dayStart(c.starts), expires: c.status === 'expired' ? Math.min(ends ?? Infinity, dayStart(c.starts)) : ends,
     paused: c.status === 'paused', hidden: c.status === 'draft',
@@ -270,9 +293,90 @@ export function autoOfferResult(coupons: MCoupon[], lines: PricedLine[], product
   return { status: 'valid', code: best.coupon.code, discount: best.r.discount, coupon: toStoreCoupon(best.coupon), freeShip: best.coupon.type === 'freeShip' };
 }
 
-/** Times a customer used a code on orders that were paid. */
+/** Times a customer used a code (or any code of a batch, by its name) on orders that were paid. */
 export const couponUses = (orders: MOrder[], customerId: string | undefined, code: string) =>
-  customerId ? orders.filter((o) => o.customerId === customerId && o.coupon === code && o.pay !== 'failed').length : 0;
+  customerId ? orders.filter((o) => o.customerId === customerId && (o.coupon === code || !!o.offers?.some((f) => (f.batch ?? f.code) === code)) && o.pay !== 'failed').length : 0;
+
+/* Offer types and conditions beyond the classic code (fixed-price bundle, tiers, COD fee waiver, unique-code batches,
+   channel, customer segment, maximum discount) and the stacking rules (merchant/growth.ts pickOffers). */
+
+/** Offers that need the full offer engine; classic codes keep the plain checkout evaluation. */
+const engineOffer = (c: MCoupon) => !!(c.batch || c.channels || c.segment || c.maxDiscount || ['bundle', 'tiered', 'codWaive'].includes(c.type));
+
+export interface OfferCheckout {
+  now: number;
+  /** The code the shopper typed. */
+  typed?: string;
+  customerId?: string;
+  /** Saved segments the customer belongs to (empty for a guest). */
+  segments: string[];
+  /** Paying cash on delivery, and the store's fee for it. */
+  cod: boolean; codFee: number;
+  channel: OfferChannel;
+  /** The merchant's order book (uses per customer). */
+  orders: MOrder[];
+}
+/** The typed code's result and the result in each of the order's three places (items, shipping, COD fee). */
+export interface OfferSet { typed?: CouponResult; items?: CouponResult; shipping?: CouponResult; cod?: CouponResult }
+
+export function checkoutOffers(coupons: MCoupon[], lines: PricedLine[], products: MProduct[], x: OfferCheckout): OfferSet {
+  const ol = offerLines(lines, products);
+  const today = riyadhDate(x.now);
+  const usesOf = (code: string) => couponUses(x.orders, x.customerId, code);
+  const ctx = { shipping: 0, customerUses: 0, channel: x.channel, segments: x.segments, cod: x.cod, codFee: x.codFee, usesOf };
+  const out: OfferSet = {};
+  let typedM: MCoupon | undefined;
+  if (x.typed?.trim()) {
+    const code = x.typed.trim().toUpperCase();
+    const own = coupons.find((c) => c.code === code && !c.batch);
+    const owner = own ? undefined : batchOwner(coupons, code);
+    // One code of a batch: single use, under the batch's dates, conditions and per-customer limit.
+    const m = own ?? (owner && { ...owner, code, limitTotal: 1, used: owner.batch!.used.includes(code) ? 1 : 0, batch: undefined });
+    const list = m ? [toStoreCoupon(m, usesOf(owner?.code ?? code))] : [];
+    let res = scopedResult(evaluateCode(code, lines, list, x.now), coupons, lines, products);
+    if (res.status === 'valid' && m && engineOffer(owner ?? m)) {
+      const cod = m.type === 'codWaive';
+      // A COD waiver is accepted whatever the payment method; the fee is only waived when paying on delivery.
+      const r = applyOffer(m, ol, { ...ctx, customerUses: 0, ...(cod ? { cod: true, codFee: Math.max(1, x.codFee) } : {}) }, today);
+      if (r.block === 'channel' || r.block === 'segment' || r.block === 'qty') res = { status: 'not_eligible', code, reason: r.block };
+      else if (r.block === 'minSpend' && m.tiers?.length) res = { status: 'not_eligible', code, reason: 'min_subtotal', min: m.tiers[0].min, shortBy: m.tiers[0].min - r.eligible };
+      else if (r.block === 'scope') res = { status: 'not_eligible', code, reason: 'category', cat: '' };
+      else if (r.block) res = { status: 'inactive', code };
+      else res = { ...res, discount: r.discount, freeShip: m.type === 'freeShip', ...(cod ? { codWaive: true } : {}) };
+    }
+    out.typed = res;
+    if (res.status === 'valid' && m) typedM = owner ? { ...owner, code } : m;
+  }
+  const picked = pickOffers(coupons, ol, ctx, typedM, today);
+  const auto = (b: ReturnType<typeof bestAutoOffer>): CouponResult | undefined => b
+    ? { status: 'valid', code: b.coupon.code, discount: b.r.discount, coupon: toStoreCoupon(b.coupon), freeShip: b.coupon.type === 'freeShip', ...(b.coupon.type === 'codWaive' ? { codWaive: true } : {}) }
+    : undefined;
+  const g = typedM ? offerGroup(typedM) : undefined;
+  out.items = g === 'items' ? out.typed : auto(picked.items);
+  out.shipping = g === 'shipping' ? out.typed : auto(picked.shipping);
+  out.cod = g === 'cod' ? out.typed : (x.codFee > 0 ? auto(picked.cod) : undefined);
+  return out;
+}
+const evaluateCode = (code: string, lines: PricedLine[], list: Coupon[], now: number) => evaluateCouponFn(code, lines, list, now);
+
+/**
+ * The offers an order records: what each took off and the staff note in force. `shipping` is the delivery charge the
+ * free-shipping offer waived; `codFee` the fee a COD waiver waived (0 when not paying on delivery).
+ */
+export function appliedOffers(set: OfferSet, coupons: MCoupon[], amounts: { items: number; shipping: number; codFee: number }, typed?: string): AppliedOffer[] {
+  const out: AppliedOffer[] = [];
+  const typedCode = typed?.trim().toUpperCase();
+  const add = (r: CouponResult | undefined, kind: AppliedOffer['kind'], amount: number) => {
+    if (r?.status !== 'valid' || amount <= 0) return;
+    const owner = coupons.some((c) => c.code === r.code && !c.batch) ? undefined : batchOwner(coupons, r.code);
+    const note = (owner ?? coupons.find((c) => c.code === r.code))?.note;
+    out.push({ code: r.code, ...(owner ? { batch: owner.code } : {}), kind, amount, typed: r.code === typedCode, ...(note ? { note } : {}) });
+  };
+  add(set.items, 'items', amounts.items);
+  add(set.shipping, 'shipping', amounts.shipping);
+  add(set.cod, 'cod', amounts.codFee);
+  return out;
+}
 
 /** Record one use of a code. */
 export const useCoupon = (list: MCoupon[], code: string | undefined) => (code ? list.map((c) => (c.code === code ? { ...c, used: c.used + 1 } : c)) : list);
@@ -378,7 +482,8 @@ export function syncOrder(book: Book, before: Order | undefined, after: Order, c
         picks[part.sku] = r.picks;
       }
     }
-    coupons = useCoupon(coupons, after.coupon);
+    // Each applied offer counts one use; a batch code is spent. Orders without the offers list count their code.
+    coupons = after.offers?.length ? useOffers(coupons, after.offers) : useCoupon(coupons, after.coupon);
   }
 
   // A bundle line is followed by its components at no price, so each part is held, picked and shipped by its own SKU.
@@ -424,6 +529,7 @@ export function syncOrder(book: Book, before: Order | undefined, after: Order, c
     ...base, pay, items, log, customerId,
     ...(becamePaid && nothingShips ? { ful: 'done' as const, confirmed: true } : {}),
     fee: after.totals.shipping + after.totals.codFee, discount: after.totals.discount || undefined, coupon: after.coupon,
+    ...(after.offers?.length ? { offers: after.offers } : {}),
     payment: { method: after.pay.method, state: paymentState(after.pay.state) },
     // Contact, address and notes for the dashboard (shown by role there).
     contact: { phone: after.contact.phone ? `+966 ${after.contact.phone}` : existing?.contact?.phone, email: after.contact.email ?? existing?.contact?.email },
@@ -515,7 +621,7 @@ export function fromMerchant(m: MOrder, products: MProduct[], customer: Customer
 export function liveOffer(list: MCoupon[], now: number): MCoupon | undefined {
   return list.find((c) => {
     // The banner says "use code X on everything": automatic and item-scoped offers do not fit that sentence.
-    if (c.auto || c.scope || c.type === 'bogo') return false;
+    if (c.auto || c.scope || c.batch || c.segment || (c.channels && !c.channels.includes('store')) || !['percent', 'fixed', 'freeShip'].includes(c.type)) return false;
     const s = toStoreCoupon(c);
     return !s.hidden && !s.paused && (s.starts ?? 0) <= now && (s.expires === undefined || now <= s.expires) && (s.limit === undefined || s.used < s.limit);
   });
@@ -578,6 +684,11 @@ export interface Deals {
   /** The 0-priced gift line to add to the order, when earned and in stock. */
   gift?: PricedLine;
   giftState?: GiftState;
+  /** Free-shipping offer applied on top of the items offer (stacking rule 3), and the COD-fee waiver. */
+  shipCode?: string;
+  codCode?: string;
+  /** Every offer result of this bag (typed code and the three places), for the order record. */
+  offerSet?: OfferSet;
 }
 
 /**

@@ -4,8 +4,8 @@
 import { createStore } from '../../../core/store';
 import type { L, Order } from '../../merchant/domain';
 import {
-  TEST_RATE, applyCoupon, applyOffer, couponConflicts, couponFromDraft, offerDiscount, validateCoupon,
-  type Cart, type Coupon, type CouponDraft, type CouponError, type MsgChannel, type OfferLine, type SampleOrder,
+  OFFER_CHANNELS, TEST_RATE, applyCoupon, applyOffer, couponConflicts, couponFromDraft, offerDiscount, validateCoupon,
+  type Cart, type Coupon, type CouponDraft, type CouponError, type MsgChannel, type OfferChannel, type OfferLine, type SampleOrder,
 } from '../../merchant/growth';
 import type { Product } from '../../merchant/catalog';
 import { customerStats, matchesRules, segmentsOf, type Customer, type SavedSegment } from '../../merchant/workspace';
@@ -40,7 +40,7 @@ const IN_VIEW: Record<CouponView, (s: CouponState) => boolean> = {
 export function filterCoupons(list: Coupon[], f: { view: CouponView; q: string; type: string; how?: string }, today = TODAY): Coupon[] {
   const q = f.q.trim().toUpperCase();
   return list.filter((c) => IN_VIEW[f.view](couponState(c, today)) && (!q || c.code.includes(q)) && (!f.type || c.type === f.type)
-    && (!f.how || (f.how === 'auto') === !!c.auto));
+    && (!f.how || (f.how === 'batch' ? !!c.batch : (f.how === 'auto') === !!c.auto && !c.batch)));
 }
 
 /**
@@ -48,13 +48,23 @@ export function filterCoupons(list: Coupon[], f: { view: CouponView; q: string; 
  * discount, before refunds) and the discount given. Uses recorded before the order book existed show only in `used`.
  */
 export function couponResult(orders: Order[], code: string) {
-  const mine = orders.filter((o) => o.coupon === code && o.pay !== 'failed');
+  // An order used an offer when its code is the order's code or one of its applied offers (a batch counts by its name).
+  const mine = orders.filter((o) => (o.coupon === code || !!o.offers?.some((f) => (f.batch ?? f.code) === code)) && o.pay !== 'failed');
   const sub = (o: Order) => o.items.reduce((s, i) => s + i.qty * i.unit, 0);
   return {
     orders: mine.length,
     revenue: mine.reduce((s, o) => s + sub(o) - (o.discount ?? 0) + o.fee, 0),
-    discount: mine.reduce((s, o) => s + (o.discount ?? 0), 0),
+    discount: mine.reduce((s, o) => s + (o.offers?.filter((f) => (f.batch ?? f.code) === code).reduce((a, f) => a + f.amount, 0) ?? (o.discount ?? 0)), 0),
   };
+}
+
+/**
+ * What the list can honestly say about an offer's uses: how many are linked to orders in the order book, and how many
+ * were counted before the book recorded codes (fixture history), so they cannot be linked.
+ */
+export function usageLink(c: Pick<Coupon, 'code' | 'used'>, orders: Order[]) {
+  const r = couponResult(orders, c.code);
+  return { ...r, unlinked: Math.max(0, c.used - r.orders) };
 }
 export const couponViewCounts = (list: Coupon[], today = TODAY) =>
   Object.fromEntries(COUPON_VIEWS.map((v) => [v, list.filter((c) => IN_VIEW[v](couponState(c, today))).length])) as Record<CouponView, number>;
@@ -73,6 +83,8 @@ export function couponActions(c: Coupon, today = TODAY): ('activate' | 'pause')[
 export const emptyDraft = (today = TODAY, auto = false): CouponDraft => ({
   code: '', type: 'percent', value: '10', minSpend: '', limitTotal: '', limitPerCustomer: auto ? '' : '1', starts: today, ends: '',
   auto, scopeKind: 'all', scopeIds: [], buy: '2', get: '1', getPct: '100',
+  bundleQty: '3', bundlePrice: '', tierMins: ['300', '500'], tierPcts: ['5', '10'],
+  channels: [...OFFER_CHANNELS], segment: '', maxDiscount: '', note: '', batch: false, batchCount: '100', batchPrefix: '',
 });
 const money = (h: number) => (h / 100).toFixed(2).replace(/\.00$/, '');
 export function draftFromCoupon(c: Coupon): CouponDraft {
@@ -82,24 +94,34 @@ export function draftFromCoupon(c: Coupon): CouponDraft {
     limitPerCustomer: c.limitPerCustomer === null ? '' : String(c.limitPerCustomer), starts: c.starts, ends: c.ends ?? '',
     auto: !!c.auto, scopeKind: c.scope?.kind ?? 'all', scopeIds: c.scope?.ids ?? [],
     buy: String(c.bogo?.buy ?? 2), get: String(c.bogo?.get ?? 1), getPct: String(c.bogo?.pct ?? 100),
+    bundleQty: String(c.bundle?.qty ?? 3), bundlePrice: c.bundle ? money(c.bundle.price) : '',
+    tierMins: c.tiers ? c.tiers.map((t) => money(t.min)) : ['300', '500'], tierPcts: c.tiers ? c.tiers.map((t) => String(t.pct)) : ['5', '10'],
+    channels: c.channels ? [...c.channels] : [...OFFER_CHANNELS], segment: c.segment ?? '', maxDiscount: c.maxDiscount ? money(c.maxDiscount) : '', note: c.note ?? '',
+    batch: !!c.batch, batchCount: String(c.batch?.codes.length ?? 100), batchPrefix: c.batch?.codes[0]?.split('-')[0] ?? '',
   };
 }
 
 /** Validation for create and edit. When editing, the coupon's own code is not "taken". */
 export function checkDraft(d: CouponDraft, all: Coupon[], parseMoney: (s: string) => number | null, editing?: string): Record<string, CouponError> {
-  return validateCoupon(d, all.map((c) => c.code).filter((c) => c !== editing), parseMoney);
+  const others = all.filter((c) => c.code !== editing);
+  const e = validateCoupon(d, others.flatMap((c) => [c.code, ...(c.batch?.codes ?? [])]), parseMoney);
+  // A saved batch keeps its codes: the count and prefix are not checked again when editing it.
+  if (editing && all.find((c) => c.code === editing)?.batch) delete e.batch;
+  return e;
 }
 
 /** The coupon a draft would become, keeping usage and status of the coupon being edited. */
 export function buildCoupon(d: CouponDraft, parseMoney: (s: string) => number | null, base?: Coupon): Coupon {
   const c = couponFromDraft(d, parseMoney);
-  return base ? { ...c, code: base.code, used: base.used, status: base.status } : c;
+  // A batch's codes are fixed once made (some may be printed or sent already); its limit follows the codes.
+  return base ? { ...c, code: base.code, used: base.used, status: base.status, ...(base.batch ? { batch: base.batch, limitTotal: base.limitTotal, limitPerCustomer: c.limitPerCustomer ?? 1 } : {}) } : c;
 }
 
-export type CouponField = 'type' | 'value' | 'minSpend' | 'limitTotal' | 'limitPerCustomer' | 'starts' | 'ends' | 'scope' | 'bogo';
+export type CouponField = 'type' | 'value' | 'minSpend' | 'limitTotal' | 'limitPerCustomer' | 'starts' | 'ends' | 'scope' | 'bogo'
+  | 'bundle' | 'tiers' | 'channels' | 'segment' | 'maxDiscount' | 'note';
 /** Fields that differ between the saved coupon and the edited one (shown before saving a live coupon). */
 export function couponDiff(a: Coupon, b: Coupon): CouponField[] {
-  const f: CouponField[] = ['type', 'value', 'minSpend', 'limitTotal', 'limitPerCustomer', 'starts', 'ends', 'scope', 'bogo'];
+  const f: CouponField[] = ['type', 'value', 'minSpend', 'limitTotal', 'limitPerCustomer', 'starts', 'ends', 'scope', 'bogo', 'bundle', 'tiers', 'channels', 'segment', 'maxDiscount', 'note'];
   return f.filter((k) => JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null));
 }
 
@@ -124,10 +146,17 @@ export function sampleLines(s: Sample, products: Product[]): OfferLine[] {
   return out;
 }
 
-/** Effect of an offer (scope, buy X get Y) on a sample basket, treating it as live today. */
-export function previewOffer(c: Coupon, s: Sample, products: Product[], today = TODAY) {
-  const live: Coupon = { ...c, status: 'active', starts: c.starts > today ? today : c.starts, ends: c.ends && c.ends < today ? today : c.ends };
-  return applyOffer(live, sampleLines(s, products), { shipping: s.shipping, customerUses: s.customerUses }, today);
+/** What the preview pretends about the sample order: where it is placed, whether the customer is in the offer's segment, COD. */
+export interface PreviewCtx { channel: OfferChannel; inSegment: boolean; cod: boolean; codFee: number }
+export const PREVIEW_DEFAULT: PreviewCtx = { channel: 'store', inSegment: true, cod: false, codFee: 0 };
+/** Effect of an offer (scope, buy X get Y, bundle, tiers, conditions) on a sample basket, treating it as live today. */
+export function previewOffer(c: Coupon, s: Sample, products: Product[], today = TODAY, p: PreviewCtx = PREVIEW_DEFAULT) {
+  const live: Coupon = { ...c, status: 'active', starts: c.starts > today ? today : c.starts, ends: c.ends && c.ends < today ? today : c.ends, ...(c.batch ? { used: 0 } : {}) };
+  const r = applyOffer(live, sampleLines(s, products), {
+    shipping: s.shipping, customerUses: s.customerUses, channel: p.channel, segments: c.segment ? (p.inSegment ? [c.segment] : []) : undefined, cod: p.cod, codFee: p.codFee,
+  }, today);
+  // Prices include VAT: the VAT in what the customer pays (15/115 of the total).
+  return { ...r, vat: Math.round((r.total * 15) / 115) };
 }
 
 /** Categories (English name as id) and their products, for the offer scope picker. */

@@ -10,7 +10,7 @@ import { createStore } from '../../../../core/store';
 import { cn, useTx } from '../../../../ds/ui';
 import { settingsStore } from '../../../merchant/stores';
 import { shopperView } from '../../storefront/model';
-import { addToCart, colorInfo, findVariant, missingOptions, stockLevel, type ColorId } from '../../../storefront/domain';
+import { addToCart, colorInfo, findByOpts, findVariant, missingOptions, missingOpts, pickedOpts, stockLevel, valueSoldOut, type ColorId } from '../../../storefront/domain';
 import { cartStore } from '../../../storefront/state';
 import { useCart, useCatalog } from '../../../storefront/data';
 import { ProductPhoto, Swatch, WRAP, sizeLabel, to, useS } from '../../../storefront/kit';
@@ -287,22 +287,31 @@ function VideoProductCard({ pid, videoId, preview, onBusy, single }: { pid: stri
   const p = catalog.find((x) => x.id === pid);
   const [color, setColor] = useState<ColorId | undefined>(undefined);
   const [size, setSize] = useState<string | undefined>(undefined);
+  const [pick, setPick] = useState<Record<number, string>>({});
   const [choosing, setChoosing] = useState(false);
   const [added, setAdded] = useState(false);
   const [err, setErr] = useState('');
   const opts = useMemo(() => p ? { c: p.colors.length === 1 ? p.colors[0] : color, z: p.sizes.length === 1 ? p.sizes[0] : size } : { c: undefined, z: undefined }, [p, color, size]);
   if (!p) return null;
-  const variant = findVariant(p, opts.c, opts.z);
+  // Free options (الوزن، الطحن…): the shopper picks each option here, never a default variant.
+  const free = !!p.options?.length;
+  const sel = free ? pickedOpts(p, (i) => pick[i]) : [];
+  const variant = free ? findByOpts(p, sel) : findVariant(p, opts.c, opts.z);
   const inBag = variant ? cart.lines.find((x) => x.vid === variant.id)?.qty ?? 0 : 0;
   const room = variant ? Math.max(0, variant.stock - inBag) : 0;
   const allOut = p.variants.every((x) => x.stock <= 0);
   const price = variant?.price ?? Math.min(...p.variants.map((x) => x.price));
   const level = variant ? stockLevel(variant) : allOut ? 'out' : null;
-  const needs = p.colors.length > 1 || p.sizes.length > 1;
+  const needs = free ? (p.options ?? []).some((o) => o.values.length > 1) : p.colors.length > 1 || p.sizes.length > 1;
 
   const add = () => {
     setErr('');
-    const miss = missingOptions(p, opts.c, opts.z);
+    if (free) {
+      const missing = missingOpts(p, sel);
+      if (missing.length) { setChoosing(true); onBusy(); setErr(tx(`اختر ${p.options![missing[0]].name.ar}`, `Choose ${p.options![missing[0]].name.en.toLowerCase()}`)); return; }
+      if (!variant) { setErr(tx('هذا الاختيار غير متوفر، جرّب قيمة أخرى.', 'That combination isn’t sold; try another value.')); return; }
+    }
+    const miss = free ? [] : missingOptions(p, opts.c, opts.z);
     if (miss.length) { setChoosing(true); onBusy(); setErr(miss[0] === 'color' ? t.chooseColor : t.chooseSize); return; }
     if (!variant) return;
     if (variant.stock <= 0) { setErr(t.soldOut); return; }
@@ -336,6 +345,20 @@ function VideoProductCard({ pid, videoId, preview, onBusy, single }: { pid: stri
       </div>
       {choosing && !added && (
         <div className="mt-2 space-y-2 border-t border-neutral-200 pt-2">
+          {free && (p.options ?? []).map((o, oi) => o.values.length > 1 && (
+            <fieldset key={o.id}><legend className="mb-1 text-[11px] font-medium text-neutral-600">{l(o.name)}</legend>
+              <div className="flex flex-wrap gap-1.5">{o.values.map((x) => {
+                const out = valueSoldOut(p, sel, oi, x.v);
+                return (
+                  <label key={x.v} className={cn('inline-flex h-8 min-w-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-neutral-300 px-2 text-[12px] font-medium has-[:checked]:border-neutral-900 has-[:checked]:bg-neutral-900 has-[:checked]:text-white has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand-500', out && 'text-neutral-400 line-through')}>
+                    <input type="radio" name={`vs-o${oi}-${videoId}-${p.id}`} className="sr-only" checked={sel[oi] === x.v} onChange={() => { setPick((s) => ({ ...s, [oi]: x.v })); setErr(''); }} />
+                    {x.hex && <span aria-hidden="true" className="size-3.5 rounded-full ring-1 ring-neutral-300" style={{ background: x.hex }} />}
+                    <bdi>{l(x.label)}</bdi>{out && <span className="sr-only"> – {t.soldOut}</span>}
+                  </label>
+                );
+              })}</div>
+            </fieldset>
+          ))}
           {p.colors.length > 1 && (
             <fieldset><legend className="sr-only">{t.color}</legend>
               <div className="flex flex-wrap gap-1.5">{p.colors.map((c) => {

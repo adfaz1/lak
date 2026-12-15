@@ -12,7 +12,10 @@ describe('sales channels', () => {
     expect(pos.build).toBe('built');
     expect(pos.href).toEqual({ section: 'pos' });
     expect(pos.decision).toBeDefined();
-    expect(rows.find((r) => r.id === 'tiktok')!.build).toBe('notBuilt');
+    // Wave 1 (Zid audit, store proposal 2): TikTok and Snapchat catalogues are built as per-platform feed links.
+    expect(rows.find((r) => r.id === 'tiktok')!.build).toBe('built');
+    expect(rows.find((r) => r.id === 'tiktok')!.state).toBe('setup');
+    expect(channelRows({ ...facts, feed: { on: true } }).find((r) => r.id === 'snapchat')!.state).toBe('live');
     expect(rows.find((r) => r.id === 'app')!.state).toBe('setup');
   });
   it('reflects the store status and filters by build state or decision', () => {

@@ -31,6 +31,7 @@ const Categories = lazy(() => import('./categories'));
 const Collections = lazy(() => import('./collections'));
 const Brands = lazy(() => import('./brands'));
 const Options = lazy(() => import('./options'));
+const OptionLibrary = lazy(() => import('./option-library'));
 const Preorders = lazy(() => import('./preorders'));
 const Restrictions = lazy(() => import('./restrictions'));
 
@@ -44,6 +45,7 @@ export default function Products({ route }: { route: Route }) {
   if (sub === 'collections') return <Collections id={route.path[1]} />;
   if (sub === 'brands') return <Brands />;
   if (sub === 'options') return <Options route={route} />;
+  if (sub === 'option-library') return <OptionLibrary />;
   if (sub === 'preorders') return <Preorders route={route} />;
   if (sub === 'restrictions') return <Restrictions route={route} />;
   if (sub) return <Editor key={`${sub}:${route.query.get('type') ?? ''}`} id={sub} focus={route.query.get('focus')} type={route.query.get('type')} />;

@@ -6,7 +6,7 @@ const latin = (s: string) => s.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0)
 
 /** Query keys a coupon draft accepts. `cp` marks a prefilled link so the editor applies it once. */
 export interface CouponPrefill { code?: string; type?: CouponType; value?: string; min?: string; per?: string; ends?: string; scope?: 'category' | 'product'; ids?: string[] }
-const TYPES: CouponType[] = ['percent', 'fixed', 'freeShip', 'bogo'];
+const TYPES: CouponType[] = ['percent', 'fixed', 'freeShip', 'bogo', 'bundle', 'tiered', 'codWaive'];
 
 export function couponQuery(p: CouponPrefill): Record<string, string> {
   const q: Record<string, string> = { cp: '1' };
@@ -37,6 +37,8 @@ export function couponPrefill(query: URLSearchParams): Partial<CouponDraft> | nu
   const scope = query.get('scope');
   const ids = (query.get('ids') ?? '').split(',').filter(Boolean);
   if ((scope === 'category' || scope === 'product') && ids.length) { out.scopeKind = scope; out.scopeIds = ids; }
+  // A batch of unique single-use codes (marketing «Coupons & offers»).
+  if (query.get('batch') === '1') out.batch = true;
   return Object.keys(out).length ? out : null;
 }
 

@@ -2,6 +2,7 @@
 // strings), the label sizes, and the label list built from products, variants and chosen quantities.
 import type { L } from '../../../merchant/domain';
 import type { Product } from '../../../merchant/catalog';
+import { variantName } from '../../../merchant/variant-options';
 
 /** Code-128 symbol widths (bar, space, bar, space, bar, space), values 0–105, then Stop (106, 7 elements). */
 export const C128: string[] = [
@@ -52,13 +53,14 @@ export const sizeOf = (id: LabelSize) => LABEL_SIZES.find((s) => s.id === id) ??
 
 export interface LabelRow { key: string; productId: string; name: L; variant: string; sku: string; code: string; codeFrom: 'barcode' | 'sku'; price: number; compareAt: number | null }
 /** One row per sellable SKU of active physical/food products: variants when the product has them. */
-export function labelRows(products: Pick<Product, 'id' | 'name' | 'status' | 'type' | 'sku' | 'barcode' | 'price' | 'compareAt' | 'variants'>[]): LabelRow[] {
+export function labelRows(products: (Pick<Product, 'id' | 'name' | 'status' | 'type' | 'sku' | 'barcode' | 'price' | 'compareAt' | 'variants'> & Partial<Pick<Product, 'colors' | 'sizes' | 'options'>>)[]): LabelRow[] {
   return products.filter((p) => p.status !== 'archived' && (p.type === 'physical' || p.type === 'food')).flatMap((p) => {
-    const one = (sku: string, variant: string, price: number): LabelRow => {
-      const own = p.variants.length ? '' : p.barcode.trim();
-      return { key: sku, productId: p.id, name: p.name, variant, sku, code: own || sku, codeFrom: own ? 'barcode' : 'sku', price, compareAt: p.compareAt };
+    const one = (sku: string, variant: string, price: number, barcode: string, compareAt: number | null): LabelRow => {
+      const own = barcode.trim();
+      return { key: sku, productId: p.id, name: p.name, variant, sku, code: own || sku, codeFrom: own ? 'barcode' : 'sku', price, compareAt };
     };
-    return p.variants.length ? p.variants.map((v) => one(v.sku, [v.color, v.size].filter(Boolean).join(' / '), v.price)) : [one(p.sku, '', p.price)];
+    // Each variant prints its own barcode (wave 1: barcode per variant), else its SKU.
+    return p.variants.length ? p.variants.map((v) => one(v.sku, variantName({ colors: p.colors ?? [], sizes: p.sizes ?? [], options: p.options }, v).ar, v.price, v.barcode ?? '', v.compareAt !== undefined ? v.compareAt : p.compareAt)) : [one(p.sku, '', p.price, p.barcode, p.compareAt)];
   });
 }
 

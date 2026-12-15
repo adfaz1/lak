@@ -3,21 +3,21 @@
    checkout form, the account (saved addresses, wishlist) and the checkout record of each order placed here (payment
    attempts, address, returns). Simulated state for the tab session; "Reset data" clears it. */
 import { createStore } from '../../core/store';
-import { catalogXStore, couponsStore, customersStore, financeStore, levelsStore, locationsStore, ordersStore as merchantOrders, productsStore, settingsStore, wishEventsStore } from '../merchant/stores';
+import { catalogXStore, couponsStore, customersStore, financeStore, levelsStore, locationsStore, ordersStore as merchantOrders, productsStore, segmentsStore, settingsStore, wishEventsStore } from '../merchant/stores';
 import { assignCodes, bagNeeds, bookSlots, campaignTake, type OrderExtras } from '../merchant/catalog-extras';
 import { addWish } from '../merchant/demand';
 import { CUSTOMER as CUSTOMER_ACTOR, cancelBlock, cancelOrder, requestCancel } from '../merchant/ops';
 import { applyStockEffects } from '../merchant/inventory';
 import { refundTx } from '../merchant/finance';
 import { canSelfCancel } from '../dashboard/settings/model';
-import { customerFixtures } from '../merchant/workspace';
+import { customerFixtures, customerStats, matchesRules } from '../merchant/workspace';
 import { checkoutStore as checkoutSettingsStore } from '../dashboard/settings/stores';
 import {
-  applyPayment, computeTotals, evaluateCoupon, isSettled, pricedLines, submitOrder,
+  applyPayment, computeTotals, isSettled, pricedLines, submitOrder,
   type Address, type Cart, type CityId, type Draft, type Order, type Outcome, type PayEvent, type PayMethod, type Product, type ShipId,
 } from './domain';
 import {
-  autoOfferResult, couponUses, matchCustomer, scopedResult, nextStoreRef, phoneKey, shipFrom, shipOptions, storeConfig, syncOrder, toStoreCoupon, toStoreProducts,
+  appliedOffers, checkoutOffers, matchCustomer, nextStoreRef, phoneKey, shipFrom, shipOptions, storeConfig, syncOrder, toStoreProducts, type OfferSet,
   mirrorReturns, withMerchant, riyadhDate, type StoreConfig,
 } from './bridge';
 
@@ -99,13 +99,25 @@ export function checkoutCustomerId(): string | undefined {
   return m.created ? undefined : m.customer.id;
 }
 
+/**
+ * The merchant's offers on this bag (bridge.ts checkoutOffers): the typed code, the best automatic items offer, free
+ * shipping and the COD-fee waiver, under the offers' conditions — online store channel, the customer's saved
+ * segments (a guest is in none), uses per customer, and the payment method picked at checkout.
+ */
+export function offerSet(cart: Cart, products: Product[]): OfferSet {
+  const customerId = checkoutCustomerId();
+  const orders = merchantOrders.get();
+  const c = customerId ? customersStore.get().find((x) => x.id === customerId) : undefined;
+  const segments = c ? segmentsStore.get().filter((s) => matchesRules(c, customerStats(c, orders), s.rules)).map((s) => s.id) : [];
+  return checkoutOffers(couponsStore.get(), pricedLines(cart, products), productsStore.get(), {
+    now: Date.now(), typed: cart.coupon, customerId, segments, cod: checkoutStore.get().method === 'cod', codFee: liveConfig().codFee, channel: 'store', orders,
+  });
+}
+
+/** The typed code's result, or (no code) the automatic offer the bag gets. */
 export function couponResult(cart: Cart, products: Product[]) {
-  // No code typed: the merchant's best automatic offer (buy X get Y, category discount…) applies on its own.
-  if (!cart.coupon) return autoOfferResult(couponsStore.get(), pricedLines(cart, products), productsStore.get(), Date.now());
-  const code = cart.coupon.trim().toUpperCase();
-  const uses = couponUses(merchantOrders.get(), checkoutCustomerId(), code);
-  const list = couponsStore.get().map((c) => toStoreCoupon(c, c.code === code ? uses : 0));
-  return scopedResult(evaluateCoupon(cart.coupon, pricedLines(cart, products), list, Date.now()), couponsStore.get(), pricedLines(cart, products), productsStore.get());
+  const s = offerSet(cart, products);
+  return cart.coupon ? s.typed : s.items ?? s.shipping ?? s.cod;
 }
 
 /** The bag with the merchant's free apps applied (quantity discount with the coupon, free gift): bridge.ts appDeals. */
@@ -114,7 +126,12 @@ export function bagDeals(cart: Cart, products: Product[]): Deals {
   const volume = isOn(apps, 'volume') ? appSettings(apps, 'volume', VOLUME_DEFAULTS as unknown as Record<string, unknown>) as unknown as VolumeSettings : null;
   const gift = isOn(apps, 'freegift') ? appSettings(apps, 'freegift', GIFT_DEFAULTS as unknown as Record<string, unknown>) as unknown as GiftSettings : null;
   // Subscribe & save (free app «subscribe»): the subscribe discount on subscribed lines is part of the order discount.
-  return withSubscribe(appDeals(pricedLines(cart, products), couponResult(cart, products), { volume, gift }, productsStore.get(), levelsStore.get()), pricedLines(cart, products));
+  const set = offerSet(cart, products);
+  const deals = withSubscribe(appDeals(pricedLines(cart, products), set.items, { volume, gift }, productsStore.get(), levelsStore.get()), pricedLines(cart, products));
+  // Fee waivers combine with the items offer (stacking rule 3): free shipping, and the COD fee when paying on delivery.
+  const shipCode = set.shipping?.status === 'valid' ? set.shipping.code : undefined;
+  const codCode = set.cod?.status === 'valid' ? set.cod.code : undefined;
+  return { ...deals, freeShip: deals.freeShip || !!shipCode, couponCode: deals.couponCode ?? shipCode ?? codCode, shipCode, codCode, offerSet: set };
 }
 
 export function buildDraft(): Draft {
@@ -134,16 +151,21 @@ export function buildDraft(): Draft {
   const discount = deals.discount;
   const opts = shipOptions(cfg, city, lines, { now: Date.now(), goods: lines.reduce((s, l) => s + l.amount, 0) - discount, cod: co.method === 'cod', locations: locationsStore.get() });
   const chosen = opts.find((x) => x.id === co.ship) ?? opts[0];
+  // A COD-fee waiver applies only when paying on delivery; the order records what each offer took off.
+  const codWaived = !!deals.codCode && co.method === 'cod';
+  const codFee = codWaived ? 0 : cfg.codFee;
+  const shipWaived = deals.shipCode && chosen ? computeTotals(lines, { discount, ship: chosen }).shipping : 0;
+  const offers = deals.offerSet ? appliedOffers(deals.offerSet, couponsStore.get(), { items: deals.discount - deals.volume, shipping: shipWaived, codFee: codWaived ? cfg.codFee : 0 }, cart.coupon) : [];
   return {
     sessionId: co.sessionId, lines, coupon: deals.couponCode, discount,
     freeShip: deals.freeShip, ship: chosen?.id ?? co.ship, city, method: co.method,
     address: needs.address ? (co.addr as Address) : undefined,
     contact: { phone: co.addr.phone ?? '', email: co.email || undefined, ...(needs.address ? {} : { name: co.addr.name?.trim() || undefined }) },
-    customerId: signed ? CUSTOMER.id : undefined, codFee: cfg.codFee,
+    customerId: signed ? CUSTOMER.id : undefined, codFee, ...(offers.length ? { offers } : {}),
     shipMethod: chosen,
     ref: nextStoreRef(merchantOrders.get(), ordersStore.get()),
     // Gift wrap and round-up donation (free apps), on the totals of this bag, delivery and payment method.
-    addOns: addOnsFor(computeTotals(lines, { discount, ship: chosen, freeShip: deals.freeShip, cod: co.method === 'cod', codFee: cfg.codFee }), { gift: co.gift, sid: co.sessionId, ships: needs.address, cod: co.method === 'cod' }),
+    addOns: addOnsFor(computeTotals(lines, { discount, ship: chosen, freeShip: deals.freeShip, cod: co.method === 'cod', codFee }), { gift: co.gift, sid: co.sessionId, ships: needs.address, cod: co.method === 'cod' }),
   };
 }
 

@@ -2,7 +2,7 @@
 // New shared components (not in src/ds): Stepper, NoAccess, ReviewTools, useLeaveGuard, LeaveModal.
 import { discardUnsaved, useUnsaved } from '../unsaved';
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Check, Lock, FlaskConical, FolderTree, LayoutGrid, Layers, BadgeCheck, SlidersHorizontal, CalendarClock, ShieldCheck } from 'lucide-react';
+import { Check, Lock, FlaskConical, FolderTree, LayoutGrid, Layers, BadgeCheck, SlidersHorizontal, CalendarClock, ShieldCheck, Library } from 'lucide-react';
 import { link, navigate } from '../../../core/router';
 import { useReviewMode } from '../../../core/review';
 import { ROLES, type Role } from '../../merchant/perms';
@@ -148,6 +148,7 @@ export function CatalogNav() {
     { href: phref('collections'), label: tx('المجموعات', 'Collections'), icon: Layers, on: here.startsWith('#/dashboard/products/collections') },
     { href: phref('brands'), label: tx('العلامات التجارية', 'Brands'), icon: BadgeCheck, on: here.startsWith('#/dashboard/products/brands') },
     { href: phref('options'), label: tx('الحقول والمقاسات والمرشحات', 'Fields, sizes & filters'), icon: SlidersHorizontal, on: here.startsWith('#/dashboard/products/options') },
+    { href: phref('option-library'), label: tx('مكتبة الخيارات', 'Options library'), icon: Library, on: here.startsWith('#/dashboard/products/option-library') },
     { href: phref('preorders'), label: tx('الطلب المسبق', 'Pre-orders'), icon: CalendarClock, on: here.startsWith('#/dashboard/products/preorders') },
     { href: phref('restrictions'), label: tx('قيود الشراء', 'Purchase limits'), icon: ShieldCheck, on: here.startsWith('#/dashboard/products/restrictions') },
   ];

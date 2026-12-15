@@ -219,6 +219,8 @@ export interface StoreIdentity {
   /** "m:<mediaId>" references to session uploads, or null for the store name / default icon. */
   logo: string | null; favicon: string | null;
   accent: string; button: ButtonStyle; font: StoreFont; header: HeaderLayout;
+  /** Additive: share image (Open Graph) for links in WhatsApp, X and others — "m:<mediaId>"; absent/null = fallback. */
+  og?: string | null;
 }
 export const identityFixture = (): StoreIdentity => ({ logo: null, favicon: null, accent: '#84603d', button: 'soft', font: 'plex', header: 'classic' });
 /** `identity` and `draftIdentity` are optional so sessions saved before identity existed keep working (fixture look). */

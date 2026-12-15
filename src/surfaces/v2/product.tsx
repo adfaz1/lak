@@ -8,6 +8,7 @@ import { link, navigate, replace, type Route } from '../../core/router';
 import { createStore } from '../../core/store';
 import type { Product } from '../merchant/catalog';
 import { draftsStore, productsStore } from '../merchant/stores';
+import { hasFreeOptions } from '../merchant/variant-options';
 import { Banner, Dialog, EmptyState, Icon, Pill, Ref, Skeleton, Toast, useTx, SrHeading } from './ui';
 import { reviewStore, vhref, useView } from './data';
 import { Page } from './index';
@@ -54,6 +55,14 @@ export default function ProductEdit({ route }: { route: Route }) {
         <div className="lk-card"><EmptyState icon="products" title={tx('لا يوجد منتج بهذا المعرف', 'No product with this id')}
           action={<><a className="lk-btn primary" href={vhref('products/new')}>{tx('أضف منتجًا', 'Add a product')}</a><a className="lk-btn" href={vhref(`products/${products[0]?.id ?? 'new'}`)}>{tx('افتح أول منتج', 'Open the first product')}</a></>}>
           {tx(`ربما حُذف أو تغيّر الرابط. المعرف: ${id}`, `It may have been removed, or the link changed. Id: ${id}`)}
+        </EmptyState></div>
+      </Page>
+    );
+    else if (product && hasFreeOptions(product)) body = (
+      <Page><Crumb />
+        <div className="lk-card"><EmptyState icon="products" title={tx('افتح هذا المنتج في محرر المنتجات', 'Open this product in the product editor')}
+          action={<a className="lk-btn primary" href={link(`/dashboard/products/${product.id}`)}>{tx('افتحه في محرر المنتجات', 'Open in the product editor')}</a>}>
+          {tx('له خيارات حرة (مثل الوزن أو الطحن) لا يعرضها هذا المحرر، فلن نفتحه هنا كي لا تضيع.', 'It has free options (such as weight or grind) this editor can’t show, so it isn’t opened here to keep them safe.')}
         </EmptyState></div>
       </Page>
     );

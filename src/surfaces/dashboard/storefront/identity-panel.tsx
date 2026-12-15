@@ -1,5 +1,6 @@
 // Store identity editor: logo, favicon, brand colour (with generated scale and contrast checks), typeface, button
-// shape and header layout. Every change goes to the theme draft; shoppers see it only after publishing.
+// shape and header layout, share image (identity-share.tsx). Every change goes to the theme draft; shoppers see it
+// only after publishing. Social accounts (same card file) save straight to store details.
 import { useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, Check, ImagePlus, Trash2, Wand2 } from 'lucide-react';
 import type { ButtonStyle, HeaderLayout, StoreFont, StoreIdentity } from '../../merchant/workspace';
@@ -10,6 +11,7 @@ import { Alert, Field, Input } from '../../../ds/kit';
 import { AA, ACCENT_PRESETS, BUTTONS, FONTS, HEADERS, accentReport, accessibleAccent, draftIdentity, normHex, setIdentity } from './identity';
 import { ACCEPT, readImage, type MediaError } from './media';
 import { mediaStore } from './state';
+import { ShareCard, SocialCard } from './identity-share';
 
 export function useIdentityLabels() {
   const tx = useTx();
@@ -18,7 +20,7 @@ export function useIdentityLabels() {
     fontNote: (f: StoreFont) => ({ plex: tx('مرفق مع المتجر', 'Bundled with the store'), system: tx('يختلف حسب جهاز العميل', 'Varies by shopper device'), naskh: tx('من الجهاز إن توفّر، وإلا خط بديل', 'From the device if present, else a fallback') })[f],
     button: (b: ButtonStyle) => ({ soft: tx('زوايا ناعمة', 'Soft corners'), pill: tx('دائري', 'Pill'), square: tx('حاد', 'Square') })[b],
     header: (h: HeaderLayout) => ({ classic: tx('الشعار ثم القائمة', 'Logo then menu'), centered: tx('شعار في المنتصف', 'Centred logo'), minimal: tx('مختصر بقائمة جانبية', 'Compact with side menu') })[h],
-    key: (k: keyof StoreIdentity) => ({ logo: tx('الشعار', 'Logo'), favicon: tx('أيقونة المتصفح', 'Favicon'), accent: tx('لون العلامة', 'Brand colour'), font: tx('الخط', 'Typeface'), button: tx('شكل الأزرار', 'Button shape'), header: tx('ترتيب الرأس', 'Header layout') })[k],
+    key: (k: keyof StoreIdentity) => ({ logo: tx('الشعار', 'Logo'), favicon: tx('أيقونة المتصفح', 'Favicon'), accent: tx('لون العلامة', 'Brand colour'), font: tx('الخط', 'Typeface'), button: tx('شكل الأزرار', 'Button shape'), header: tx('ترتيب الرأس', 'Header layout'), og: tx('صورة المشاركة', 'Share image') })[k],
   };
 }
 
@@ -54,6 +56,8 @@ export default function IdentityPanel({ store }: { store: string }) {
             render={(h) => <><HeaderSketch h={h} /><span className="mt-2 block text-xs font-semibold text-fg">{L.header(h)}</span></>} />
         </div>
       </Card>
+      <ShareCard id={id} set={set} />
+      <SocialCard />
     </div>
   );
 }

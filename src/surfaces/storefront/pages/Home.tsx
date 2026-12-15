@@ -12,6 +12,7 @@ import type { Coupon as MCoupon } from '../../merchant/growth';
 import { liveOffer } from '../bridge';
 import { H2, PANEL, ProductPhoto, WRAP, to, useS } from '../kit';
 import { hasPhoto } from '../photos';
+import { showcase } from '../showcase';
 import { newsletterStore } from '../state';
 import { useCatalog, useCategories, useConfig, useCoupons } from '../data';
 import { gridProducts, headingText, liveSections, mediaSrc, productRef, testimonials } from '../theme';
@@ -64,7 +65,7 @@ function SectionHead({ id, title, href }: { id: string; title: string; href?: st
   const { t, lang } = useS();
   const Arrow = lang === 'ar' ? ArrowLeft : ArrowRight;
   return (
-    <div className="mb-6 flex items-end justify-between gap-4">
+    <div className="mb-4 flex items-end justify-between gap-4 sm:mb-6">
       <h2 id={id} className={H2}>{title}</h2>
       {href && <a href={href} className="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-fg underline-offset-4 hover:underline">{t.viewAll}<Arrow className="size-4" aria-hidden="true" /></a>}
     </div>
@@ -94,18 +95,20 @@ function HomeSection({ s, products }: { s: Section; products: Product[] }) {
       const upload = mediaSrc(s.image, media);
       const second = cats.find((c) => c.id === 'fragrance') ?? cats[1];
       return (
-        <section aria-labelledby={hid} className="bg-surface-2/60">
-          <div className={cn(WRAP, 'grid items-center gap-8 py-6 sm:py-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-16 lg:py-16')}>
-            <div className="order-2 max-w-xl lg:order-1">
-              <p className="text-[13px] font-semibold tracking-wide text-brand-700 dark:text-brand-300">{t.heroEyebrow}</p>
-              <h1 id={hid} className="mt-3 text-[34px] font-semibold leading-[1.15] tracking-tight text-fg sm:text-5xl lg:text-[56px]">{title}</h1>
-              <p className="mt-4 text-[15px] leading-relaxed text-muted sm:text-lg" dir={s.body ? 'auto' : undefined}>{s.body || t.heroSub}</p>
-              <div className="mt-7 flex flex-wrap gap-3">
-                <LinkButton href={s.link ? href(s.link) : to(`/c/${cover.cat}`)} size="lg" className="h-12 px-7">{t.heroCta}</LinkButton>
-                {second && second.id !== cover.cat && <LinkButton href={to(`/c/${second.id}`)} size="lg" variant="secondary" className="h-12 px-6">{second.id === 'fragrance' ? t.heroCta2 : l(second.name)}</LinkButton>}
+        <section aria-labelledby={hid} className="bg-surface-2/60" data-hero="">
+          {/* Phones: a full-bleed picture capped at ~46% of the screen height with the text on it, so the first product
+              row shows without scrolling. Wider screens: text beside the picture. */}
+          <div className={cn(WRAP, 'relative grid items-center gap-8 max-sm:px-0 sm:py-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-16 lg:py-10')}>
+            <div className="order-2 max-w-xl max-sm:absolute max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-10 max-sm:max-w-none max-sm:bg-gradient-to-t max-sm:from-black/75 max-sm:via-black/45 max-sm:to-transparent max-sm:px-4 max-sm:pb-5 max-sm:pt-16 lg:order-1">
+              <p className="text-[13px] font-semibold tracking-wide text-brand-700 max-sm:text-white/85 dark:text-brand-300">{t.heroEyebrow}</p>
+              <h1 id={hid} className="mt-3 text-[34px] font-semibold leading-[1.15] tracking-tight text-fg max-sm:mt-1 max-sm:line-clamp-2 max-sm:text-[26px] max-sm:text-white sm:text-5xl lg:text-[56px]">{title}</h1>
+              <p className="mt-4 text-[15px] leading-relaxed text-muted max-sm:hidden sm:text-lg" dir={s.body ? 'auto' : undefined}>{s.body || t.heroSub}</p>
+              <div className="mt-7 flex flex-wrap gap-3 max-sm:mt-3 max-sm:gap-2">
+                <LinkButton href={s.link ? href(s.link) : to(`/c/${cover.cat}`)} size="lg" className="h-12 px-7 max-sm:h-11 max-sm:px-5">{t.heroCta}</LinkButton>
+                {second && second.id !== cover.cat && <LinkButton href={to(`/c/${second.id}`)} size="lg" variant="secondary" className="h-12 px-6 max-sm:h-11 max-sm:px-4">{second.id === 'fragrance' ? t.heroCta2 : l(second.name)}</LinkButton>}
               </div>
               {offer && (
-                <p className="mt-6 flex items-center gap-2 text-[13px] text-muted">
+                <p className="mt-6 flex items-center gap-2 text-[13px] text-muted max-sm:hidden">
                   <Tag className="size-4 shrink-0" aria-hidden="true" />
                   <span><OfferText c={offer} /></span>
                   <InfoHint label={t.offerTitle}>{offerTerms(offer, s2)}</InfoHint>
@@ -113,10 +116,10 @@ function HomeSection({ s, products }: { s: Section; products: Product[] }) {
               )}
             </div>
             {upload ? (
-              <img src={upload} alt="" className="order-1 aspect-[4/5] w-full rounded-3xl object-cover shadow-[0_30px_60px_-30px_rgb(0_0_0/0.35)] sm:aspect-[5/4] lg:order-2 lg:aspect-[4/5]" />
+              <img src={upload} alt="" className="order-1 aspect-[4/5] w-full rounded-3xl object-cover shadow-[0_30px_60px_-30px_rgb(0_0_0/0.35)] max-sm:aspect-auto max-sm:h-[min(46svh,420px)] max-sm:rounded-none max-sm:shadow-none sm:aspect-[5/4] lg:order-2 lg:aspect-auto lg:h-[min(62vh,580px)]" />
             ) : (
               <a href={to(`/p/${cover.id}`)} className="group order-1 block lg:order-2" aria-label={l(cover.name)}>
-                <ProductPhoto p={cover} variant="card" eager className="rounded-3xl shadow-[0_30px_60px_-30px_rgb(0_0_0/0.35)] sm:aspect-[5/4] lg:aspect-[4/5]" />
+                <ProductPhoto p={cover} variant="card" eager className="rounded-3xl shadow-[0_30px_60px_-30px_rgb(0_0_0/0.35)] max-sm:aspect-auto max-sm:h-[min(46svh,420px)] max-sm:rounded-none max-sm:shadow-none sm:aspect-[5/4] lg:aspect-auto lg:h-[min(62vh,580px)]" />
               </a>
             )}
           </div>
@@ -124,9 +127,10 @@ function HomeSection({ s, products }: { s: Section; products: Product[] }) {
       );
     }
     case 'featured': {
-      const list = featured(products).slice(0, 4);
+      const list = showcase(featured(products), 4, hasPhoto).shown;
+      if (!list.length) return null;
       return (
-        <section aria-labelledby={hid} className={cn(WRAP, 'pt-16 sm:pt-20')}>
+        <section aria-labelledby={hid} className={cn(WRAP, 'pt-6 sm:pt-14')} data-row="featured">
           <SectionHead id={hid} title={title} href={to('/c/all')} />
           <ProductGrid products={list} className="xl:grid-cols-4" />
         </section>
@@ -156,7 +160,7 @@ function HomeSection({ s, products }: { s: Section; products: Product[] }) {
         </section>
       );
     case 'offers': {
-      const sale = products.filter((p) => p.compareAt && inStock(p)).slice(0, 4);
+      const sale = showcase(products.filter((p) => p.compareAt && inStock(p)), 4, hasPhoto).shown;
       return (
         <section aria-labelledby={hid} className={cn(WRAP, 'pt-16 sm:pt-20')}>
           <SectionHead id={hid} title={title} />
@@ -183,7 +187,7 @@ function HomeSection({ s, products }: { s: Section; products: Product[] }) {
     case 'newsletter':
       return <Newsletter id={hid} title={title} />;
     case 'grid': {
-      const list = gridProducts(s.source, products, mProducts, levels, collections).slice(0, 8);
+      const list = showcase(gridProducts(s.source, products, mProducts, levels, collections), 8, hasPhoto).shown;
       if (!list.length) return null;
       const more = s.source?.startsWith('cat:') ? to(`/c/${s.source.slice(4)}`) : undefined;
       return (

@@ -61,7 +61,16 @@ export function colorInfo(c: string): { name: L; hex: string } {
   return { name: { ar: colorText(c, 'ar'), en: c }, hex: EXTRA_HEX[k] ?? '#b8b0a4' };
 }
 
-export interface Variant { id: string; color?: ColorId; size?: string; price: number; stock: number; sku?: string }
+export interface Variant {
+  id: string; color?: ColorId; size?: string; price: number; stock: number; sku?: string;
+  /* Free options (merchant/variant-options.ts). A free-option variant's `size` is its unique combination label. */
+  /** One value per `product.options` entry. */ opts?: string[];
+  /** Combination name in both languages ("500غ / ناعم", "500 g / Fine"). */ label?: L;
+  /** The variant's own compare-at price, when the merchant set one above its price. */ compareAt?: number;
+  /** The variant's own weight in grams (shipping and the product page); absent = the product's. */ weight?: number;
+}
+/** A free option as the store shows it: name, display type and values in the merchant's order. */
+export interface StoreOption { id: string; name: L; display: 'text' | 'swatch' | 'image'; values: { v: string; label: L; hex?: string; img?: string }[] }
 export interface Product {
   id: string;
   cat: CatId;
@@ -76,6 +85,8 @@ export interface Product {
   colors: ColorId[];
   sizes: string[];
   variants: Variant[];
+  /** Free options (any name and display type); absent for colour × size products, which use `colors`/`sizes`. */
+  options?: StoreOption[];
   /** Grams per unit, for weight-based shipping. */
   weight?: number;
   /** False when the item cannot be returned (opened fragrance in the rule fixtures, digital goods in the store). */
@@ -102,6 +113,8 @@ export const stockLevel = (v: Variant): 'out' | 'low' | 'in' => (v.stock <= 0 ? 
 
 /** The variant matching a selection, or undefined while a required option is still missing. */
 export function findVariant(p: Product, color?: string, size?: string): Variant | undefined {
+  // Free options: a variant is named by its combination label (its `size`); see findByOpts for a per-option selection.
+  if (p.options?.length) return size ? p.variants.find((v) => v.size === size) : p.variants.length === 1 ? p.variants[0] : undefined;
   if (p.colors.length && !color) return undefined;
   if (p.sizes.length && !size) return undefined;
   return p.variants.find((v) => (v.color ?? '') === (p.colors.length ? color : '') && (v.size ?? '') === (p.sizes.length ? size : ''));
@@ -110,9 +123,30 @@ export function findVariant(p: Product, color?: string, size?: string): Variant 
 /** Options the shopper still has to choose before the item can be added. */
 export function missingOptions(p: Product, color?: string, size?: string): ('color' | 'size')[] {
   const m: ('color' | 'size')[] = [];
+  if (p.options?.length) return findVariant(p, color, size) ? [] : ['size'];
   if (p.colors.length && !(color && p.colors.includes(color as ColorId))) m.push('color');
   if (p.sizes.length && !(size && p.sizes.includes(size))) m.push('size');
   return m;
+}
+
+/** Free options: the shopper's pick per option (a value, or undefined). Options with one value count as picked. */
+export function pickedOpts(p: Product, raw: (i: number) => string | null | undefined): (string | undefined)[] {
+  return (p.options ?? []).map((o, i) => {
+    const want = raw(i);
+    return o.values.length === 1 ? o.values[0].v : o.values.some((x) => x.v === want) ? want ?? undefined : undefined;
+  });
+}
+/** The variant for a full free-option selection, or undefined while an option is still missing (or that combination is not sold). */
+export function findByOpts(p: Product, sel: (string | undefined)[]): Variant | undefined {
+  if (!p.options?.length || sel.some((x) => x === undefined)) return undefined;
+  return p.variants.find((v) => v.opts?.every((x, i) => x === sel[i]));
+}
+/** Option indexes still to choose. */
+export const missingOpts = (p: Product, sel: (string | undefined)[]): number[] => (p.options ?? []).map((_, i) => i).filter((i) => sel[i] === undefined);
+/** Whether every variant with this value (and the shopper's other picks) is sold out, or none exists. */
+export function valueSoldOut(p: Product, sel: (string | undefined)[], oi: number, value: string): boolean {
+  const vs = p.variants.filter((v) => v.opts?.[oi] === value && sel.every((x, i) => i === oi || x === undefined || v.opts?.[i] === x));
+  return !vs.length || vs.every((v) => v.stock <= 0);
 }
 
 /* ───────────── Listing, filters, search ───────────── */
@@ -227,7 +261,7 @@ export function pricedLines(cart: Cart, products: Product[]): PricedLine[] {
   return cart.lines.flatMap((l) => {
     const f = variantById(products, l.vid);
     if (!f) return [];
-    return [{ vid: l.vid, productId: f.product.id, cat: f.product.cat, qty: l.qty, unit: f.variant.price, amount: f.variant.price * l.qty, sku: f.variant.sku, weight: f.product.weight, ...(f.product.x ? { ships: f.product.x.ships, perishable: f.product.x.perishable, type: f.product.x.type } : {}) }];
+    return [{ vid: l.vid, productId: f.product.id, cat: f.product.cat, qty: l.qty, unit: f.variant.price, amount: f.variant.price * l.qty, sku: f.variant.sku, weight: f.variant.weight ?? f.product.weight, ...(f.product.x ? { ships: f.product.x.ships, perishable: f.product.x.perishable, type: f.product.x.type } : {}) }];
   });
 }
 
@@ -247,14 +281,16 @@ export interface Coupon {
 }
 
 export type CouponResult =
-  | { status: 'valid'; code: string; discount: number; coupon: Coupon; freeShip: boolean }
+  | { status: 'valid'; code: string; discount: number; coupon: Coupon; freeShip: boolean; /** Waives the cash-on-delivery fee when the shopper pays on delivery. */ codWaive?: boolean }
   | { status: 'not_found'; code: string }
   | { status: 'inactive'; code: string }
   | { status: 'per_customer'; code: string }
   | { status: 'expired'; code: string; expired: number }
   | { status: 'limit_reached'; code: string }
   | { status: 'not_eligible'; code: string; reason: 'category'; cat: CatId }
-  | { status: 'not_eligible'; code: string; reason: 'min_subtotal'; shortBy: number; min: number };
+  | { status: 'not_eligible'; code: string; reason: 'min_subtotal'; shortBy: number; min: number }
+  /** Merchant offer conditions: another sales channel only, a customer segment only, too few items for the offer. */
+  | { status: 'not_eligible'; code: string; reason: 'channel' | 'segment' | 'qty' };
 
 export function evaluateCoupon(input: string, lines: PricedLine[], all: Coupon[], now: number): CouponResult {
   const code = input.trim().toUpperCase();
@@ -457,6 +493,8 @@ export interface Order {
   contact: { email?: string; phone: string; name?: string };
   lines: OrderLine[];
   coupon?: string;
+  /** Every offer applied (typed code, automatic offers, fee waivers), with the staff note in force when ordered. */
+  offers?: import('../merchant/growth').AppliedOffer[];
   totals: Totals;
   address?: Address;
   ship: ShipId;
@@ -494,6 +532,8 @@ export interface Draft {
   freeShip?: boolean;
   /** Gift wrap and round-up donation chosen at checkout (free apps). */
   addOns?: AddOns;
+  /** Offers applied to this checkout (merchant «Coupons & offers»). */
+  offers?: import('../merchant/growth').AppliedOffer[];
 }
 
 /** Idempotency key: the same checkout session with the same basket, delivery and coupon is the same order. */
@@ -523,7 +563,7 @@ export function submitOrder(orders: Order[], d: Draft, now: number): { orders: O
   const order: Order = {
     ref: d.ref ?? nextRef(orders), key, at: now, customerId: d.customerId, contact: d.contact,
     lines: d.lines.map(({ vid, productId, qty, unit, amount, sku, gift, name }) => ({ vid, productId, qty, unit, amount, ...(sku ? { sku } : {}), ...(gift ? { gift, ...(name ? { name } : {}) } : {}) })),
-    coupon: d.coupon, totals, address: d.address, ship: d.ship, shipName: ship.name, eta: eta && { from: eta.from, to: eta.to },
+    coupon: d.coupon, ...(d.offers?.length ? { offers: d.offers } : {}), totals, address: d.address, ship: d.ship, shipName: ship.name, eta: eta && { from: eta.from, to: eta.to },
     pay: { method: d.method, state: 'awaiting', attempts: [] }, ful: 'unfulfilled', shipment: 'none', returns: [],
   };
   return { orders: [order, ...orders], order, created: true };

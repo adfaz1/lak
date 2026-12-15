@@ -2,6 +2,7 @@
 // only rules those files do not have yet are written here, each with a test in model.test.ts.
 import type { L } from '../../../core/lang';
 import { parseMoney } from '../../merchant/catalog';
+import { parseHandle } from '../apps/free/follow-model';
 import { STATUS_TONE, type VStatus } from '../../merchant/verification';
 import { PLANS, STAFF_LIMIT, type Plan } from '../../merchant/finance';
 import { MATRIX_ACTIONS, MATRIX_PAGES, ROLES, can, canSee, canSeeSettings, type Action, type Page, type Role, type SettingsCat } from '../../merchant/perms';
@@ -382,7 +383,7 @@ export const SOCIAL_HOST: Record<SocialId, RegExp> = {
   facebook: /(^|\.)(facebook|fb)\.com$/, linkedin: /(^|\.)linkedin\.com$/, youtube: /(^|\.)(youtube\.com|youtu\.be)$/,
 };
 /** Accepts "instagram.com/x", "https://…" or "@handle"; returns the https URL to store, or an error. */
-export function parseSocial(id: SocialId, raw: string): { ok: true; url: string } | { ok: false; error: 'format' | 'host' } {
+export function parseSocial(id: SocialId, raw: string): { ok: true; url: string } | { ok: false; error: 'format' | 'host' | 'profile' } {
   const v = raw.trim();
   if (!v) return { ok: true, url: '' };
   const handle = /^@?([A-Za-z0-9_.-]{2,30})$/.exec(v);
@@ -391,7 +392,10 @@ export function parseSocial(id: SocialId, raw: string): { ok: true; url: string 
   let host: string;
   try { host = new URL(url).hostname.replace(/^www\./, '').toLowerCase(); } catch { return { ok: false, error: 'format' }; }
   if (!host.includes('.')) return { ok: false, error: 'format' };
-  return SOCIAL_HOST[id].test(host) ? { ok: true, url } : { ok: false, error: 'host' };
+  if (!SOCIAL_HOST[id].test(host)) return { ok: false, error: 'host' };
+  // A profile, not a post, reel or share link: the same account rules as the «follow» app (follow-model.ts).
+  if (id !== 'facebook' && id !== 'linkedin' && !parseHandle(id, url)) return { ok: false, error: 'profile' };
+  return { ok: true, url };
 }
 
 /* ---------- Custom roles (BP-P03-STF-002, Pro) ---------- */

@@ -14,7 +14,14 @@ export interface Media {
   /** The colour this image shows, so the storefront can switch to it when that variant is picked. */
   variant?: string;
 }
-export interface Variant { color: string; size: string; sku: string; price: number }
+export interface Variant {
+  color: string; size: string; sku: string; price: number;
+  /* Free options (wave 1, merchant/variant-options.ts). All optional: colour × size products have none and load as before. */
+  /** One value per product option, in option order. Absent = read from color/size. */
+  opts?: string[];
+  /** Per-variant overrides; absent = the product's own value. */
+  compareAt?: number | null; cost?: number | null; weight?: number | null; barcode?: string;
+}
 export interface Product {
   id: string;
   name: L;
@@ -32,6 +39,8 @@ export interface Product {
   colors: string[];
   sizes: string[];
   variants: Variant[];
+  /** Free options (up to 3, any name and display type). Absent = colour × size from `colors`/`sizes` (merchant/variant-options.ts). */
+  options?: import('./variant-options').ProductOption[];
   seo: { title: string; desc: string; slug: string };
   channels: Record<Channel, boolean>;
   category: L;

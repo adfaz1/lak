@@ -2,26 +2,27 @@
 // "saved" only after the simulated server round trip succeeds, with the new version number.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, ImagePlus, PackageSearch, Star, Trash2, X, Plus, Boxes, Copy } from 'lucide-react';
+import { Variants } from './variant-editor';
+import { comboName, valuesOf, type OptionError } from '../../merchant/variant-options';
 import { navigate, replace } from '../../../core/router';
 import { useLang } from '../../../core/lang';
 import { useReviewMode } from '../../../core/review';
 import { LOCATIONS, LOC_IDS, type Channel, type LocId } from '../../merchant/domain';
-import { colorText, parseMoney, rebuildVariants, shipsWeighed, skusOf, takenSkus, variantText, type DraftError, type Product, type ProductDraft, type ProductType } from '../../merchant/catalog';
+import { colorText, parseMoney, shipsWeighed, skusOf, takenSkus, type DraftError, type Product, type ProductDraft, type ProductType } from '../../merchant/catalog';
 import { PRODUCT_TYPES, emptySpecDraft, riyadhToday, traits, validateSpec, type SpecError, type ValueError } from '../../merchant/catalog-extras';
 import { CustomerSees, DetailsCard, TypeChooser, TypeSection, TypeSwitch, attrErrors, specErrorText, useTypeInfo } from './types';
 import { available, levelOf } from '../../merchant/inventory';
 import { can } from '../../merchant/perms';
 import { catalogXStore, categoriesStore, draftsStore, levelsStore, logAction, productsStore } from '../../merchant/stores';
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, InfoHint, Money, ProductImage, Ref, Skeleton, cn, useTx } from '../../../ds/ui';
-import { Alert, Field, Input, Modal, PageHeader, SaveBar, Select, Simulated, Switch, Textarea, inputClass, useToast } from '../../../ds/kit';
+import { Alert, Field, Input, PageHeader, SaveBar, Select, Simulated, Switch, Textarea, inputClass, useToast } from '../../../ds/kit';
 import { useDashState, setDashState } from '../review';
 import { discardUnsaved } from '../unsaved';
 import { sectionHref } from '../pages';
 import {
   CHANNELS, TAG_MAX, categoryKey, categoryOptions, checkImage, discountPct, duplicateDraft, fieldId, fromEditDraft, hiddenReason, levelsForNew, makePrimary, mediaSrc,
-  moveItem, nextProductId, normaliseTags, orderErrors, previewPrice, profitOf, rebuildEditVariants, rememberUrl, removeMedia, restoreMedia, seoPreview, slugify, toEditDraft,
-  validateEdit, type EditDraft, type EditVariant, type FileProblem,
-  checkRemoval, comboKey, fillColumn, imageForColor, removeCombo, restoreCombo, setColorImage, variantStock, variantsWithValue, type FillCol, type RemovalCheck,
+  moveItem, nextProductId, normaliseTags, orderErrors, previewPrice, profitOf, rememberUrl, removeMedia, restoreMedia, seoPreview, slugify, toEditDraft,
+  validateEdit, type EditDraft, type FileProblem, draftOptions, takenBarcodes, type VariantColError,
 } from './model';
 import { LeaveModal, ReviewTools, STATUS_TONE, phref, roleBadge, useLeaveGuard, useNames, useRole } from './common';
 import { draftInput, quality } from './quality';
@@ -95,10 +96,10 @@ function Form({ id, product, focus, newType }: { id: string; product: Product | 
   const catOpts = categoryOptions(cats);
   const cx = catalogXStore.use();
   const typeInfo = useTypeInfo();
-  const errors = useMemo<Record<string, DraftError | SpecError | ValueError>>(() => {
-    const base = validateEdit(draft, takenSkus(products, product?.id), known);
-    // Types without colour/size options must not fail on leftover variants.
-    if (!traits(draft.type).warehouse && draft.type !== 'digital') for (const k of Object.keys(base)) if (k.startsWith('v.') || k === 'colors' || k === 'sizes') delete base[k];
+  const errors = useMemo<Record<string, DraftError | SpecError | ValueError | OptionError | VariantColError>>(() => {
+    const base = validateEdit(draft, takenSkus(products, product?.id), known, takenBarcodes(products, product?.id));
+    // Types without options must not fail on leftover variants.
+    if (!traits(draft.type).warehouse && draft.type !== 'digital') for (const k of Object.keys(base)) if (k.startsWith('v.') || k.startsWith('opt') || k === 'colors' || k === 'sizes') delete base[k];
     const skus = new Set(products.flatMap(skusOf).map((s) => s.toUpperCase()));
     return { ...base, ...validateSpec(draft.type, draft.spec ?? emptySpecDraft(), { today: riyadhToday(), skus, ownSkus: [draft.sku, ...draft.variants.map((v) => v.sku)] }), ...attrErrors(draft, cx.fields) };
   }, [draft, products, product?.id, known, cx.fields]);
@@ -150,12 +151,15 @@ function Form({ id, product, focus, newType }: { id: string; product: Product | 
     }, 900);
   };
 
-  const errText = (e?: DraftError | SpecError | ValueError) => e && (({
+  const errText = (e?: DraftError | SpecError | ValueError | OptionError | VariantColError) => e && (({
     required: tx('مطلوب', 'Required'), money: tx('مبلغ أكبر من صفر، مثل 290 أو 290.50', 'An amount above zero, e.g. 290 or 290.50'),
     compareAt: tx('يجب أن يكون أعلى من السعر', 'Must be higher than the price'), skuTaken: tx('مستخدم لمنتج آخر', 'Used by another product'),
     skuFormat: tx('3–32 حرفًا لاتينيًا أو رقمًا أو شرطة', '3–32 Latin letters, digits or hyphens'), weight: tx('بالغرام، من 1 إلى 30000', 'Grams, 1–30000'),
     slug: tx('حروف لاتينية صغيرة وأرقام وشرطات', 'Lowercase letters, digits and hyphens'), alt: tx('صف الصورة لمن لا يراها', 'Describe the image for people who can’t see it'),
     duplicate: tx('قيمة مكررة', 'Duplicate value'), stock: tx('عدد صحيح 0 أو أكثر', 'A whole number, 0 or more'), skuRepeated: tx('مكرر في المتغيرات', 'Repeated in variants'),
+    name: tx('اكتب اسم الخيار', 'Name the option'), nameTaken: tx('اسم خيار مكرر', 'Repeated option name'), values: tx('أضف قيمة واحدة على الأقل', 'Add at least one value'),
+    valueRepeated: tx('قيمة مكررة في الخيار', 'Repeated value in the option'), hex: tx('رمز مثل #A0522D', 'A code like #A0522D'), tooMany: tx('متغيرات أكثر من الحد', 'More variants than the limit'),
+    barcode: tx('من 8 إلى 14 رقمًا', '8 to 14 digits'), barcodeRepeated: tx('مكرر في المتغيرات', 'Repeated in variants'), barcodeTaken: tx('مستخدم لمنتج آخر', 'Used by another product'),
   } as Record<string, string>)[e] ?? specErrorText(e as SpecError, tx));
   const fe = (k: string) => (showErr ? errText(errors[k]) : undefined);
   const fieldLabel = (k: string): string => {
@@ -166,7 +170,15 @@ function Form({ id, product, focus, newType }: { id: string; product: Product | 
     if (a === 'stock') return tx(`الكمية · ${loc(b)}`, `Quantity · ${loc(b)}`);
     if (a === 'spec') return `${typeInfo(draft.type).name} · ${({ file: tx('الملف', 'File'), limit: tx('التنزيلات', 'Downloads'), expiry: tx('صلاحية الرابط', 'Link lifetime'), codes: tx('الأكواد', 'Codes'), minutes: tx('المدة', 'Length'), slots: tx('المواعيد', 'Slots'), slot: tx(`الموعد ${Number(c) + 1}`, `Slot ${Number(c) + 1}`), bundle: tx('المكوّنات', 'Components'), prep: tx('وقت التحضير', 'Prep time'), shelf: tx('الصلاحية', 'Shelf life') } as Record<string, string>)[b] ?? b}`;
     if (a === 'attr') return cx.fields.find((f) => f.id === k.slice(5))?.label[lang] ?? k;
-    if (a === 'v') { const v = draft.variants[Number(b)]; const n = v ? variantText(v.color, v.size)[lang] : b; return `${n} · ${c === 'stock' ? `${tx('الكمية', 'Qty')} ${loc(d)}` : c === 'price' ? tx('السعر', 'Price') : 'SKU'}`; }
+    if (a === 'v') {
+      const v = draft.variants[Number(b)];
+      const opts = draftOptions(draft);
+      const n = v ? comboName(opts, valuesOf(opts, v))[lang] : b;
+      const col: Record<string, string> = { price: tx('السعر', 'Price'), sku: 'SKU', compareAt: tx('قبل الخصم', 'Compare-at'), cost: tx('التكلفة', 'Cost'), weight: tx('الوزن', 'Weight'), barcode: tx('الباركود', 'Barcode') };
+      return `${n} · ${c === 'stock' ? `${tx('الكمية', 'Qty')} ${loc(d)}` : col[c] ?? c}`;
+    }
+    if (a === 'opt') { const o = draftOptions(draft)[Number(b)]; return `${o?.name[lang] || tx(`الخيار ${Number(b) + 1}`, `Option ${Number(b) + 1}`)} · ${c === 'name' ? tx('الاسم', 'Name') : c === 'hex' ? tx('اللون', 'Colour') : tx('القيم', 'Values')}`; }
+    if (a === 'opts') return tx('عدد المتغيرات', 'Number of variants');
     return map[a] ?? k;
   };
 
@@ -473,243 +485,6 @@ function InventorySection({ draft, set, fe, known }: SecProps & { known: Set<str
             ))}
       </div>
     </Card>
-  );
-}
-
-type RemoveAsk = { title: string; check: RemovalCheck; apply: () => void };
-
-function Variants({ draft, set, fe, known, get }: SecProps & { known: Set<string>; get: () => EditDraft }) {
-  const tx = useTx();
-  const { lang } = useLang();
-  const toast = useToast();
-  const levels = levelsStore.use();
-  const [typed, setTyped] = useState<{ colors: string; sizes: string }>({ colors: '', sizes: '' });
-  const [opened, setOpened] = useState<{ colors: boolean; sizes: boolean }>({ colors: draft.colors.length > 0, sizes: draft.sizes.length > 0 });
-  const [ask, setAsk] = useState<RemoveAsk | null>(null);
-  const [fill, setFill] = useState<{ col: FillCol; scope: string; value: string; err: string | null }>({ col: 'price', scope: '', value: '', err: null });
-  const physical = draft.type === 'physical';
-  const names = (v: EditVariant) => variantText(v.color, v.size)[lang];
-  const add = (kind: 'colors' | 'sizes') => {
-    const v = typed[kind].trim();
-    if (!v) return;
-    const next = { ...draft, [kind]: [...draft[kind], v] };
-    set({ [kind]: next[kind], variants: rebuildEditVariants(next) });
-    setTyped((t) => ({ ...t, [kind]: '' }));
-  };
-  /** Stock safety first: held or incoming units block; units on the shelf need a confirmation; otherwise remove with undo. */
-  const guarded = (title: string, victims: EditVariant[], apply: () => void, undo: () => void, done: string) => {
-    const check = checkRemoval(levels, victims);
-    const run = () => { apply(); toast({ tone: 'info', text: done, action: { label: tx('تراجع', 'Undo'), run: undo } }); };
-    if (check.blocked.length || check.withStock.length) setAsk({ title, check, apply: run });
-    else run();
-  };
-  const removeValue = (kind: 'colors' | 'sizes', i: number) => {
-    const before = get();
-    const value = before[kind][i];
-    const next = { ...before, [kind]: before[kind].filter((_, j) => j !== i) };
-    guarded(tx(`احذف «${value}»`, `Remove “${value}”`), variantsWithValue(before, kind, i),
-      () => set({ [kind]: next[kind], variants: rebuildEditVariants(next) }),
-      () => set({ colors: before.colors, sizes: before.sizes, variants: before.variants, skip: before.skip }),
-      tx(`حُذف «${value}» ومتغيراته`, `Removed “${value}” and its variants`));
-  };
-  const removeRow = (i: number) => {
-    const before = get();
-    const v = before.variants[i];
-    guarded(tx(`احذف ${names(v)}`, `Remove ${names(v)}`), [v],
-      () => set(removeCombo(get(), i)),
-      () => set(restoreCombo(get(), v)),
-      tx(`حُذف المتغير ${names(v)}`, `Removed variant ${names(v)}`));
-  };
-  const setV = (i: number, patch: Partial<EditVariant>) => set({ variants: draft.variants.map((v, j) => (j === i ? { ...v, ...patch } : v)) });
-  const cellErr = (k: string) => { const m = fe(k); return m ? <p className="mt-1 text-xs font-medium text-red-600 dark:text-red-400">{m}</p> : null; };
-  const doFill = () => {
-    const [kind, value] = fill.scope.split(':');
-    const before = get().variants;
-    const r = fillColumn(get(), fill.col, fill.value, kind === 'c' ? { color: value } : kind === 's' ? { size: value } : {}, known);
-    if (r.error) { setFill({ ...fill, err: r.error === 'money' ? tx('مبلغ أكبر من صفر', 'An amount above zero') : r.error === 'base' ? tx('أدخل SKU أساسيًا صالحًا أولًا', 'Enter a valid base SKU first') : tx('عدد صحيح 0 أو أكثر', 'A whole number, 0 or more') }); return; }
-    set({ variants: r.variants });
-    setFill({ ...fill, err: null });
-    const skippedNote = r.skipped ? (fill.col === 'sku' ? tx(` · ${r.skipped} محفوظة لم تتغير`, ` · ${r.skipped} saved ones kept`) : tx(` · ${r.skipped} لها مخزون: عدّله من المخزون`, ` · ${r.skipped} have stock: change it in Inventory`)) : '';
-    toast({ tone: r.changed ? 'ok' : 'info', text: tx(`عُبّئ ${r.changed}`, `Filled ${r.changed}`) + skippedNote, action: r.changed ? { label: tx('تراجع', 'Undo'), run: () => set({ variants: before }) } : undefined });
-  };
-  const colorImg = (c: string) => imageForColor(draft.media, c);
-  const removed = draft.skip?.filter((k) => draft.colors.some((c) => k.startsWith(`${c.trim().toLowerCase()}|`)) && draft.sizes.some((z) => k.endsWith(`|${z.trim().toLowerCase()}`))) ?? [];
-  const anyFresh = draft.variants.some((v) => !known.has(v.sku.trim()));
-
-  return (
-    <Card aria-labelledby="pe-h-var">
-      <CardHeader id="pe-h-var" title={tx('المتغيرات', 'Variants')} hint={tx('كل لون × مقاس متغير له SKU وسعر ومخزون وصورة. حذف متغير له طلبات سابقة لا يغيّر سجل تلك الطلبات.', 'Each colour × size is a variant with its own SKU, price, stock and image. Removing a variant with past orders does not change those orders.')} />
-      <div className="space-y-4 px-5 pb-5">
-        {!opened.colors || !opened.sizes ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm text-muted">{draft.variants.length ? tx('أضف خيارًا آخر:', 'Add another option:') : tx('هل للمنتج ألوان أو مقاسات؟', 'Does it come in colours or sizes?')}</span>
-            {!opened.colors && <Button variant="secondary" size="sm" onClick={() => setOpened((o) => ({ ...o, colors: true }))}><Plus className="size-3.5" aria-hidden="true" />{tx('خيار اللون', 'Colour option')}</Button>}
-            {!opened.sizes && <Button variant="secondary" size="sm" onClick={() => setOpened((o) => ({ ...o, sizes: true }))}><Plus className="size-3.5" aria-hidden="true" />{tx('خيار المقاس', 'Size option')}</Button>}
-            <InfoHint>{tx('خياران متاحان الآن: اللون والمقاس (حتى 9 قيم لكل خيار يُنصح بها). خيارات بأسماء أخرى مثل الخامة لم تُبنَ بعد.', 'Two options are available now: colour and size. Options with other names, such as material, are not built yet.')}</InfoHint>
-          </div>
-        ) : null}
-        {(opened.colors || opened.sizes) && (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {(['colors', 'sizes'] as const).filter((k) => opened[k]).map((kind) => (
-              <div key={kind}>
-                <Field id={fieldId(kind)} label={kind === 'colors' ? tx('الألوان', 'Colours') : tx('المقاسات', 'Sizes')} error={fe(kind)}>
-                  {(p) => (
-                    <div className="flex gap-2">
-                      <input {...p} className={inputClass} value={typed[kind]} placeholder={kind === 'colors' ? tx('مثل: أسود ثم Enter', 'e.g. Black, then Enter') : tx('مثل: M ثم Enter', 'e.g. M, then Enter')}
-                        onChange={(e) => setTyped((t) => ({ ...t, [kind]: e.target.value }))} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(kind); } }} />
-                      <Button variant="secondary" onClick={() => add(kind)} aria-label={kind === 'colors' ? tx('أضف اللون', 'Add colour') : tx('أضف المقاس', 'Add size')}><Plus className="size-4" aria-hidden="true" /></Button>
-                    </div>
-                  )}
-                </Field>
-                {draft[kind].length > 0 && (
-                  <ul className="mt-2 flex flex-wrap gap-1.5">
-                    {draft[kind].map((v, i) => (
-                      <li key={`${v}-${i}`} className="inline-flex h-7 items-center gap-1 rounded-full bg-surface-2 ps-3 pe-1 text-[13px] font-medium text-fg">
-                        {kind === 'colors' ? colorText(v, lang) : v}<button type="button" onClick={() => removeValue(kind, i)} aria-label={tx(`احذف ${v}`, `Remove ${v}`)} className="grid size-5 place-items-center rounded-full text-muted hover:bg-border hover:text-fg"><X className="size-3" aria-hidden="true" /></button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-        {draft.colors.length > 0 && draft.media.length > 0 && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-surface-2 px-3 py-2.5">
-            <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-fg">{tx('صورة كل لون', 'Image per colour')}<InfoHint>{tx('تظهر في المتجر عند اختيار اللون، وفي الجدول أدناه. بلا اختيار: الصورة الرئيسية.', 'Shown in the store when the colour is picked, and in the table below. None chosen: the main image.')}</InfoHint></span>
-            {draft.colors.map((c) => {
-              const own = draft.media.find((m) => (m.variant ?? '').toLowerCase() === c.toLowerCase());
-              return (
-                <label key={c} className="inline-flex items-center gap-2 text-xs text-muted">
-                  <ProductImage src={colorImg(c) ? mediaSrc(colorImg(c)!) : undefined} alt="" size={28} />{colorText(c, lang)}
-                  <span className="block w-36"><Select className="h-8 text-xs" value={own?.id ?? ''} aria-label={tx(`صورة اللون ${colorText(c, 'ar')}`, `Image for ${c}`)} onChange={(e) => set({ media: e.target.value ? setColorImage(draft.media, c, e.target.value) : draft.media.map((m) => (m.id === own?.id ? { ...m, variant: undefined } : m)) })}>
-                    <option value="">{tx('الرئيسية', 'Main image')}</option>
-                    {draft.media.map((m, i) => <option key={m.id} value={m.id}>{tx(`صورة ${i + 1}`, `Image ${i + 1}`)}{m.alt ? ` · ${m.alt.slice(0, 24)}` : ''}</option>)}
-                  </Select></span>
-                </label>
-              );
-            })}
-          </div>
-        )}
-      </div>
-      {draft.variants.length > 0 ? (
-        <>
-          <div className="flex flex-wrap items-end gap-2 border-t border-border px-5 py-3" role="group" aria-label={tx('تعبئة عمود', 'Fill a column')}>
-            <span className="inline-flex h-10 items-center gap-1 text-[13px] font-semibold text-fg">{tx('عبّئ عمودًا', 'Fill a column')}<InfoHint>{tx('يكتب القيمة نفسها في كل المتغيرات أو في لون/مقاس واحد. SKU يُبنى من الأساس للمتغيرات الجديدة فقط، والكمية للـSKU الجديد فقط. تراجع من الإشعار.', 'Writes the same value to every variant, or to one colour or size. SKU is rebuilt from the base for new variants only; quantity for new SKUs only. Undo from the notice.')}</InfoHint></span>
-            <span className="block w-40"><Select className="h-10 text-[13px]" aria-label={tx('العمود', 'Column')} value={fill.col} onChange={(e) => setFill({ ...fill, col: e.target.value as FillCol, err: null })}>
-              <option value="price">{tx('السعر', 'Price')}</option>
-              <option value="sku">{tx('SKU من الأساس', 'SKU from base')}</option>
-              {physical && anyFresh && LOC_IDS.map((l) => <option key={l} value={`stock.${l}`}>{tx(`الكمية · ${LOCATIONS[l].ar}`, `Quantity · ${LOCATIONS[l].en}`)}</option>)}
-            </Select></span>
-            <span className="block w-44"><Select className="h-10 text-[13px]" aria-label={tx('النطاق', 'Scope')} value={fill.scope} onChange={(e) => setFill({ ...fill, scope: e.target.value })}>
-              <option value="">{tx(`كل المتغيرات (${draft.variants.length})`, `All variants (${draft.variants.length})`)}</option>
-              {draft.colors.map((c) => <option key={`c${c}`} value={`c:${c}`}>{tx('اللون: ', 'Colour: ')}{colorText(c, lang)}</option>)}
-              {draft.sizes.map((z) => <option key={`s${z}`} value={`s:${z}`}>{tx('المقاس: ', 'Size: ')}{z}</option>)}
-            </Select></span>
-            {fill.col !== 'sku' && <div><Input className="w-28" dir="ltr" inputMode={fill.col === 'price' ? 'decimal' : 'numeric'} aria-label={tx('قيمة التعبئة', 'Fill value')} aria-invalid={!!fill.err || undefined} placeholder={fill.col === 'price' ? '0.00' : '0'} value={fill.value} onChange={(e) => setFill({ ...fill, value: e.target.value, err: null })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); doFill(); } }} /></div>}
-            <Button variant="secondary" onClick={doFill}>{tx('عبّئ', 'Fill')}</Button>
-            {fill.err && <p className="basis-full text-xs font-medium text-red-600 dark:text-red-400" role="alert">{fill.err}</p>}
-          </div>
-          <div className="scrollbar-thin relative overflow-x-auto border-t border-border">
-            <table className="w-full min-w-[640px] text-sm" aria-label={tx('مصفوفة المتغيرات', 'Variant matrix')}>
-              <thead><tr className="border-b border-border text-xs text-muted">
-                <th scope="col" className="px-4 py-3 text-start font-semibold">{tx('المتغير', 'Variant')}</th>
-                <th scope="col" className="px-2 py-3 text-start font-semibold">SKU</th>
-                <th scope="col" className="px-2 py-3 text-start font-semibold">{tx('السعر', 'Price')}</th>
-                {physical && <th scope="col" className="px-2 py-3 text-start font-semibold"><span className="inline-flex items-center gap-1">{tx('المخزون لكل موقع', 'Stock per location')}<InfoHint>{tx('للمتغير الجديد: الكمية الأولية لكل موقع. للموجود: المتاح لكل موقع، ويُعدّل من المخزون بسبب.', 'New variant: initial quantity per location. Existing: available per location, changed in Inventory with a reason.')}</InfoHint></span></th>}
-                <th scope="col" className="px-2 py-3"><span className="sr-only">{tx('حذف', 'Remove')}</span></th>
-              </tr></thead>
-              <tbody className="divide-y divide-border">
-                {draft.variants.map((v, i) => {
-                  const label = names(v);
-                  const isFresh = !known.has(v.sku.trim());
-                  const st = variantStock(levels, v.sku);
-                  const img = v.color ? colorImg(v.color) : draft.media[0];
-                  return (
-                    <tr key={`${v.color}|${v.size}`} className="align-top">
-                      <th scope="row" className="px-4 py-2.5 text-start font-semibold text-fg">
-                        <span className="flex items-center gap-2.5 whitespace-nowrap"><ProductImage src={img ? mediaSrc(img) : undefined} alt="" size={36} />{label}{v.isNew && <Badge tone="sky" className="h-5 px-2 text-[10px]">{tx('جديد', 'New')}</Badge>}</span>
-                      </th>
-                      <td className="px-2 py-2"><input id={fieldId(`v.${i}.sku`)} className={inputClass} style={{ width: '10rem' }} dir="ltr" value={v.sku} aria-label={tx(`SKU لـ ${label}`, `SKU for ${label}`)} aria-invalid={!!fe(`v.${i}.sku`) || undefined} onChange={(e) => setV(i, { sku: e.target.value.toUpperCase() })} />{cellErr(`v.${i}.sku`)}</td>
-                      <td className="px-2 py-2"><input id={fieldId(`v.${i}.price`)} className={inputClass} style={{ width: '7rem' }} dir="ltr" inputMode="decimal" value={v.price} aria-label={tx(`سعر ${label}`, `Price for ${label}`)} aria-invalid={!!fe(`v.${i}.price`) || undefined} onChange={(e) => setV(i, { price: e.target.value })} />{cellErr(`v.${i}.price`)}</td>
-                      {physical && (
-                        <td className="px-2 py-2">
-                          {isFresh ? (
-                            <div className="flex gap-2">
-                              {LOC_IDS.map((loc) => (
-                                <label key={loc} className="block">
-                                  <span className="mb-0.5 block max-w-[4.5rem] truncate text-[10px] text-subtle">{LOCATIONS[loc][lang]}</span>
-                                  <input id={fieldId(`v.${i}.stock.${loc}`)} className={inputClass} style={{ width: '4.5rem' }} dir="ltr" inputMode="numeric" value={v.stockBy[loc] ?? '0'} aria-label={tx(`كمية ${label} · ${LOCATIONS[loc].ar}`, `Quantity for ${label} · ${LOCATIONS[loc].en}`)} aria-invalid={!!fe(`v.${i}.stock.${loc}`) || undefined}
-                                    onChange={(e) => setV(i, { stockBy: { ...v.stockBy, [loc]: e.target.value } })} />
-                                  {cellErr(`v.${i}.stock.${loc}`)}
-                                </label>
-                              ))}
-                            </div>
-                          ) : (
-                            <a href={sectionHref('inventory', '', { q: v.sku })} className="inline-flex flex-wrap gap-x-3 gap-y-0.5 pt-2 text-xs text-muted hover:text-fg" title={tx('افتح في المخزون', 'Open in Inventory')}>
-                              {st.byLoc.map((b) => <span key={b.loc}>{LOCATIONS[b.loc][lang]} <span className={cn('font-semibold tabular-nums', b.available <= 0 ? 'text-red-600 dark:text-red-400' : 'text-fg')}>{b.available}</span></span>)}
-                              {st.held > 0 && <span className="text-sky-700 dark:text-sky-300">{tx(`${st.held} محجوز`, `${st.held} held`)}</span>}
-                            </a>
-                          )}
-                        </td>
-                      )}
-                      <td className="px-2 py-2 text-end"><IconBtn label={tx(`احذف المتغير ${label}`, `Remove variant ${label}`)} onClick={() => removeRow(i)}><Trash2 className="size-4" /></IconBtn></td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <div className="flex flex-wrap items-center gap-3 border-t border-border px-5 py-3">
-            <span className="text-xs text-muted">{tx(`${draft.variants.length} متغيرات`, `${draft.variants.length} variants`)}{physical && anyFresh ? ` · ${tx('أدخل كمية الجديد لكل موقع', 'enter new stock per location')}` : ''}</span>
-            {removed.length > 0 && (
-              <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted">{tx('محذوفة:', 'Removed:')}
-                {removed.map((k) => {
-                  const [c, z] = k.split('|');
-                  const color = draft.colors.find((x) => x.trim().toLowerCase() === c) ?? c;
-                  const size = draft.sizes.find((x) => x.trim().toLowerCase() === z) ?? z;
-                  const back = () => {
-                    const fresh = rebuildVariants({ ...(get() as unknown as ProductDraft), variants: [] }).find((x) => comboKey(x.color, x.size) === k);
-                    if (fresh) set(restoreCombo(get(), { ...fresh, stockBy: Object.fromEntries(LOC_IDS.map((l) => [l, '0'])) }));
-                  };
-                  return <button key={k} type="button" onClick={back} className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2.5 py-1 font-medium text-fg hover:bg-border" aria-label={tx(`أعد ${variantText(color, size).ar}`, `Add back ${variantText(color, size).en}`)}><Plus className="size-3" aria-hidden="true" />{variantText(color, size)[lang]}</button>;
-                })}
-              </span>
-            )}
-          </div>
-        </>
-      ) : <p className="px-5 pb-5 text-sm text-muted">{tx('بلا ألوان أو مقاسات: سعر وSKU واحد.', 'No colours or sizes: one price and one SKU.')}</p>}
-      {ask && <RemoveModal ask={ask} onClose={() => setAsk(null)} />}
-    </Card>
-  );
-}
-
-function RemoveModal({ ask, onClose }: { ask: RemoveAsk; onClose: () => void }) {
-  const tx = useTx();
-  const { lang } = useLang();
-  const { blocked, withStock } = ask.check;
-  const label = (v: EditVariant) => variantText(v.color, v.size)[lang] || v.sku;
-  return (
-    <Modal title={ask.title} onClose={onClose}
-      description={blocked.length ? tx('لا يمكن الحذف الآن: طلبات أو تحويلات تعتمد على هذه القطع.', 'This can’t be removed yet: orders or transfers depend on these units.') : tx('تبقى القطع في المخزون تحت نفس SKU حتى تُخرجها بتعديل بسبب.', 'The units stay in Inventory under the same SKU until you adjust them out with a reason.')}
-      footer={<><Button variant="secondary" onClick={onClose}>{blocked.length ? tx('حسنًا', 'OK') : tx('إلغاء', 'Cancel')}</Button>{!blocked.length && <Button variant="danger" onClick={() => { ask.apply(); onClose(); }}>{tx('احذف من المنتج', 'Remove from product')}</Button>}</>}>
-      <ul className="divide-y divide-border rounded-xl border border-border text-sm">
-        {blocked.map((b) => (
-          <li key={b.v.sku} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
-            <span><span className="font-semibold text-fg">{label(b.v)}</span> <span className="text-xs text-muted"><Ref>{b.v.sku}</Ref></span></span>
-            <span className="text-xs font-medium text-red-700 dark:text-red-300">{b.why === 'held' ? tx(`${b.units} محجوزة لطلبات`, `${b.units} held for orders`) : tx(`${b.units} في تحويل وارد`, `${b.units} in an incoming transfer`)}</span>
-            <a className="basis-full text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300" href={sectionHref('inventory', '', { q: b.v.sku })}>{tx('اعرض حالات المخزون', 'See stock states')}</a>
-          </li>
-        ))}
-        {withStock.map((w) => (
-          <li key={w.v.sku} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
-            <span><span className="font-semibold text-fg">{label(w.v)}</span> <span className="text-xs text-muted"><Ref>{w.v.sku}</Ref></span></span>
-            <span className="text-xs text-amber-700 dark:text-amber-300">{tx(`${w.onHand} قطعة على الرف`, `${w.onHand} units on the shelf`)}</span>
-          </li>
-        ))}
-      </ul>
-      {!blocked.length && <p className="text-xs text-muted">{tx('لن يُعرض المتغير للبيع بعد الحفظ. يمكنك إعادته من «محذوفة» قبل الحفظ أو بالتراجع.', 'The variant stops selling once saved. Add it back from “Removed” before saving, or with Undo.')}</p>}
-    </Modal>
   );
 }
 

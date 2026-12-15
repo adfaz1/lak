@@ -43,6 +43,8 @@ const AUDIT_TEXT: Record<string, [string, string]> = {
   returnRequested: ['فُتح مرتجع', 'Return opened'], returnApproved: ['وُوفق على مرتجع', 'Return approved'], returnRejected: ['رُفض مرتجع', 'Return rejected'],
   returnReceived: ['استُلم مرتجع', 'Return received'], returnInspected: ['فُحص مرتجع', 'Return inspected'], returnRefunded: ['رُدّ مبلغ مرتجع', 'Return refunded'],
   exchangeReserved: ['حُجز بديل', 'Replacement held'], exchangeShipped: ['شُحن بديل', 'Replacement shipped'], transferConfirmed: ['أُكّد التحويل البنكي', 'Bank transfer confirmed'],
+  orderEdited: ['عُدّل الطلب', 'Order edited'], diffLinkCreated: ['رابط دفع الفرق', 'Difference payment link'], diffLinkVoided: ['أُلغي رابط فرق سابق', 'Earlier difference link voided'],
+  diffPaid: ['دُفع الفرق', 'Difference paid'], repeatedFrom: ['تكرار طلب', 'Repeated order'], imported: ['استيراد طلب', 'Order imported'],
   subStatusSet: ['تغيّرت الحالة الفرعية', 'Sub-status changed'], subStatusCleared: ['أُزيلت الحالة الفرعية', 'Sub-status removed'], memberNotified: ['تنبيه داخلي لعضو', 'Member alerted'],
 };
 
@@ -77,7 +79,7 @@ export function useLabels() {
     ful: (f: Ful) => ({ none: tx('لم يُجهَّز', 'Unfulfilled'), partial: tx('مجهّز جزئيًا', 'Partly fulfilled'), done: tx('مجهّز', 'Fulfilled') })[f],
     ship: (s: Ship) => ({ none: tx('لا شحنة', 'No shipment'), label: tx('صدر الملصق', 'Label issued'), transit: tx('في الطريق', 'In transit'), delivered: tx('تم التسليم', 'Delivered') })[s],
     sort: (s: Sort) => ({ new: tx('الأحدث أولًا', 'Newest first'), old: tx('الأقدم أولًا', 'Oldest first'), high: tx('الأعلى قيمة', 'Highest total'), low: tx('الأقل قيمة', 'Lowest total') })[s],
-    skip: (r: OpsIneligible) => ({ payNotConfirmed: tx('الدفع لم يكتمل', 'Payment not completed'), refunded: tx('مسترد كليًا أو جزئيًا', 'Refunded in full or in part'), alreadyFulfilled: tx('مجهّز أو صدر ملصقه', 'Already fulfilled or labelled'), alreadyConfirmed: tx('مؤكد من قبل', 'Already confirmed'), cancelled: tx('ملغى', 'Cancelled'), needsLocation: tx('من أكثر من مستودع: جهّزه من صفحته', 'Ships from several warehouses: fulfil it from its page'), noLabel: tx('لا ملصق بعد', 'No label yet'), verifying: tx('الدفع بانتظار التحقق', 'Payment pending verification'), onHold: tx('معلّق: مشبوه أو بانتظار تأكيد العميل', 'On hold: flagged or awaiting customer confirmation') })[r],
+    skip: (r: OpsIneligible) => ({ payNotConfirmed: tx('الدفع لم يكتمل', 'Payment not completed'), refunded: tx('مسترد كليًا أو جزئيًا', 'Refunded in full or in part'), alreadyFulfilled: tx('مجهّز أو صدر ملصقه', 'Already fulfilled or labelled'), alreadyConfirmed: tx('مؤكد من قبل', 'Already confirmed'), cancelled: tx('ملغى', 'Cancelled'), needsLocation: tx('من أكثر من مستودع: جهّزه من صفحته', 'Ships from several warehouses: fulfil it from its page'), noLabel: tx('لا ملصق بعد', 'No label yet'), verifying: tx('الدفع بانتظار التحقق', 'Payment pending verification'), onHold: tx('معلّق: مشبوه أو بانتظار تأكيد العميل', 'On hold: flagged or awaiting customer confirmation'), diffDue: tx('بانتظار دفع فرق التعديل', 'Awaiting the edit difference') })[r],
   };
 }
 

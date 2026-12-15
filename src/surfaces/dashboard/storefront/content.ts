@@ -268,7 +268,11 @@ export const storeBase = (domain: { slug: string; host: string; state: string })
 
 /* ---------- Fixtures ---------- */
 
-export interface ContentState { pages: StorePage[]; menus: MenuState; seo: StoreSeo; sitemapAt: string }
+export interface ContentState {
+  pages: StorePage[]; menus: MenuState; seo: StoreSeo; sitemapAt: string;
+  /** Merchant-edited robots.txt / llms.txt; absent or null = the generated file (ai-files.ts). Optional for older sessions. */
+  robots?: string | null; llms?: string | null;
+}
 export function contentFixture(now = Date.now()): ContentState {
   const iso = (h: number) => new Date(now - h * 3_600_000).toISOString();
   const about: PageContent = {

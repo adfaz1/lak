@@ -4,7 +4,10 @@ import { people, seeded, type Channel, type L, type Order } from './domain';
 
 /* ---------- Coupons ---------- */
 
-export type CouponType = 'percent' | 'fixed' | 'freeShip' | 'bogo';
+export type CouponType = 'percent' | 'fixed' | 'freeShip' | 'bogo' | 'bundle' | 'tiered' | 'codWaive';
+/** Where an offer is accepted: the online store, the point of sale, the store's app. */
+export type OfferChannel = 'store' | 'pos' | 'app';
+export const OFFER_CHANNELS: OfferChannel[] = ['store', 'pos', 'app'];
 export type CouponStatus = 'active' | 'paused' | 'draft' | 'expired';
 /** Which items an offer counts: everything, some categories (English category name) or some products (product id). */
 export interface OfferScope { kind: 'all' | 'category' | 'product'; ids: string[] }
@@ -22,6 +25,20 @@ export interface Coupon {
   bogo?: { buy: number; get: number; pct: number };
   /** Made by a reminder or the welcome pop-up (single-use code for one customer), not by hand. Absent = made by the merchant. */
   origin?: 'reminder' | 'popup' | 'referral' | 'review' | 'wheel';
+  /** Fixed-price bundle: every `qty` units in scope cost `price` (halalas) together, dearest units grouped first. */
+  bundle?: { qty: number; price: number };
+  /** Tiered cart discount: the highest tier whose minimum (items in scope, halalas) is reached gives its percent. */
+  tiers?: { min: number; pct: number }[];
+  /** Sales channels that accept it. Absent = every channel. */
+  channels?: OfferChannel[];
+  /** Only customers in this saved customer segment (workspace segment id). */
+  segment?: string;
+  /** Largest discount one order can get from it, halalas. */
+  maxDiscount?: number;
+  /** Internal note for staff, kept on every order that used it; never shown to the customer. */
+  note?: string;
+  /** A batch of unique single-use codes. `code` is then the batch's internal name, not a code anyone can type. */
+  batch?: { codes: string[]; used: string[] };
 }
 
 export function couponFixtures(): Coupon[] {
@@ -38,8 +55,14 @@ export function couponFixtures(): Coupon[] {
 export interface CouponDraft {
   code: string; type: CouponType; value: string; minSpend: string; limitTotal: string; limitPerCustomer: string; starts: string; ends: string;
   auto?: boolean; scopeKind?: OfferScope['kind']; scopeIds?: string[]; buy?: string; get?: string; getPct?: string;
+  bundleQty?: string; bundlePrice?: string; tierMins?: string[]; tierPcts?: string[];
+  channels?: OfferChannel[]; segment?: string; maxDiscount?: string; note?: string;
+  /** A batch of unique codes: how many to generate and their prefix. */
+  batch?: boolean; batchCount?: string; batchPrefix?: string;
 }
-export type CouponError = 'code' | 'codeTaken' | 'value' | 'percent' | 'money' | 'limit' | 'dates' | 'scope' | 'bogo';
+export type CouponError = 'code' | 'codeTaken' | 'value' | 'percent' | 'money' | 'limit' | 'dates' | 'scope' | 'bogo' | 'bundle' | 'tiers' | 'channels' | 'note' | 'batch' | 'batchTaken';
+export const NOTE_MAX = 140;
+export const BATCH_MAX = 1000;
 
 export function validateCoupon(d: CouponDraft, taken: string[], parseMoney: (s: string) => number | null): Record<string, CouponError> {
   const e: Record<string, CouponError> = {};
@@ -57,7 +80,32 @@ export function validateCoupon(d: CouponDraft, taken: string[], parseMoney: (s: 
     const b = Number(toLatin(d.buy ?? '')), g = Number(toLatin(d.get ?? '')), p = Number(toLatin(d.getPct ?? ''));
     if (![b, g].every((x) => Number.isInteger(x) && x >= 1 && x <= 10) || !Number.isInteger(p) || p < 1 || p > 100) e.value = 'bogo';
   }
+  if (d.type === 'bundle') {
+    const q = Number(toLatin(d.bundleQty ?? '')), pr = parseMoney(d.bundlePrice ?? '');
+    if (!Number.isInteger(q) || q < 2 || q > 10 || pr === null || pr <= 0) e.value = 'bundle';
+  }
+  if (d.type === 'tiered' && tierIssue(d, parseMoney)) e.value = 'tiers';
+  if (d.maxDiscount?.trim()) { const v = parseMoney(d.maxDiscount); if (v === null || v <= 0) e.maxDiscount = 'money'; }
+  if (d.channels && d.channels.length === 0) e.channels = 'channels';
+  if ((d.note ?? '').length > NOTE_MAX) e.note = 'note';
+  if (d.batch) {
+    const n = Number(toLatin(d.batchCount ?? ''));
+    if (!Number.isInteger(n) || n < 1 || n > BATCH_MAX || !/^[A-Z0-9]{2,8}$/.test(d.batchPrefix ?? '')) e.batch = 'batch';
+    else if (taken.some((t) => t.startsWith(`${d.batchPrefix}-`))) e.batch = 'batchTaken';
+  }
   return e;
+}
+
+/** Tiers: 2–3 rows, each a minimum above zero and a percent 1–90; minimums and percents both rise. */
+function tierIssue(d: CouponDraft, parseMoney: (s: string) => number | null): boolean {
+  const mins = (d.tierMins ?? []).map((x) => parseMoney(x)), pcts = (d.tierPcts ?? []).map((x) => Number(toLatin(x)));
+  if (mins.length < 2 || mins.length > 3 || pcts.length !== mins.length) return true;
+  for (let i = 0; i < mins.length; i++) {
+    const m = mins[i], p = pcts[i];
+    if (m === null || m <= 0 || !Number.isInteger(p) || p < 1 || p > 90) return true;
+    if (i > 0 && (m <= mins[i - 1]! || p <= pcts[i - 1])) return true;
+  }
+  return false;
 }
 
 /** Arabic-Indic digits typed by the merchant read as Latin digits. */
@@ -71,7 +119,39 @@ export function couponFromDraft(d: CouponDraft, parseMoney: (s: string) => numbe
     ...(d.auto ? { auto: true } : {}),
     ...(d.scopeKind && d.scopeKind !== 'all' ? { scope: { kind: d.scopeKind, ids: [...(d.scopeIds ?? [])] } } : {}),
     ...(d.type === 'bogo' ? { bogo: { buy: Number(toLatin(d.buy ?? '1')), get: Number(toLatin(d.get ?? '1')), pct: Number(toLatin(d.getPct ?? '100')) } } : {}),
+    ...(d.type === 'bundle' ? { bundle: { qty: Number(toLatin(d.bundleQty ?? '2')), price: parseMoney(d.bundlePrice ?? '') ?? 0 } } : {}),
+    ...(d.type === 'tiered' ? { tiers: (d.tierMins ?? []).map((m, i) => ({ min: parseMoney(m) ?? 0, pct: Number(toLatin(d.tierPcts?.[i] ?? '')) })) } : {}),
+    ...(d.channels && d.channels.length < OFFER_CHANNELS.length ? { channels: OFFER_CHANNELS.filter((c) => d.channels!.includes(c)) } : {}),
+    ...(d.segment ? { segment: d.segment } : {}),
+    ...(d.maxDiscount?.trim() ? { maxDiscount: parseMoney(d.maxDiscount) ?? undefined } : {}),
+    ...(d.note?.trim() ? { note: d.note.trim() } : {}),
+    ...(d.batch && !d.auto ? (() => { const codes = batchCodes(d.batchPrefix ?? '', Number(toLatin(d.batchCount ?? '0')), d.code); return { batch: { codes, used: [] }, limitTotal: codes.length, limitPerCustomer: 1 }; })() : {}),
   };
+}
+
+/* ---------- Unique single-use code batches ---------- */
+
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+/** `n` unique codes `PREFIX-XXXXXX` (no 0/O/1/I), deterministic for the batch name so a preview matches what is saved. */
+export function batchCodes(prefix: string, n: number, name: string): string[] {
+  const rnd = seeded(hashOf(`${prefix}|${name}`) || 1);
+  const out = new Set<string>();
+  while (out.size < Math.max(0, Math.min(n, BATCH_MAX))) {
+    let s = '';
+    for (let i = 0; i < 6; i++) s += ALPHABET[Math.floor(rnd() * ALPHABET.length)];
+    out.add(`${prefix}-${s}`);
+  }
+  return [...out];
+}
+/** The batch a typed code belongs to (codes are matched case-insensitively). */
+export const batchOwner = (list: Coupon[], code: string) => {
+  const k = code.trim().toUpperCase();
+  return list.find((c) => c.batch?.codes.includes(k));
+};
+/** CSV of a batch for export: one row per code with its state. */
+export function batchCsv(c: Coupon): string {
+  if (!c.batch) return '';
+  return ['code,status', ...c.batch.codes.map((x) => `${x},${c.batch!.used.includes(x) ? 'used' : 'unused'}`)].join('\n');
 }
 
 const overlaps = (a: Coupon, b: Coupon) => a.starts <= (b.ends ?? '9999') && b.starts <= (a.ends ?? '9999');
@@ -106,10 +186,10 @@ export const inScope = (c: Coupon, l: OfferLine) =>
  * buy-X-get-Y sorts the units in scope from dearest to cheapest and, in each full group of buy+get, takes the
  * `get` cheapest units `pct`% off. Free shipping removes the shipping charge.
  */
-export function offerDiscount(c: Coupon, lines: OfferLine[], shipping = 0) {
+export function offerDiscount(c: Coupon, lines: OfferLine[], shipping = 0, codFee = 0) {
   const scoped = lines.filter((l) => inScope(c, l));
   const eligible = scoped.reduce((s, l) => s + l.qty * l.unit, 0);
-  let discount = 0, freeUnits = 0;
+  let discount = 0, freeUnits = 0, tier = -1, bundles = 0;
   if (c.type === 'percent') discount = Math.floor((eligible * c.value) / 100);
   else if (c.type === 'fixed') discount = Math.min(c.value, eligible);
   else if (c.type === 'bogo' && c.bogo) {
@@ -120,34 +200,111 @@ export function offerDiscount(c: Coupon, lines: OfferLine[], shipping = 0) {
       freeUnits += free.length;
       discount += free.reduce((s, u) => s + Math.floor((u * c.bogo!.pct) / 100), 0);
     }
+  } else if (c.type === 'bundle' && c.bundle) {
+    // Dearest units are grouped first, so the shopper gets the largest saving the bundle can give.
+    const units = scoped.flatMap((l) => Array.from({ length: l.qty }, () => l.unit)).sort((a, b) => b - a);
+    for (let g = 0; g + c.bundle.qty <= units.length; g += c.bundle.qty) {
+      const sum = units.slice(g, g + c.bundle.qty).reduce((s, u) => s + u, 0);
+      if (sum > c.bundle.price) { discount += sum - c.bundle.price; bundles++; }
+    }
+  } else if (c.type === 'tiered' && c.tiers) {
+    c.tiers.forEach((t, i) => { if (eligible >= t.min) tier = i; });
+    if (tier >= 0) discount = Math.floor((eligible * c.tiers[tier].pct) / 100);
   }
-  return { eligible, discount, shippingOff: c.type === 'freeShip' && eligible > 0 ? shipping : 0, freeUnits, units: scoped.reduce((s, l) => s + l.qty, 0) };
+  if (c.maxDiscount) discount = Math.min(discount, c.maxDiscount);
+  return {
+    eligible, discount, shippingOff: c.type === 'freeShip' && eligible > 0 ? shipping : 0, freeUnits, units: scoped.reduce((s, l) => s + l.qty, 0),
+    codOff: c.type === 'codWaive' ? codFee : 0, tier, bundles,
+  };
 }
 
-export type OfferBlock = CouponBlock | 'scope' | 'qty';
+export type OfferBlock = CouponBlock | 'scope' | 'qty' | 'channel' | 'segment' | 'cod';
+/**
+ * What the checkout knows when it prices an offer. `channel`: where the order is placed (absent = not checked);
+ * `segments`: saved segments the customer belongs to (absent = not checked; a guest belongs to none);
+ * `cod`/`codFee`: paying cash on delivery and the store's fee for it.
+ */
+export interface OfferCtx { shipping: number; customerUses: number; channel?: OfferChannel; segments?: string[]; cod?: boolean; codFee?: number }
 /** The offer on a basket as checkout would apply it today, with the first reason it does not. */
-export function applyOffer(c: Coupon, lines: OfferLine[], s: { shipping: number; customerUses: number }, today = '2026-11-24') {
+export function applyOffer(c: Coupon, lines: OfferLine[], s: OfferCtx, today = '2026-11-24') {
   const subtotal = lines.reduce((a, l) => a + l.qty * l.unit, 0);
   const base = applyCoupon(c, { subtotal, shipping: s.shipping, customerUses: s.customerUses }, today);
-  const d = offerDiscount(c, lines, s.shipping);
+  const codFee = s.cod ? s.codFee ?? 0 : 0;
+  const d = offerDiscount(c, lines, s.shipping, codFee);
   let block: OfferBlock | null = base.block;
+  if (!block && s.channel && c.channels && !c.channels.includes(s.channel)) block = 'channel';
+  if (!block && s.segments && c.segment && !s.segments.includes(c.segment)) block = 'segment';
   if (!block && d.eligible === 0) block = 'scope';
   if (!block && c.type === 'bogo' && c.bogo && d.units < c.bogo.buy + c.bogo.get) block = 'qty';
+  if (!block && c.type === 'bundle' && c.bundle && d.units < c.bundle.qty) block = 'qty';
+  if (!block && c.type === 'tiered' && d.tier < 0) block = 'minSpend';
+  if (!block && c.type === 'codWaive' && !s.cod) block = 'cod';
   const discount = block ? 0 : d.discount;
   const shippingOff = block ? 0 : d.shippingOff;
-  return { block, discount, shippingOff, freeUnits: block ? 0 : d.freeUnits, eligible: d.eligible, total: subtotal - discount + s.shipping - shippingOff, before: subtotal + s.shipping, subtotal };
+  const codOff = block ? 0 : d.codOff;
+  return {
+    block, discount, shippingOff, codOff, freeUnits: block ? 0 : d.freeUnits, eligible: d.eligible, tier: block ? -1 : d.tier, bundles: block ? 0 : d.bundles,
+    total: subtotal - discount + s.shipping - shippingOff + codFee - codOff, before: subtotal + s.shipping + codFee, subtotal,
+    /** Capped by the offer's maximum discount. */
+    capped: !block && !!c.maxDiscount && d.discount === c.maxDiscount && offerDiscount({ ...c, maxDiscount: undefined }, lines, s.shipping, codFee).discount > c.maxDiscount,
+  };
 }
 
-/** The best automatic offer for a basket (largest saving), or null. Automatic offers do not stack. */
-export function bestAutoOffer(list: Coupon[], lines: OfferLine[], s: { shipping: number; customerUses?: number }, today = '2026-11-24') {
+/** The best automatic offer for a basket (largest saving), or null. Automatic offers of one group do not stack. */
+export function bestAutoOffer(list: Coupon[], lines: OfferLine[], s: Partial<OfferCtx> & { shipping: number; group?: OfferGroup; usesOf?: (code: string) => number }, today = '2026-11-24') {
   let best: { coupon: Coupon; saving: number; r: ReturnType<typeof applyOffer> } | null = null;
   for (const c of list) {
-    if (!c.auto || c.status === 'draft') continue;
-    const r = applyOffer(c, lines, { shipping: s.shipping, customerUses: s.customerUses ?? 0 }, today);
-    const saving = r.discount + r.shippingOff;
+    if (!c.auto || c.status === 'draft' || c.batch || (s.group && offerGroup(c) !== s.group)) continue;
+    const r = applyOffer(c, lines, { ...s, customerUses: s.usesOf?.(c.code) ?? s.customerUses ?? 0 }, today);
+    const saving = r.discount + r.shippingOff + r.codOff;
     if (!r.block && saving > 0 && (!best || saving > best.saving)) best = { coupon: c, saving, r };
   }
   return best;
+}
+
+/* ---------- Stacking: which offers combine and which win ---------- */
+
+/**
+ * Each offer takes one of three places on an order. «items» lowers the price of goods (percent, amount, buy X get Y,
+ * bundle, tiers); «shipping» waives the delivery charge; «cod» waives the cash-on-delivery fee. Rules (`pickOffers`):
+ * 1. A shopper types at most one code per order.
+ * 2. One items offer per order: a typed code wins over automatic ones; among automatic ones the largest saving wins.
+ * 3. Fee waivers (free shipping, the COD fee) combine with the items offer and with each other; each fee is waived once.
+ * 4. A typed code takes its own place; automatic offers still fill the other places.
+ * 5. A maximum discount caps its own offer; the quantity-discount app combines as its own setting says.
+ */
+export type OfferGroup = 'items' | 'shipping' | 'cod';
+export const OFFER_GROUPS: OfferGroup[] = ['items', 'shipping', 'cod'];
+export const offerGroup = (c: Pick<Coupon, 'type'>): OfferGroup => (c.type === 'freeShip' ? 'shipping' : c.type === 'codWaive' ? 'cod' : 'items');
+
+/** The offers an order gets: the typed code (if any, with its result) and the best automatic offer for each free place. */
+export function pickOffers(list: Coupon[], lines: OfferLine[], s: OfferCtx & { usesOf?: (code: string) => number }, typed?: Coupon, today = '2026-11-24') {
+  const typedR = typed ? applyOffer(typed, lines, s, today) : undefined;
+  const taken = typed && typedR && !typedR.block ? offerGroup(typed) : undefined;
+  // Free shipping saves the delivery charge, unknown before a city is chosen: a 1-halala probe decides only whether it applies.
+  const auto = (g: OfferGroup) => (taken === g ? null : bestAutoOffer(list, lines, { ...s, shipping: g === 'shipping' ? Math.max(1, s.shipping) : s.shipping, group: g }, today));
+  return { typed: typed && typedR ? { coupon: typed, r: typedR } : null, items: auto('items'), shipping: auto('shipping'), cod: auto('cod') };
+}
+
+/** One offer as applied to an order: kept on the order with the staff note in force at the time. */
+export interface AppliedOffer {
+  code: string;
+  /** The batch's internal name when the code is one of a batch of unique codes. */
+  batch?: string;
+  kind: OfferGroup;
+  /** Halalas taken off (VAT-inclusive). */
+  amount: number;
+  typed: boolean;
+  note?: string;
+}
+/** Record the uses of an order's offers: the offer's count, and the single-use code of a batch as spent. */
+export function useOffers(list: Coupon[], offers: AppliedOffer[]): Coupon[] {
+  return list.map((c) => {
+    const mine = offers.filter((o) => (o.batch ?? o.code) === c.code);
+    if (!mine.length) return c;
+    const spent = mine.flatMap((o) => (o.batch ? [o.code] : []));
+    return { ...c, used: c.used + mine.length, ...(c.batch && spent.length ? { batch: { ...c.batch, used: [...new Set([...c.batch.used, ...spent])] } } : {}) };
+  });
 }
 
 /* ---------- Abandoned carts ---------- */

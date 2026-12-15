@@ -5,7 +5,7 @@
 import { PayoutHoldNotice } from '../settings/verification-notice';
 import { useState, type ReactNode } from 'react';
 import {
-  Lock, Download, Landmark, ArrowLeft, Check, Minus, Receipt, Wallet, Clock, BadgeCheck, Send, Banknote, Percent, RotateCcw, SearchX, FileX, CircleDollarSign, ShieldAlert, FlaskConical, FileText,
+  Lock, Download, Landmark, ArrowLeft, ChevronDown, Check, Minus, Receipt, Wallet, Clock, BadgeCheck, Send, Banknote, Percent, RotateCcw, SearchX, FileX, CircleDollarSign, ShieldAlert, FlaskConical, FileText,
 } from 'lucide-react';
 import { useReviewMode } from '../../../core/review';
 import { useLang } from '../../../core/lang';
@@ -21,7 +21,7 @@ import { sectionHref } from '../pages';
 import { downloadCsv } from './download';
 import {
   FEATURES, PLANS, STAFF_LIMIT, STATUS_FILTERS, TX_TYPES, caseFor, drillDown, entitled, filterLedger, filterPayouts, hasLedgerFilter, holdForTx, ledgerQuery, mismatchAnalysis,
-  moneyStates, netOf, nextPayout, openCase, openCaseFor, paginate, payoutView, payoutsCsv, periodName, planImpact, readLedgerFilter, readPayoutFilter, releaseHold, resolveCase,
+  moneyFlow, moneyStates, netOf, nextPayout, openCase, openCaseFor, paginate, payoutView, payoutsCsv, periodName, planImpact, readLedgerFilter, readPayoutFilter, releaseHold, resolveCase,
   retryPayout, sendEvidence, settlementIssues, signedAmount, statement, txCsv, txTimeline, type LedgerFilter, type MoneyState, type PayoutView, type StatusFilter,
 } from './model';
 import { financeOpsStore } from './stores';
@@ -96,7 +96,6 @@ function NoAccess() {
 
 function Overview({ route }: { route: Route }) {
   const tx = useTx();
-  const n = useNames();
   const state = useDashState();
   const fin = financeStore.use();
   const ops = financeOpsStore.use();
@@ -110,8 +109,7 @@ function Overview({ route }: { route: Route }) {
 
   const header = (
     <PageHeader title={tx('المالية', 'Finance')}
-      description={tx('1–24 نوفمبر 2026 · ريال سعودي · توقيت الرياض', '1–24 Nov 2026 · Saudi riyal · Riyadh time')}
-      actions={next && state === 'live' ? <LinkButton variant="secondary" href={href(`payouts/${next.id}`)}><Landmark className="size-4" aria-hidden="true" />{tx(`التحويل القادم · ${n.date(next.date)}`, `Next payout · ${n.date(next.date)}`)}</LinkButton> : undefined} />
+      description={tx('1–24 نوفمبر 2026 · ريال سعودي · توقيت الرياض', '1–24 Nov 2026 · Saudi riyal · Riyadh time')} />
   );
   if (state === 'loading') return <div className="space-y-6" aria-busy="true">{header}<FinanceSkeleton /></div>;
   if (state === 'error') return (
@@ -134,8 +132,17 @@ function Overview({ route }: { route: Route }) {
       <FinanceReviewSim />
       <PayoutHoldNotice />
       <IssuesPanel issues={issues} />
-      <MoneyCards data={data} empty={empty} />
-      <WalletLiabilityCard empty={empty} />
+      <MoneyHero data={data} empty={empty} next={next} />
+      <details className="group rounded-2xl border border-border bg-surface">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-fg sm:px-5 [&::-webkit-details-marker]:hidden">
+          <span>{tx('التفاصيل', 'Details')} <span className="font-normal text-muted">{tx('· الإجمالي والرسوم والاستردادات وبقية الأرقام', '· Gross, fees, refunds and the other figures')}</span></span>
+          <ChevronDown className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180" aria-hidden="true" />
+        </summary>
+        <div className="space-y-4 border-t border-border p-3 sm:p-5">
+          <MoneyCards data={data} empty={empty} />
+          <WalletLiabilityCard empty={empty} />
+        </div>
+      </details>
       <Card>
         <div className="px-4 pt-2 sm:px-5">
           <Tabs label={tx('أقسام المالية', 'Finance sections')} items={tabs.map((t) => ({ href: href('', { tab: t.id === 'payouts' ? undefined : t.id }), label: t.label, current: tab === t.id, count: t.count }))} />
@@ -147,6 +154,61 @@ function Overview({ route }: { route: Route }) {
       </Card>
       {!empty && <FinanceLog />}
     </div>
+  );
+}
+
+/** The one figure a merchant opens finance for (available now + when it lands), then where sales are in one bar. */
+function MoneyHero({ data, empty, next }: { data: { txs: Tx[]; payouts: Payout[]; holds?: import('../../merchant/finance').Hold[] }; empty: boolean; next: Payout | null }) {
+  const tx = useTx();
+  const n = useNames();
+  const c = moneyStates(data);
+  const flow = moneyFlow(data);
+  const gross = flow.reduce((s, f) => s + f.amount, 0);
+  const STAGE = {
+    settled: { label: tx('محصّل', 'Collected'), sub: tx('بانتظار التحويل', 'awaiting payout'), color: 'bg-brand-500', to: txHref({ type: 'sale', status: 'available' }), hint: tx('سوّاه المزود لصالحك ولم يدخل تحويلًا بعد.', 'Settled to you by the provider, not in a payout yet.') },
+    pending: { label: tx('معلّق', 'Pending'), sub: tx('لدى المزود', 'at the provider'), color: 'bg-amber-400', to: txHref({ status: 'pending' }), hint: tx('دُفع ولم يُسوَّ بعد. لا يمكن تحويله الآن.', 'Paid, not settled yet. Cannot be paid out yet.') },
+    held: { label: tx('محجوز', 'Held'), sub: tx('اعتراض أو مراجعة', 'dispute or review'), color: 'bg-red-500', to: txHref({ status: 'held' }), hint: tx('جزء من المعلّق يحتجزه المزود حتى يقرر.', 'Part of pending the provider keeps back until it decides.') },
+    transferred: { label: tx('محوّل', 'Paid out'), sub: tx('في تحويل بنكي', 'in a bank payout'), color: 'bg-emerald-500', to: href('', { pstatus: undefined }), hint: tx('مبيعات دخلت تحويلًا بنكيًا.', 'Sales included in a bank payout.') },
+  } as const;
+  return (
+    <section aria-labelledby="h-avail" className="overflow-hidden rounded-2xl border border-brand-300 bg-surface dark:border-brand-500/40">
+      <div className="flex flex-wrap items-end justify-between gap-4 p-4 sm:p-6">
+        <div className="min-w-0">
+          <h2 id="h-avail" className="flex items-center gap-1 text-[13px] font-medium text-muted">{tx('المتاح للتحويل', 'Available for payout')}
+            <InfoHint>{tx('مبالغ مُسوّاة بعد الرسوم والاستردادات ولم تُحوَّل بعد، ومعها أي تحويل أعاده البنك. ليست ربحًا.', 'Settled, after fees and refunds, not yet paid out, plus any payout the bank returned. Not profit.')}</InfoHint></h2>
+          <p className="mt-1 text-3xl font-bold tracking-tight text-fg tabular-nums sm:text-4xl">{empty ? '—' : <Money v={c.available} />}</p>
+          {!empty && c.returned > 0 && <p className="mt-1 text-xs text-muted">{tx('منها مرتجع من البنك', 'incl. returned by the bank')} <Money v={c.returned} /></p>}
+        </div>
+        <div className="w-full rounded-xl bg-surface-2 px-4 py-3 sm:w-auto sm:min-w-[15rem]">
+          <p className="flex items-center gap-1.5 text-xs text-muted"><Landmark className="size-3.5" aria-hidden="true" />{tx('التحويل القادم', 'Next payout')}</p>
+          {next && !empty ? <>
+            <p className="mt-0.5 text-sm font-semibold text-fg">{n.date(next.date)} <span className="font-normal text-muted">· <Money v={next.amount ?? c.available} /></span></p>
+            <p className="text-xs text-muted">{tx(`مبيعات ${n.date(next.from)} – ${n.date(next.to)} · تقديري حتى الإقفال`, `Sales ${n.date(next.from)} – ${n.date(next.to)} · estimate until cut-off`)}</p>
+            <a href={href(`payouts/${next.id}`)} className="mt-1 inline-block text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300">{tx('ما سيشمله', 'What it will include')}</a>
+          </> : <p className="mt-0.5 text-sm text-muted">{tx('لا تحويل مجدول', 'No payout scheduled')}</p>}
+        </div>
+      </div>
+      <div className="border-t border-border px-4 py-4 sm:px-6">
+        <p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[13px]">
+          <span className="font-semibold text-fg">{tx('أين وصلت مبيعاتك', 'Where your sales are')}</span>
+          {!empty && <span className="text-xs text-muted">{tx('من إجمالي ', 'Of gross ')}<Money v={gross} />{tx(' قبل الرسوم', ' before fees')}</span>}
+        </p>
+        <div className="mt-2.5 flex h-3 gap-0.5 overflow-hidden rounded-full bg-surface-2" role="img" aria-label={flow.map((f) => `${STAGE[f.stage].label} ${f.share}%`).join('، ')}>
+          {!empty && flow.filter((f) => f.amount > 0).map((f) => <span key={f.stage} className={cn('h-full', STAGE[f.stage].color)} style={{ width: `${f.share}%` }} />)}
+        </div>
+        <ol className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2.5 sm:grid-cols-4">
+          {flow.map((f, i) => (
+            <li key={f.stage} className="min-w-0">
+              <a href={STAGE[f.stage].to} className="group/s block rounded-lg">
+                <span className="flex items-center gap-1.5 text-xs text-muted"><span className={cn('size-2 shrink-0 rounded-full', STAGE[f.stage].color)} aria-hidden="true" /><span className="font-semibold text-fg group-hover/s:underline">{STAGE[f.stage].label}</span>{i < flow.length - 1 && <span className="hidden text-subtle sm:inline" aria-hidden="true">{tx('←', '→')}</span>}</span>
+                <span className="mt-0.5 block text-sm font-semibold tabular-nums text-fg">{empty ? '—' : <Money v={f.amount} />}</span>
+                <span className="block truncate text-[11px] text-muted">{STAGE[f.stage].sub}{!empty && ` · ${f.share}%`}</span>
+              </a>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
   );
 }
 
@@ -772,7 +834,8 @@ function Billing() {
 function FinanceSkeleton() {
   return (
     <div className="space-y-6" role="status" aria-label="Loading">
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">{Array.from({ length: 8 }, (_, i) => <div key={i} className="space-y-3 rounded-2xl border border-border bg-surface p-5"><Skeleton className="h-4 w-24" /><Skeleton className="h-7 w-32" /><Skeleton className="h-3 w-16" /></div>)}</div>
+      <div className="space-y-4 rounded-2xl border border-border bg-surface p-5"><Skeleton className="h-4 w-28" /><Skeleton className="h-9 w-44" /><Skeleton className="h-3 w-full rounded-full" /></div>
+      <Skeleton className="h-12 rounded-2xl" />
       <div className="rounded-2xl border border-border bg-surface">
         <div className="flex gap-4 border-b border-border px-5 py-4">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-5 w-28" />)}</div>
         <div className="divide-y divide-border">{Array.from({ length: 5 }, (_, i) => <div key={i} className="flex items-center gap-4 px-5 py-4"><Skeleton className="h-4 w-24" /><Skeleton className="h-4 flex-1" /><Skeleton className="h-6 w-20 rounded-full" /><Skeleton className="h-4 w-24" /></div>)}</div>

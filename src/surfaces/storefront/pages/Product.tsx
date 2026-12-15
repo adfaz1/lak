@@ -6,7 +6,7 @@ import { Button, EmptyState, InfoHint, LinkButton, cn, useTx } from '../../../ds
 import { settingsStore } from '../../merchant/stores';
 import { shopperView } from '../../dashboard/storefront/model';
 import {
-  addToCart, colorInfo, deliveryEstimate, findVariant, inStock, missingOptions, productById,
+  addToCart, colorInfo, deliveryEstimate, findByOpts, findVariant, inStock, missingOptions, missingOpts, pickedOpts, productById, valueSoldOut,
   stockLevel, type CityId, type ColorId,
 } from '../domain';
 import { Crumbs, H2, PANEL, Price, Stepper, Swatch, WRAP, sizeLabel, to, useS, variantLabel } from '../kit';
@@ -56,13 +56,14 @@ export default function ProductPage({ route, id }: { route: Route; id: string })
   const x = p?.x;
   const minQ = x?.limits?.min ?? 1;
   const [qty, setQty] = useState(minQ);
-  const [err, setErr] = useState<('color' | 'size')[]>([]);
+  const [err, setErr] = useState<string[]>([]);
   const [added, setAdded] = useState<string | null>(null);
   const [city, setCity] = useState<CityId>('riyadh');
   const locations = locationsStore.use();
   const [notify, setNotify] = useState<string[]>([]);
   const colorRef = useRef<HTMLFieldSetElement>(null);
   const sizeRef = useRef<HTMLFieldSetElement>(null);
+  const optsRef = useRef<HTMLDivElement>(null);
   const buyRef = useRef<HTMLDivElement>(null);
 
   if (!p) {
@@ -78,7 +79,10 @@ export default function ProductPage({ route, id }: { route: Route; id: string })
   // Single-option axes are preselected: there is nothing to choose.
   const color = (p.colors.length === 1 ? p.colors[0] : p.colors.includes(qColor as ColorId) ? qColor : undefined) as ColorId | undefined;
   const size = p.sizes.length === 1 ? p.sizes[0] : p.sizes.includes(qSize ?? '') ? qSize : undefined;
-  const variant = findVariant(p, color, size);
+  // Free options (الوزن، الطحن…): one pick per option in the address (?o0=…&o1=…), so a shared link keeps the choice.
+  const free = !!p.options?.length;
+  const sel = free ? pickedOpts(p, (i) => route.query.get(`o${i}`)) : [];
+  const variant = free ? findByOpts(p, sel) : findVariant(p, color, size);
   const inBag = variant ? cart.lines.find((x) => x.vid === variant.id)?.qty ?? 0 : 0;
   const room = variant ? Math.max(0, variant.stock - inBag) : 0;
   const wish = wishIds.includes(p.id);
@@ -86,7 +90,7 @@ export default function ProductPage({ route, id }: { route: Route; id: string })
   const isPerfume = p.cat === 'fragrance';
   const cities = deliverableCities(cfg.zones);
   // Delivery methods the merchant's shipping setup offers for one unit to this city; the promise shown is the fastest.
-  const shipList = shipOptions(cfg, city, [{ productId: p.id, cat: p.cat, qty: 1, amount: Math.min(...p.variants.map((v) => v.price)), weight: p.weight, ships: x?.ships, perishable: x?.perishable }], { now: Date.now(), locations });
+  const shipList = shipOptions(cfg, city, [{ productId: p.id, cat: p.cat, qty: 1, amount: variant?.price ?? Math.min(...p.variants.map((v) => v.price)), weight: variant?.weight ?? p.weight, ships: x?.ships, perishable: x?.perishable }], { now: Date.now(), locations });
   const std = [...shipList].sort((a, b) => (a.handling ?? 1) + (a.transit[a.zones[0]]?.[1] ?? 0) - ((b.handling ?? 1) + (b.transit[b.zones[0]]?.[1] ?? 0)))[0];
   const est = std && deliveryEstimate(std, city, Date.now());
   const price = variant?.price ?? Math.min(...p.variants.map((v) => v.price));
@@ -94,6 +98,12 @@ export default function ProductPage({ route, id }: { route: Route; id: string })
   const related = [...sameCat, ...products.filter((x) => x.cat !== p.cat && inStock(x)).sort((a, b) => a.rank - b.rank)].slice(0, 4);
   const soldOutVariant = !!variant && variant.stock <= 0;
 
+  const pickOpt = (i: number, v: string) => {
+    setErr((e) => e.filter((x) => x !== `o${i}`));
+    setAdded(null);
+    setQty(minQ);
+    replace(to(`/p/${p.id}`, Object.fromEntries((p.options ?? []).map((_, j) => [`o${j}`, j === i ? v : route.query.get(`o${j}`) ?? undefined]))));
+  };
   const pick = (k: 'color' | 'size', v: string) => {
     setErr((e) => e.filter((x) => x !== k));
     setAdded(null);
@@ -103,6 +113,19 @@ export default function ProductPage({ route, id }: { route: Route; id: string })
 
   // Returns whether something was added (the sticky buy bar goes on to checkout only then).
   const add = (): boolean => {
+    if (free) {
+      const miss = missingOpts(p, sel);
+      if (miss.length) {
+        setErr(miss.map((i) => `o${i}`));
+        optsRef.current?.querySelector<HTMLInputElement>(`[name="sf-o${miss[0]}"]`)?.focus();
+        return false;
+      }
+      if (!variant || room <= 0 || !canOrder) return false;
+      cartStore.set((c) => addToCart(c, variant.id, Math.min(qty, room), variant.stock));
+      setAdded(variantLabel(p, undefined, variant.size, lang));
+      setQty(minQ);
+      return true;
+    }
     const missing = missingOptions(p, color, size);
     if (missing.length) {
       setErr(missing);
@@ -141,7 +164,7 @@ export default function ProductPage({ route, id }: { route: Route; id: string })
             <a href={to(`/c/${cat.id}`)} className="text-[13px] font-semibold text-brand-700 hover:underline dark:text-brand-300">{l(cat.name)}</a>
             <h1 className="text-[26px] font-semibold leading-tight tracking-tight sm:text-[34px]">{l(p.name)}</h1>
             <div className="flex flex-wrap items-baseline gap-3">
-              <Price v={price} compareAt={p.compareAt} from={!variant && new Set(p.variants.map((v) => v.price)).size > 1} className="text-xl" />
+              <Price v={price} compareAt={variant?.compareAt ?? p.compareAt} from={!variant && new Set(p.variants.map((v) => v.price)).size > 1} className="text-xl" />
               <span className="text-xs text-muted">{t.inclVat}</span>
               {allOut && <span className="rounded-full bg-surface-2 px-2.5 py-1 text-xs font-semibold text-muted">{t.soldOut}</span>}
               {!allOut && <StoreBadgeInline p={p} />}
@@ -158,7 +181,48 @@ export default function ProductPage({ route, id }: { route: Route; id: string })
           )}
 
           <StoreLinkedSwatches p={p} />{/* «Linked colour swatches» free app: sibling products as colours */}
-          {p.colors.length > 1 && (
+          {free && (
+            <div ref={optsRef} className="space-y-5">
+              {p.options!.map((o, i) => o.values.length > 1 && (
+                <fieldset key={o.id} aria-describedby={err.includes(`o${i}`) ? `sf-err-o${i}` : undefined}>
+                  <legend className="mb-3 text-sm font-semibold">{l(o.name)}{sel[i] && <span className="font-normal text-muted"> · {l(o.values.find((x) => x.v === sel[i])!.label)}</span>}</legend>
+                  <div className="flex flex-wrap gap-2.5">
+                    {o.values.map((x) => {
+                      const out = valueSoldOut(p, sel, i, x.v);
+                      const name = `${l(x.label)}${out ? ` – ${t.soldOut}` : ''}`;
+                      const ring = 'has-[:checked]:ring-2 has-[:checked]:ring-fg has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-500';
+                      const input = <input type="radio" name={`sf-o${i}`} className="sr-only" checked={sel[i] === x.v} onChange={() => pickOpt(i, x.v)} />;
+                      if (o.display === 'swatch') return (
+                        <label key={x.v} title={l(x.label)} className={cn('relative grid size-11 cursor-pointer place-items-center rounded-full ring-1 ring-border transition-shadow', ring, err.includes(`o${i}`) && 'ring-red-500')}>
+                          {input}<span aria-hidden="true" className="size-8 rounded-full ring-1 ring-black/10 dark:ring-white/20" style={{ background: x.hex ?? '#b8b0a4' }} />
+                          {out && <span aria-hidden="true" className="absolute h-px w-9 -rotate-45 bg-fg/70" />}
+                          <span className="sr-only">{name}</span>
+                        </label>
+                      );
+                      if (o.display === 'image') return (
+                        <label key={x.v} className={cn('relative flex w-20 cursor-pointer flex-col items-center gap-1 rounded-xl p-1 text-xs ring-1 ring-border transition-shadow', ring, err.includes(`o${i}`) && 'ring-red-500', out && 'text-subtle')}>
+                          {input}
+                          {x.img ? <img src={x.img} alt="" className="aspect-square w-full rounded-lg object-cover" /> : <span aria-hidden="true" className="grid aspect-square w-full place-items-center rounded-lg bg-surface-2 text-[11px] text-muted">{l(x.label).slice(0, 6)}</span>}
+                          <bdi className={cn('line-clamp-1', out && 'line-through')}>{l(x.label)}</bdi>
+                          {out && <span className="sr-only"> – {t.soldOut}</span>}
+                        </label>
+                      );
+                      return (
+                        <label key={x.v} className={cn('inline-flex h-11 min-w-14 cursor-pointer items-center justify-center rounded-xl border bg-surface px-4 text-sm font-medium transition-colors hover:border-fg/50 has-[:checked]:border-fg has-[:checked]:bg-fg has-[:checked]:text-bg has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-500',
+                          err.includes(`o${i}`) ? 'border-red-500' : 'border-border', out && 'text-subtle line-through')}>
+                          {input}<bdi>{l(x.label)}</bdi>{out && <span className="sr-only"> – {t.soldOut}</span>}
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {err.includes(`o${i}`) && <p id={`sf-err-o${i}`} role="alert" className="mt-2 text-[13px] font-medium text-red-600 dark:text-red-400">{lang === 'ar' ? `اختر ${o.name.ar}` : `Choose ${o.name.en.toLowerCase() || 'an option'}`}</p>}
+                </fieldset>
+              ))}
+              {sel.every((x) => x !== undefined) && !variant && <p className="text-[13px] text-muted">{lang === 'ar' ? 'هذا الاختيار غير متوفر؛ جرّب قيمة أخرى.' : 'This combination is not sold; try another value.'}</p>}
+            </div>
+          )}
+
+          {!free && p.colors.length > 1 && (
             <fieldset ref={colorRef} aria-describedby={err.includes('color') ? 'sf-err-color' : undefined}>
               <legend className="mb-3 text-sm font-semibold">{t.color}{color && <span className="font-normal text-muted"> · {l(colorInfo(color).name)}</span>}</legend>
               <div className="flex flex-wrap gap-2.5">
@@ -178,7 +242,7 @@ export default function ProductPage({ route, id }: { route: Route; id: string })
             </fieldset>
           )}
 
-          {p.sizes.length > 1 && x?.type !== 'booking' && (
+          {!free && p.sizes.length > 1 && x?.type !== 'booking' && (
             <fieldset ref={sizeRef} aria-describedby={err.includes('size') ? 'sf-err-size' : undefined}>
               <legend className="mb-3 text-sm font-semibold">{isPerfume ? t.volume : t.size}</legend>
               <div className="-mt-1 mb-3 empty:hidden"><StoreFitFinder chart={x?.chart} sizes={p.sizes} onPick={(s) => pick('size', s)} /></div>
@@ -203,10 +267,11 @@ export default function ProductPage({ route, id }: { route: Route; id: string })
             <p role="status" className="flex items-center gap-2 text-sm">
               <span aria-hidden="true" className={cn('size-2 rounded-full', level === 'in' ? 'bg-emerald-500' : level === 'low' ? 'bg-amber-500' : 'bg-red-500')} />
               <span className="font-medium">{t.stock[level]}</span>
-              {p.colors.length + p.sizes.length > 0 && <span className="text-muted">· {variantLabel(p, color, size, lang)}</span>}
+              {(free || p.colors.length + p.sizes.length > 0) && <span className="text-muted">· {free ? variantLabel(p, undefined, variant.size, lang) : variantLabel(p, color, size, lang)}</span>}
+              {variant.weight !== undefined && <span className="text-muted" data-testid="sf-variant-weight">· {lang === 'ar' ? `الوزن ${(variant.weight / 1000).toLocaleString('en-US')} كجم` : `Weight ${(variant.weight / 1000).toLocaleString('en-US')} kg`}</span>}
             </p>
           )}
-          {allOut ? <p role="status" className="text-sm font-medium">{p.colors.length + p.sizes.length > 0 ? t.allOut : t.allOutOne}</p> : soldOutVariant && <p className="text-[13px] text-muted">{t.optSoldOut}</p>}
+          {allOut ? <p role="status" className="text-sm font-medium">{free || p.colors.length + p.sizes.length > 0 ? t.allOut : t.allOutOne}</p> : soldOutVariant && <p className="text-[13px] text-muted">{t.optSoldOut}</p>}
           {variant && variant.stock > 0 && room <= 0 && <p className="text-[13px] text-muted">{t.maxed}</p>}
           {!allOut && <StoreProof p={p} variant={variant} />}
 

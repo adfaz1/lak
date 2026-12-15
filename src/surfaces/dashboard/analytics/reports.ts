@@ -9,10 +9,11 @@ import type { Tx } from '../../merchant/finance';
 import { toCsv } from '../../merchant/catalog';
 import { productIdForSku } from '../model/media';
 import { demandReport, financeReport, returnsReport, searchReport, substatusReport } from './demand-reports';
+import { inventoryReport } from './inventory-report';
 import { TODAY, addDays, covered, daysOf, inRange, orderDay, ordersIn, pct, type Range } from './range';
 
-export type ReportId = 'sales' | 'funnel' | 'products' | 'customers' | 'channels' | 'coupons' | 'carts' | 'payments' | 'finance' | 'search' | 'returns' | 'demand' | 'substatus';
-export const REPORTS: ReportId[] = ['sales', 'finance', 'funnel', 'products', 'returns', 'demand', 'search', 'customers', 'channels', 'coupons', 'carts', 'payments', 'substatus'];
+export type ReportId = 'sales' | 'funnel' | 'products' | 'customers' | 'channels' | 'coupons' | 'carts' | 'payments' | 'finance' | 'search' | 'returns' | 'demand' | 'substatus' | 'inventory';
+export const REPORTS: ReportId[] = ['sales', 'finance', 'funnel', 'products', 'inventory', 'returns', 'demand', 'search', 'customers', 'channels', 'coupons', 'carts', 'payments', 'substatus'];
 export const isReport = (v: string | null): v is ReportId => !!v && (REPORTS as string[]).includes(v);
 
 export const REPORT_LABEL: Record<ReportId, L> = {
@@ -29,11 +30,12 @@ export const REPORT_LABEL: Record<ReportId, L> = {
   returns: { ar: 'المرتجعات والاستردادات', en: 'Returns & refunds' },
   demand: { ar: 'أعلمني والمفضلة', en: 'Notify-me & wishlists' },
   substatus: { ar: 'الحالات الفرعية', en: 'Sub-statuses' },
+  inventory: { ar: 'المخزون: القيمة والدوران', en: 'Stock value & turnover' },
 };
 /** Report directory groups (overview): the reports a merchant looks for together. */
 export const REPORT_GROUPS: { id: string; label: L; reports: ReportId[] }[] = [
   { id: 'money', label: { ar: 'المبيعات والمال', en: 'Sales & money' }, reports: ['sales', 'finance', 'payments', 'channels', 'coupons'] },
-  { id: 'catalog', label: { ar: 'المنتجات والطلب', en: 'Products & demand' }, reports: ['products', 'returns', 'demand', 'search'] },
+  { id: 'catalog', label: { ar: 'المنتجات والطلب', en: 'Products & demand' }, reports: ['products', 'inventory', 'returns', 'demand', 'search'] },
   { id: 'customers', label: { ar: 'العملاء والتحويل', en: 'Customers & conversion' }, reports: ['customers', 'funnel', 'carts'] },
   { id: 'ops', label: { ar: 'التشغيل', en: 'Operations' }, reports: ['substatus'] },
 ];
@@ -51,6 +53,7 @@ export const REPORT_DESC: Record<ReportId, L> = {
   funnel: { ar: 'زيارة ← سلة ← دفع ← طلب', en: 'Visit → cart → checkout → order' },
   carts: { ar: 'المتروكة والمسترجعة وإيرادها', en: 'Abandoned, recovered and their revenue' },
   substatus: { ar: 'الطلبات في كل حالة فرعية ومدة انتظارها', en: 'Orders in each sub-status and how long they wait' },
+  inventory: { ar: 'القيمة بالتكلفة والدوران وأيام التغطية والراكد', en: 'Value at cost, turnover, days of cover and dead stock' },
 };
 
 export type Unit = 'money' | 'count' | 'percent';
@@ -511,6 +514,7 @@ export function buildReport(id: ReportId, x: Inputs, r: Range, c: Range | null, 
     case 'returns': return returnsReport(x, r, c);
     case 'demand': return demandReport(x, r, c, opts.q);
     case 'substatus': return substatusReport(x, r, c);
+    case 'inventory': return inventoryReport(x, r, c, opts.q);
     case 'sales': return salesReport(x, r, c);
     case 'funnel': return funnelReport(x, r, c);
     case 'products': return productsReport(x, r, c, opts.sort);

@@ -1,8 +1,9 @@
 // Online store → SEO (`#/dashboard/storefront/seo`): the store's search listing (title, description, indexing),
 // sitemap.xml and robots.txt status, and the SEO health of every product and page sold online, with quick fixes.
 // Generating files and reaching search engines is simulated; the shopper store uses the titles for its tab title.
+// robots.txt and llms.txt are editable (seo-files.tsx) and served by the storefront at #/store/robots.txt and #/store/llms.txt.
 import { useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, FileCode2, Map as MapIcon, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Bot, CheckCircle2, FileCode2, Map as MapIcon, RefreshCw } from 'lucide-react';
 import { useLang } from '../../../core/lang';
 import { link, replace, type Route } from '../../../core/router';
 import { useReviewMode } from '../../../core/review';
@@ -17,10 +18,11 @@ import { useUnsaved } from '../unsaved';
 import { NoAccess, ReviewRole, useRole } from '../marketing/access';
 import { useSessionDraft } from '../settings/drafts';
 import { sectionHref } from '../pages';
-import { DESC_MAX, TITLE_MAX, pageState, productSeoRows, robotsTxt, sitemapUrls, storeBase, type ProductSeoRow, type StoreSeo } from './content';
+import { DESC_MAX, TITLE_MAX, pageState, productSeoRows, sitemapUrls, storeBase, type ProductSeoRow, type StoreSeo } from './content';
 import { contentStore } from './state';
 import { StoreTabs, storeHref } from './nav';
 import { LenHint, SeoFields, SerpPreview } from './seo-parts';
+import { LlmsEditor, RobotsEditor } from './seo-files';
 
 export default function SeoPage({ route }: { route: Route }) {
   const tx = useTx();
@@ -35,7 +37,7 @@ export default function SeoPage({ route }: { route: Route }) {
   const levels = levelsStore.use();
   const [seo, setSeo, clearSeo] = useSessionDraft<StoreSeo>('seo:store', content.seo);
   const [saving, setSaving] = useState(false);
-  const [view, setView] = useState<'sitemap' | 'robots' | 'noindex' | null>(null);
+  const [view, setView] = useState<'sitemap' | 'robotsEdit' | 'llms' | 'noindex' | null>(null);
   const [edit, setEdit] = useState<ProductSeoRow | null>(null);
   const [regenerating, setRegenerating] = useState(false);
   const [failNext, setFailNext] = useState(false);
@@ -127,12 +129,26 @@ export default function SeoPage({ route }: { route: Route }) {
                 </div>
               </div>
             </li>
-            <li className="flex items-start gap-3 px-5 py-4">
+            <li className="flex items-start gap-3 px-5 py-4" data-file-row="robots">
               <FileCode2 className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden="true" />
               <div className="min-w-0 flex-1">
-                <p className="font-semibold text-fg">robots.txt</p>
-                <p className="text-xs text-muted">{content.seo.indexing ? tx('يسمح بالفهرسة ويستثني السلة والدفع', 'Allows indexing, excludes cart and checkout') : tx('يمنع كل الصفحات', 'Blocks every page')}</p>
-                <Button size="sm" variant="secondary" className="mt-2" onClick={() => setView('robots')}>{tx('اعرض', 'View')}</Button>
+                <p className="flex flex-wrap items-center gap-2 font-semibold text-fg">robots.txt{content.robots != null && <Badge tone="brand">{tx('معدّل', 'Edited')}</Badge>}</p>
+                <p className="text-xs text-muted">{!content.seo.indexing ? tx('يمنع كل الصفحات', 'Blocks every page') : content.robots != null ? tx('ملفك المعدّل، بعد فحصه', 'Your edited file, checked') : tx('يسمح بالفهرسة ويستثني السلة والدفع', 'Allows indexing, excludes cart and checkout')}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button size="sm" variant="secondary" onClick={() => setView('robotsEdit')}>{canSettings ? tx('عدّل', 'Edit') : tx('اعرض', 'View')}</Button>
+                  <LinkButton size="sm" variant="ghost" href={link('/store/robots.txt')} target="_blank" rel="noopener">{tx('افتح', 'Open')}</LinkButton>
+                </div>
+              </div>
+            </li>
+            <li className="flex items-start gap-3 px-5 py-4" data-file-row="llms">
+              <Bot className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <p className="flex flex-wrap items-center gap-2 font-semibold text-fg">llms.txt{content.llms != null ? <Badge tone="brand">{tx('معدّل', 'Edited')}</Badge> : <Badge tone="green">{tx('مولّد', 'Generated')}</Badge>}</p>
+                <p className="text-xs text-muted">{tx('تعريف متجرك لمساعدات الذكاء الاصطناعي، من بياناتك الفعلية', 'Your store for AI assistants, from your real data')}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button size="sm" variant="secondary" onClick={() => setView('llms')}>{canSettings ? tx('عدّل', 'Edit') : tx('اعرض', 'View')}</Button>
+                  <LinkButton size="sm" variant="ghost" href={link('/store/llms.txt')} target="_blank" rel="noopener">{tx('افتح', 'Open')}</LinkButton>
+                </div>
               </div>
             </li>
             <li className="flex items-start gap-3 px-5 py-4">
@@ -191,16 +207,13 @@ export default function SeoPage({ route }: { route: Route }) {
           <ol dir="ltr" className="max-h-80 space-y-1 overflow-y-auto rounded-xl bg-surface-2 p-3 text-start text-xs">{urls.map((u) => <li key={u} className="break-all font-mono text-fg">{u}</li>)}</ol>
         </Modal>
       )}
-      {view === 'robots' && (
-        <Modal title="robots.txt" onClose={() => setView(null)} footer={<Button variant="secondary" onClick={() => setView(null)}>{tx('إغلاق', 'Close')}</Button>}>
-          <pre dir="ltr" className="overflow-x-auto rounded-xl bg-surface-2 p-3 text-xs text-fg">{robotsTxt(base, content.seo.indexing)}</pre>
-        </Modal>
-      )}
       {view === 'noindex' && (
         <Modal title={tx('إيقاف الفهرسة؟', 'Stop indexing?')} onClose={() => setView(null)}
           description={tx('بعد الحفظ تتوقف محركات البحث عن إضافة صفحاتك، وقد تختفي الصفحات الحالية من النتائج تدريجيًا. الزوار من الروابط المباشرة لا يتأثرون.', 'After you save, search engines stop adding your pages and existing ones may drop out of results over time. Visitors from direct links are not affected.')}
           footer={<><Button variant="secondary" onClick={() => setView(null)}>{tx('إلغاء', 'Cancel')}</Button><Button variant="danger" onClick={() => { setSeo({ ...seo, indexing: false }); setView(null); }}>{tx('أوقف الفهرسة', 'Stop indexing')}</Button></>} />
       )}
+      {view === 'robotsEdit' && <RobotsEditor canEdit={canSettings} onClose={() => setView(null)} />}
+      {view === 'llms' && <LlmsEditor canEdit={canSettings} onClose={() => setView(null)} />}
       {edit && <ProductSeoDrawer row={edit} base={base} onClose={() => setEdit(null)} />}
     </div>
   );

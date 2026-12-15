@@ -48,6 +48,7 @@ export default function ChannelsOverview({ route }: { route: Route }) {
     pos: { openShifts: pos.shifts.filter((x) => !x.closed).length, pins: Object.keys(pos.pins).length },
     wholesale: { approved: ws.buyers.filter((b) => b.status === 'approved').length, listed: ws.lists.reduce((n, l) => n + l.rows.length, 0) },
     ads: { connected: Object.values(ads.tracking).filter((t) => t.state === 'connected').length, live: ads.campaigns.filter((c) => c.status === 'live').length },
+    feed: { on: ads.feed.on },
   });
   const qf = route.query.get('f') as ChannelFilter | null;
   const f: ChannelFilter = qf && ['built', 'notBuilt', 'decision'].includes(qf) ? qf : 'all';

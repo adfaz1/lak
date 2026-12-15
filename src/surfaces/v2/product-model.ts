@@ -9,6 +9,7 @@ import {
   type DraftError, type Media, type Product, type ProductDraft,
 } from '../merchant/catalog';
 import { draftsStore, levelsStore, productsStore } from '../merchant/stores';
+import { keepRichFields } from '../merchant/variant-options';
 import { productImage } from './data';
 
 /* ---------- Draft ---------- */
@@ -127,7 +128,7 @@ export function useEditor(key: string, product: Product | undefined, onSaved: (p
       const all = productsStore.get();
       const newId = isNew ? `p${Math.max(0, ...all.map((p) => Number(p.id.slice(1)) || 0)) + 1}` : product!.id;
       const version = (product?.version ?? 0) + 1;
-      const saved: Product = { ...fromDraft(d, newId, version, d.media), category: d.category };
+      const saved: Product = { ...keepRichFields(fromDraft(d, newId, version, d.media), product), category: d.category };
       productsStore.set(isNew ? [saved, ...all] : all.map((p) => (p.id === newId ? saved : p)));
       trackStore.set((t) => ({ ...t, [newId]: d.track }));
       // New SKUs start at the Riyadh warehouse with the quantity typed here; later changes go through Inventory with a reason.

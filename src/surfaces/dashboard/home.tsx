@@ -153,7 +153,7 @@ export default function Home() {
           <CardHeader id="h-sales" title={tx(`صافي المبيعات · آخر ${period} أيام`, `Net sales · last ${period} days`)} hint={tx('بعد الخصومات والاستردادات، شامل الضريبة. اليوم الحالي غير مكتمل فلا يُحتسب.', 'After discounts and refunds, VAT included. Today is incomplete and excluded.')} />
           <div className="px-5 pb-5">
             {empty ? <EmptyState icon={<Wallet className="size-6" />} title={tx('لا مبيعات بعد', 'No sales yet')}>{tx('يظهر الرسم بعد أول طلب مدفوع.', 'The chart appears after your first paid order.')}</EmptyState>
-              : <AreaChart rtl={lang === 'ar'} points={series.slice(-period).map((d) => ({ key: d.date, label: fmtDay(d.date), value: d.net }))} format={(v) => `${formatMoney(v)} ${tx('ر.س', 'SAR')}`} />}
+              : <AreaChart rtl={lang === 'ar'} money points={series.slice(-period).map((d) => ({ key: d.date, label: fmtDay(d.date), value: d.net }))} format={(v) => `${formatMoney(v)} ${tx('ر.س', 'SAR')}`} />}
           </div>
         </Card>
     ),

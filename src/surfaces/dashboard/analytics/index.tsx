@@ -4,27 +4,32 @@
 // "no data" kept apart from zero, CSV from every table, and saved views. Money settlement lives in Finance.
 // View only: rules live in ./model.ts, ./reports.ts and ./range.ts.
 import { useMemo, useState, type ReactNode } from 'react';
-import { Lock, Wallet, ShoppingBag, Receipt, MousePointerClick, Eye, BarChart3, PackageOpen, MapPin, Store, Download, Bookmark, X } from 'lucide-react';
+import { Lock, Wallet, ShoppingBag, Receipt, MousePointerClick, Eye, BarChart3, PackageOpen, MapPin, Store, Download, Bookmark, X, SlidersHorizontal, Link2, Copy } from 'lucide-react';
 import { useLang } from '../../../core/lang';
 import { formatMoney } from '../../../core/format';
-import { link, replace, type Route } from '../../../core/router';
+import { link, navigate, replace, type Route } from '../../../core/router';
 import { cartsStore, couponsStore, financeStore, levelsStore, notifyStore, ordersStore, productsStore, searchLogStore, searchRedirectsStore, subStatusesStore, testStore, wishEventsStore } from '../../merchant/stores';
 import { canSee } from '../../merchant/perms';
 import { Badge, Button, Card, CardHeader, Delta, EmptyState, ErrorState, InfoHint, LinkButton, Money, ProductImage, Segmented, Skeleton, cn, useTx } from '../../../ds/ui';
-import { Field, Input, Modal, PageHeader, Tabs, useToast } from '../../../ds/kit';
+import { Field, Input, Modal, PageHeader, Select, Tabs, useToast } from '../../../ds/kit';
 import { AreaChart } from '../../../ds/charts';
 import { productPhoto } from '../model/media';
 import { useDashState, setDashState } from '../review';
 import { sectionHref } from '../pages';
 import { downloadCsv } from '../finance/download';
 import { walletStore } from '../../merchant/wallet-store';
-import { byChannel, figuresFor, history, overviewCsv, parseMetric, periodProducts, rangePoints, rangeRows, topCities, type ChartMetric, type Figure } from './model';
-import { compareRange, ordersIn, periodQuery, readCompare, readPeriod, type CompareMode, type Preset, type Range } from './range';
+import { byChannel, figuresFor, history, overviewCsv, parseMetric, periodProducts, rangePoints, rangeRows, todaySoFar, topCities, type ChartMetric, type Figure } from './model';
+import { compareRange, includesToday, ordersIn, periodQuery, readCompare, readPeriod, type CompareMode, type Range } from './range';
 import { REPORTS, REPORT_DESC, REPORT_GROUPS, REPORT_LABEL, buildReport, isReport, parseProductSort, type Inputs, type ReportId } from './reports';
 import { SearchFixModal, StockAlertModal } from './actions';
 import { PeriodBar, useDay } from './period';
 import { ReportView } from './report-view';
 import { addView, checkViewName, currentView, removeView, viewQuery, viewsStore, type ViewError } from './views';
+import { BUILDER_KEYS, specFromReport, specQuery, readSpec } from './builder';
+import { BuilderView } from './builder-view';
+import { DEAD_DAYS, parseDead } from './inventory-report';
+import type { PresetOption } from './period';
+import type { Preset } from './range';
 
 const href = (q?: Record<string, string | undefined>) => link('/dashboard/analytics', q);
 
@@ -40,7 +45,7 @@ export default function Analytics({ route }: { route: Route }) {
   return <Page route={route} />;
 }
 
-type Tab = 'overview' | ReportId;
+type Tab = 'overview' | 'custom' | ReportId;
 
 function Page({ route }: { route: Route }) {
   const tx = useTx();
@@ -61,30 +66,41 @@ function Page({ route }: { route: Route }) {
   const full = useMemo(() => history(), []);
   const q = route.query;
   const rp = q.get('report');
-  const tab: Tab = isReport(rp) ? rp : 'overview';
+  const tab: Tab = isReport(rp) ? rp : rp === 'custom' ? 'custom' : 'overview';
   const per = readPeriod(q);
   const cmp = readCompare(q);
   const metric = parseMetric(q.get('metric'));
   const sort = parseProductSort(q.get('sort'));
   const empty = state === 'empty';
-  const c = compareRange(per.range, cmp);
+  // Today is still running: its figures are «so far» and it is never compared with a complete day.
+  const live = includesToday(per.range);
+  const c = live ? null : compareRange(per.range, cmp);
+  const series = useMemo(() => (live ? [...full, todaySoFar(allOrders)] : full), [full, live, allOrders]);
   const qs = (o: Record<string, string | undefined> = {}, keep = true) => ({
     report: tab === 'overview' ? undefined : tab, ...periodQuery(per.preset, per.range, cmp),
-    metric: keep && metric !== 'net' ? metric : undefined, sort: keep && sort !== 'best' ? sort : undefined, ...o,
+    metric: keep && metric !== 'net' ? metric : undefined, sort: keep && sort !== 'best' ? sort : undefined,
+    ...(keep && tab === 'custom' ? Object.fromEntries(BUILDER_KEYS.map((k) => [k, q.get(k) ?? undefined])) : {}),
+    dead: keep && tab === 'inventory' ? q.get('dead') ?? undefined : undefined, ...o,
   });
   const go = (o: Record<string, string | undefined>) => replace(href(qs(o)));
   const day = useDay();
 
-  const presets: { value: Preset; label: string }[] = [
-    { value: '7', label: tx('7 أيام', '7 days') }, { value: '30', label: tx('30 يومًا', '30 days') }, { value: '90', label: tx('90 يومًا', '90 days') },
-    { value: 'mtd', label: tx('هذا الشهر', 'This month') }, { value: 'custom', label: tx('مخصص', 'Custom') },
+  const presets: PresetOption<Preset>[] = [
+    { value: 'today', label: tx('اليوم', 'Today') }, { value: '7', label: tx('7 أيام', '7 days') }, { value: '30', label: tx('30 يومًا', '30 days') },
+    { value: '90', label: tx('90 يومًا', '90 days') }, { value: 'custom', label: tx('مخصص', 'Custom') },
+    { value: 'yesterday', label: tx('أمس', 'Yesterday'), more: true }, { value: '14', label: tx('14 يومًا', '14 days'), more: true },
+    { value: 'mtd', label: tx('هذا الشهر', 'This month'), more: true }, { value: 'lastmonth', label: tx('الشهر الماضي', 'Last month'), more: true },
+    { value: 'qtd', label: tx('هذا الربع', 'This quarter'), more: true },
   ];
+  const customHref = href({ ...periodQuery(per.preset, per.range, cmp), ...specQuery({ ...readSpec(new URLSearchParams()), ...specFromReport(tab === 'custom' ? 'overview' : tab) }) });
   const header = (
     <div className="space-y-4">
       <PageHeader title={tx('التقارير والتحليلات', 'Reports & analytics')}
-        description={tx('أيام مكتملة بتوقيت الرياض · ريال سعودي', 'Complete days, Riyadh time · Saudi riyal')}
+        description={live ? tx('اليوم حتى الآن بتوقيت الرياض · ريال سعودي', 'Today so far, Riyadh time · Saudi riyal') : tx('أيام مكتملة بتوقيت الرياض · ريال سعودي', 'Complete days, Riyadh time · Saudi riyal')}
         actions={<>
+          {tab !== 'custom' && <LinkButton variant="secondary" href={customHref}><SlidersHorizontal className="size-4" aria-hidden="true" />{tab === 'overview' ? tx('خصّص التقرير', 'Customise report') : tx('خصّص هذا التقرير', 'Customise this report')}</LinkButton>}
           {state === 'live' && <SaveView route={route} />}
+          {state === 'live' && <ShareLink route={route} />}
           <LinkButton variant="secondary" href={sectionHref('finance')}><Wallet className="size-4" aria-hidden="true" />{tx('التحصيل والتحويلات', 'Payouts & fees')}</LinkButton>
         </>} />
       <PeriodBar presets={presets} preset={per.preset} range={per.range} cmp={cmp} urlError={per.error}
@@ -101,11 +117,11 @@ function Page({ route }: { route: Route }) {
     </div>
   );
 
-  const tabs = (['overview', ...REPORTS] as Tab[]).map((t) => ({
-    href: href({ ...qs({}, false), report: t === 'overview' ? undefined : t }),
-    label: t === 'overview' ? tx('نظرة عامة', 'Overview') : REPORT_LABEL[t][lang], current: tab === t,
+  const tabs = (['overview', ...REPORTS, 'custom'] as Tab[]).map((t) => ({
+    href: t === 'custom' ? customHref : href({ ...qs({}, false), report: t === 'overview' ? undefined : t }),
+    label: t === 'overview' ? tx('نظرة عامة', 'Overview') : t === 'custom' ? tx('مخصّص', 'Custom') : REPORT_LABEL[t][lang], current: tab === t,
   }));
-  const inputs: Inputs = { orders: empty ? [] : allOrders, series: empty ? [] : full, products, carts: empty ? [] : carts, coupons: empty ? [] : coupons, txs: empty ? [] : fin.txs, names: canSee(role, 'customers'), wallet: empty ? [] : walletStore.get(),
+  const inputs: Inputs = { orders: empty ? [] : allOrders, series: empty ? [] : series, products, carts: empty ? [] : carts, coupons: empty ? [] : coupons, txs: empty ? [] : fin.txs, names: canSee(role, 'customers'), wallet: empty ? [] : walletStore.get(),
     searches: empty ? [] : searches, redirects, notify: empty ? [] : notify, wishes: empty ? [] : wishes, levels, subs };
   const fix = tab === 'search' ? q.get('fix') : null;
   const alertKey = tab === 'demand' ? q.get('alert') : null;
@@ -114,18 +130,67 @@ function Page({ route }: { route: Route }) {
   return (
     <div className="space-y-6">
       {header}
-      <Tabs label={tx('التقارير', 'Reports')} items={tabs} />
+      <div className="hidden sm:block"><Tabs label={tx('التقارير', 'Reports')} items={tabs} /></div>
+      <ReportPicker tab={tab} hrefOf={(t) => tabs[(['overview', ...REPORTS, 'custom'] as Tab[]).indexOf(t)].href} />
       {tab === 'overview'
-        ? <><Overview series={inputs.series} orders={inputs.orders} range={per.range} cmp={cmp} compare={c} metric={metric} empty={empty} go={go} qs={qs} /><ReportLibrary hrefFor={(id) => href({ ...qs({}, false), report: id })} /></>
-        : <ReportView rep={buildReport(tab, inputs, per.range, c, { sort, q: { ...qs({}, false), report: tab } })} range={per.range} cmp={cmp} compareOn={cmp !== 'off'}
-            extra={tab === 'products' ? (
+        ? <><Overview series={inputs.series} orders={inputs.orders} range={per.range} cmp={live ? 'off' : cmp} compare={c} metric={metric} empty={empty} go={go} qs={qs} /><ReportLibrary hrefFor={(id) => href({ ...qs({}, false), report: id })} /></>
+        : tab === 'custom' ? <BuilderView query={q} inputs={inputs} range={per.range} cmp={live ? 'off' : cmp} compare={c} go={go} />
+        : <ReportView rep={buildReport(tab, inputs, per.range, c, { sort, q: { ...qs({}, false), report: tab, dead: q.get('dead') ?? undefined } })} range={per.range} cmp={cmp} compareOn={!!c}
+            extra={tab === 'inventory' ? (
+              <Segmented label={tx('الراكد: بلا بيع منذ', 'Dead stock: no sale in')} value={String(parseDead(q.get('dead')))} onChange={(v) => go({ dead: v === '30' ? undefined : v })}
+                options={DEAD_DAYS.map((d) => ({ value: String(d), label: tx(`راكد ${d} يومًا`, `${d} days`) }))} />
+            ) : tab === 'products' ? (
               <Segmented label={tx('الترتيب', 'Sort')} value={sort} onChange={(v) => go({ sort: v === 'best' ? undefined : v })}
                 options={[{ value: 'best', label: tx('الأكثر مبيعًا', 'Best selling') }, { value: 'worst', label: tx('الأقل مبيعًا', 'Lowest selling') }, { value: 'margin', label: tx('الأعلى هامشًا', 'Highest margin') }]} />
             ) : undefined} />}
       {fix && <SearchFixModal term={fix} onClose={closeAction} />}
       {alertKey && <StockAlertModal k={alertKey} onClose={closeAction} />}
-      {tab !== 'overview' && !empty && <p className="text-xs text-subtle">{tx(`الفترة ${day(per.range.from)} – ${day(per.range.to, true)}. الأرقام بيانات تجريبية للمعاينة.`, `Period ${day(per.range.from)} – ${day(per.range.to, true)}. Figures are demo data for this preview.`)}</p>}
+      {tab !== 'overview' && tab !== 'custom' && !empty && <p className="text-xs text-subtle">{tx(`الفترة ${day(per.range.from)} – ${day(per.range.to, true)}. الأرقام بيانات تجريبية للمعاينة.`, `Period ${day(per.range.from)} – ${day(per.range.to, true)}. Figures are demo data for this preview.`)}</p>}
     </div>
+  );
+}
+
+/* ---------- Report picker on phones (the tab strip hides most reports at 390) ---------- */
+
+function ReportPicker({ tab, hrefOf }: { tab: Tab; hrefOf: (t: Tab) => string }) {
+  const tx = useTx();
+  const { lang } = useLang();
+  return (
+    <label className="flex items-center gap-2 sm:hidden">
+      <span className="shrink-0 text-[13px] font-semibold text-fg">{tx('التقرير:', 'Report:')}</span>
+      <Select className="h-10 min-w-0 flex-1" value={tab} onChange={(e) => navigate(hrefOf(e.target.value as Tab).replace(/^#/, ''))}>
+        <option value="overview">{tx('نظرة عامة', 'Overview')}</option>
+        {REPORT_GROUPS.map((g) => (
+          <optgroup key={g.id} label={g.label[lang]}>{g.reports.map((id) => <option key={id} value={id}>{REPORT_LABEL[id][lang]}</option>)}</optgroup>
+        ))}
+        <optgroup label={tx('تقريرك', 'Your report')}><option value="custom">{tx('خصّص التقرير', 'Customise report')}</option></optgroup>
+      </Select>
+    </label>
+  );
+}
+
+/* ---------- Share by link ---------- */
+
+function ShareLink({ route }: { route: Route }) {
+  const tx = useTx();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const qv = viewQuery(route.query);
+  const url = `${location.origin}${location.pathname}#/dashboard/analytics${qv ? `?${qv}` : ''}`;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(url); toast({ tone: 'ok', text: tx('نُسخ الرابط', 'Link copied') }); setOpen(false); }
+    catch { toast({ tone: 'info', text: tx('تعذّر النسخ تلقائيًا: حدّد الرابط وانسخه', 'Could not copy automatically: select the link and copy it') }); }
+  };
+  return (
+    <>
+      <Button variant="secondary" onClick={() => setOpen(true)}><Link2 className="size-4" aria-hidden="true" />{tx('شارك', 'Share')}</Button>
+      {open && (
+        <Modal title={tx('شارك هذا التقرير', 'Share this report')} description={tx('الرابط يفتح التقرير نفسه بفترته ومقارنته وإعداداته. يحتاج من يفتحه صلاحية التحليلات في متجرك.', 'The link opens this same report with its period, comparison and settings. Whoever opens it needs analytics access to your store.')} onClose={() => setOpen(false)}
+          footer={<><Button variant="secondary" onClick={() => setOpen(false)}>{tx('إغلاق', 'Close')}</Button><Button onClick={copy}><Copy className="size-4" aria-hidden="true" />{tx('انسخ الرابط', 'Copy link')}</Button></>}>
+          <Field label={tx('الرابط', 'Link')}>{(p) => <Input {...p} readOnly dir="ltr" value={url} onFocus={(e) => e.currentTarget.select()} />}</Field>
+        </Modal>
+      )}
+    </>
   );
 }
 
@@ -250,12 +315,15 @@ function Overview({ series, orders, range, cmp, compare: c, metric, empty, go, q
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2" aria-labelledby="h-chart">
           <CardHeader id="h-chart" title={metric === 'net' ? tx('صافي المبيعات يوميًا', 'Net sales per day') : tx('الطلبات يوميًا', 'Orders per day')}
-            hint={tx('أيام مكتملة فقط؛ اليوم الحالي لا يُحتسب. الرسم متاح كجدول.', 'Complete days only; today is excluded. The chart is also available as a table.')}
+            hint={tx('أيام مكتملة، إلا إذا اخترت «اليوم» فيظهر حتى الآن. الخط المتقطع فترة المقارنة. الرسم متاح كجدول.', 'Complete days, unless you pick «Today», shown so far. The dashed line is the comparison period. The chart is also available as a table.')}
             action={<Segmented label={tx('المؤشر', 'Metric')} value={metric} onChange={(v: ChartMetric) => go({ metric: v === 'net' ? undefined : v })}
               options={[{ value: 'net', label: tx('المبيعات', 'Sales') }, { value: 'orders', label: tx('الطلبات', 'Orders') }]} />} />
           <div className="px-5 pb-5">
             {empty || rows.length === 0 ? <EmptyState icon={<BarChart3 className="size-6" aria-hidden="true" />} title={tx('لا بيانات بعد', 'No data yet')}>{tx('يظهر الرسم بعد أول يوم مكتمل فيه مبيعات.', 'The chart appears after your first complete day with sales.')}</EmptyState>
-              : <AreaChart rtl={lang === 'ar'} points={rangePoints(series, range, metric).map((p) => ({ key: p.key, label: day(p.key), value: p.value }))} format={(v) => (metric === 'net' ? money(v) : tx(`${v} طلب`, `${v} orders`))} />}
+              : <AreaChart rtl={lang === 'ar'} money={metric === 'net'} points={rangePoints(series, range, metric).map((p) => ({ key: p.key, label: day(p.key), value: p.value }))}
+                  compare={compareOn && c ? rangePoints(series, c, metric).map((p) => ({ key: p.key, label: day(p.key), value: p.value })) : null}
+                  names={cmp === 'yoy' ? { cur: tx('هذه الفترة', 'This period'), prev: tx('العام الماضي', 'Last year') } : undefined}
+                  format={(v) => (metric === 'net' ? money(v) : tx(`${v} طلب`, `${v} orders`))} />}
           </div>
         </Card>
 

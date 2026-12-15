@@ -58,6 +58,9 @@ import { StoreHeatmap } from '../dashboard/apps/free/heatmap-store';
 import { StoreTags } from '../dashboard/apps/free/tags-store';
 import { BranchesLink, BranchesPage } from '../dashboard/apps/free/locator-store';
 import { DriverRoute } from '../dashboard/apps/free/drivers-page';
+import { FeedFile, LlmsFile, RobotsFile } from './pages/Files';
+import { ComplaintsPage, LicencesPage } from './pages/Legal';
+import { legalStore } from '../dashboard/settings/stores';
 import '../../ds/lak.css';
 
 function readPref(key: string, fallback: string) { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } }
@@ -101,6 +104,7 @@ export default function Storefront({ route }: { route: Route }) {
   // A newsletter (`?nl=`) or link-in-bio (`?lb=`) visit is remembered for attribution (free marketing apps).
   useMarketingVisit(route);
   const content = useStoreContent();
+  const legal = legalStore.use();
   useDocTitle(route);
   const page = (() => {
     switch (a) {
@@ -116,7 +120,7 @@ export default function Storefront({ route }: { route: Route }) {
       case 'track': return b ? <TrackPage key={b} reference={b} route={route} /> : <TrackLookup route={route} />;
       case 'account': return <AccountPage route={route} />;
       case 'returns': return <ReturnsPage key={b} reference={b ?? ''} route={route} />;
-      case 'page': return POLICY_IDS.includes(b as never) ? <PolicyPage id={b as never} /> : servedPage(content.pages, b) ? <ContentPage page={servedPage(content.pages, b)!} /> : <NotFound route={route} />;
+      case 'page': return POLICY_IDS.includes(b as never) ? <PolicyPage id={b as never} /> : b === 'complaints' && legal.complaints.on ? <ComplaintsPage /> : b === 'licences' && legal.licences.on ? <LicencesPage /> : servedPage(content.pages, b) ? <ContentPage page={servedPage(content.pages, b)!} /> : <NotFound route={route} />;
       case 'lp': return b ? <LandingRoute key={b} slug={b} route={route} /> : <NotFound route={route} />;
       case 'blog': return b ? <BlogPostPage key={b} slug={b} /> : <BlogList route={route} />;
       case 'compare': return <ComparePage />;
@@ -140,6 +144,10 @@ export default function Storefront({ route }: { route: Route }) {
 
   // Free app «drivers»: a driver's private route page, without the shop around it (a closed store still delivers).
   if (a === 'driver') return <DriverRoute token={b ?? ''} dark={dark} setDark={setDark} />;
+  // Files for crawlers, AI assistants and ad platforms: plain text, without the shop around them (pages/Files.tsx).
+  if (a === 'llms.txt') return <LlmsFile />;
+  if (a === 'robots.txt') return <RobotsFile />;
+  if (a === 'feed' && b) return <FeedFile name={b} query={route.query} />;
   const announcement = liveAnnouncement(theme, Date.now());
   const annC = announcement ? annColours(announcement) : null;
   // A closed store keeps its policies and order tracking reachable; review mode can still look around.
@@ -384,6 +392,7 @@ function Footer() {
   const cfg = useConfig();
   const content = useStoreContent();
   const social = socialLinks(settingsStore.use().store.social);
+  const legal = legalStore.use();
   // Free app «follow»: its «Follow us» icons replace the plain social links.
   const followRow = useFollowFooterOn();
   const col = 'space-y-2.5 text-sm';
@@ -426,6 +435,8 @@ function Footer() {
             <li><a href={to('/page/returns')} className={a}>{t.pReturns}</a></li>
             <li><a href={to('/page/privacy')} className={a}>{t.pPrivacy}</a></li>
             <li><a href={to('/page/terms')} className={a}>{t.pTerms}</a></li>
+            {legal.complaints.on && <li><a href={to('/page/complaints')} className={a}>{tx('الشكاوى والاقتراحات', 'Complaints and suggestions')}</a></li>}
+            {legal.licences.on && <li><a href={to('/page/licences')} className={a}>{tx('الرخص والسجل التجاري', 'Licences and registration')}</a></li>}
           </ul>
         </nav>
       </div>

@@ -2,7 +2,7 @@
 // settings (down to the setting itself) and tools.
 // Opens from the top bar, Ctrl/Cmd+K or "/". Results are grouped; arrows move, Enter opens, Esc closes.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Clock, CornerDownLeft, Package, Search, Settings2, ShoppingBag, SlidersHorizontal, User, X, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Clock, CornerDownLeft, History, Package, Plus, Search, Settings2, ShoppingBag, SlidersHorizontal, User, X, Zap } from 'lucide-react';
 import { useLang } from '../../core/lang';
 import { navigate } from '../../core/router';
 import { locationsStore, ordersStore, productsStore, testStore } from '../merchant/stores';
@@ -11,7 +11,11 @@ import { canSee, type Page } from '../merchant/perms';
 import { cn, useTx } from '../../ds/ui';
 import { globalSearch, seeAllPath, type Hit, type HitKind } from './model/search';
 import { dhref } from './shell';
-import { pushRecentSearch, recentSearches, pushRecentTool } from './prefs';
+import { pushRecentSearch, recentSearches, pushRecentTool, useRecentPlaces } from './prefs';
+import { customersStore } from '../merchant/stores';
+import { recentPlaces, type Place, type PlaceKind } from './model/recent';
+import { createFor, goKeysFor, type CreateEntry } from './model/create';
+import { Kbd, runCreate } from './shell-tools';
 import { logAction } from '../merchant/stores';
 import type { AuditArea } from '../merchant/audit';
 
@@ -29,7 +33,9 @@ const GROUP: Record<HitKind, { ar: string; en: string }> = {
   product: { ar: 'المنتجات', en: 'Products' }, customer: { ar: 'العملاء', en: 'Customers' },
 };
 
-export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+const PLACE_ICON: Record<PlaceKind, typeof Search> = { order: ShoppingBag, product: Package, customer: User, page: SlidersHorizontal };
+
+export function SearchDialog({ open, onClose, onHelp }: { open: boolean; onClose: () => void; onHelp?: () => void }) {
   const { lang } = useLang();
   const tx = useTx();
   const orders = ordersStore.use();
@@ -50,7 +56,15 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
 
   const locations = locationsStore.use();
   const result = useMemo(() => globalSearch(q, { orders, products, customers: CUSTOMERS, role, canSee: (s) => canSee(role, s as Page), locations }), [q, orders, products, role, locations]);
-  const flat = result.groups.flatMap((g) => g.hits);
+  // Before typing: «الأخيرة» (pages and records opened lately, resolved against today's data) and «أنشئ».
+  const placeKeys = useRecentPlaces();
+  const people = customersStore.use();
+  const current = typeof location !== 'undefined' ? decodeURIComponent(location.hash.replace(/^#\/dashboard\/?/, '')) : '';
+  const places = useMemo(() => (open ? recentPlaces(placeKeys, { orders, products, customers: people, role }, current) : []), [open, placeKeys, orders, products, people, role, current]);
+  const creates = useMemo(() => createFor(role), [role]);
+  const idle = !q.trim();
+  type Row = { kind: 'place'; p: Place } | { kind: 'create'; c: CreateEntry } | { kind: 'hit'; h: Hit };
+  const flat: Row[] = idle ? [...places.map((p) => ({ kind: 'place' as const, p })), ...creates.map((c) => ({ kind: 'create' as const, c }))] : result.groups.flatMap((g) => g.hits.map((h) => ({ kind: 'hit' as const, h })));
   useEffect(() => setActive(0), [q]);
 
   if (!open) return null;
@@ -62,11 +76,14 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
     navigate(dhref(h.path, h.query));
   };
   const seeAll = (kind: HitKind) => { const s = seeAllPath(kind, q.trim()); if (!s) return; pushRecentSearch(q.trim()); onClose(); navigate(dhref(s.path, s.query)); };
+  const openPlace = (p: Place) => { onClose(); navigate(dhref(p.path, p.query)); };
+  const create = (c: CreateEntry) => { onClose(); void runCreate(c); };
+  const run = (r: Row) => (r.kind === 'place' ? openPlace(r.p) : r.kind === 'create' ? create(r.c) : go(r.h));
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') { e.preventDefault(); onClose(); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(flat.length - 1, a + 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
-    else if (e.key === 'Enter' && flat[active]) { e.preventDefault(); go(flat[active]); }
+    else if (e.key === 'Enter' && flat[active]) { e.preventDefault(); run(flat[active]); }
   };
   const recents = recentSearches();
   const Arrow = lang === 'ar' ? ArrowLeft : ArrowRight;
@@ -86,7 +103,43 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
         </div>
 
         <div id="gs-results" role="listbox" className="scrollbar-thin flex-1 overflow-y-auto p-2">
-          {!q.trim() && (
+          {idle && places.length > 0 && (
+            <section aria-label={tx('الأخيرة', 'Recent')} className="mb-1">
+              <h3 className="px-3 pb-1 pt-3 text-xs font-semibold text-subtle">{tx('الأخيرة', 'Recent')}</h3>
+              <ul>{places.map((p, i) => {
+                const Icon = PLACE_ICON[p.kind];
+                return (
+                  <li key={p.key} id={`gs-${i}`} role="option" aria-selected={i === active}>
+                    <button type="button" onMouseEnter={() => setActive(i)} onClick={() => openPlace(p)} data-recent={p.key}
+                      className={cn('flex w-full items-center gap-3 rounded-xl px-3 py-2 text-start', i === active ? 'bg-brand-500/10' : 'hover:bg-surface-2')}>
+                      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-2 text-muted"><Icon className="size-4" aria-hidden="true" /></span>
+                      <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-fg">{p.title[lang]}</span><span className="block truncate text-xs text-muted">{p.sub[lang]}</span></span>
+                      {i === active ? <CornerDownLeft className="size-4 shrink-0 text-subtle" aria-hidden="true" /> : <History className="size-3.5 shrink-0 text-subtle" aria-hidden="true" />}
+                    </button>
+                  </li>
+                );
+              })}</ul>
+            </section>
+          )}
+          {idle && creates.length > 0 && (
+            <section aria-label={tx('أنشئ', 'Create')} className="mb-1">
+              <h3 className="px-3 pb-1 pt-3 text-xs font-semibold text-subtle">{tx('أنشئ', 'Create')}</h3>
+              <ul className="grid gap-0.5 sm:grid-cols-2">{creates.map((c, j) => {
+                const i = places.length + j;
+                return (
+                  <li key={c.id} id={`gs-${i}`} role="option" aria-selected={i === active}>
+                    <button type="button" onMouseEnter={() => setActive(i)} onClick={() => create(c)}
+                      className={cn('flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-start', i === active ? 'bg-brand-500/10' : 'hover:bg-surface-2')}>
+                      <Plus className="size-4 shrink-0 text-brand-600 dark:text-brand-300" aria-hidden="true" />
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-fg">{c.label[lang]}</span>
+                      <span className="hidden shrink-0 items-center gap-1 sm:inline-flex"><Kbd>N</Kbd><Kbd>{c.key}</Kbd></span>
+                    </button>
+                  </li>
+                );
+              })}</ul>
+            </section>
+          )}
+          {idle && (
             <div className="p-3">
               {recents.length > 0 ? (
                 <>
@@ -125,13 +178,14 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
                   idx += 1; const i = idx; const Icon = ICON[h.kind];
                   return (
                     <li key={`${h.kind}-${h.id}`} id={`gs-${i}`} role="option" aria-selected={i === active}>
-                      <button type="button" onMouseEnter={() => setActive(i)} onClick={() => go(h)}
+                      <button type="button" onMouseEnter={() => setActive(i)} onClick={() => go(h)} data-hit={`${h.kind}-${h.id}`}
                         className={cn('flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-start', i === active ? 'bg-brand-500/10' : 'hover:bg-surface-2')}>
                         <span className={cn('grid size-9 shrink-0 place-items-center rounded-lg', h.kind === 'command' ? 'bg-brand-500/10 text-brand-600 dark:text-brand-300' : 'bg-surface-2 text-muted')}><Icon className="size-4" aria-hidden="true" /></span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-semibold text-fg">{h.title[lang]}</span>
                           <span className="block truncate text-xs text-muted">{h.sub[lang]}</span>
                         </span>
+                        {(() => { const k = h.kind === 'tool' && !h.query ? goKeysFor(h.path, role) : null; return k ? <span className="hidden shrink-0 items-center gap-1 sm:inline-flex">{k.split(' ').map((x) => <Kbd key={x}>{x}</Kbd>)}</span> : null; })()}
                         {i === active && <CornerDownLeft className="size-4 shrink-0 text-subtle" aria-hidden="true" />}
                       </button>
                     </li>
@@ -146,6 +200,7 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
           <span><kbd className="rounded border border-border px-1.5 font-sans">↑↓</kbd> {tx('للتنقل', 'to move')}</span>
           <span><kbd className="rounded border border-border px-1.5 font-sans">Enter</kbd> {tx('للفتح', 'to open')}</span>
           <span><kbd className="rounded border border-border px-1.5 font-sans">Esc</kbd> {tx('للإغلاق', 'to close')}</span>
+          {onHelp && <button type="button" onClick={onHelp} className="ms-auto inline-flex items-center gap-1 font-medium hover:text-fg">{tx('كل الاختصارات', 'All shortcuts')}<Kbd>?</Kbd></button>}
         </div>
       </div>
     </div>

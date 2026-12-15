@@ -6,7 +6,8 @@
 //   incoming  = units in a sent transfer, not yet received; never sold automatically
 //   plus awaiting payment, unavailable, safety reserve and outgoing (merchant/inventory.ts "Full stock states")
 import { LOC_IDS, allLocations, type L, type LocId, type Order } from '../../merchant/domain';
-import { normaliseDigits, skusOf, variantText, type Product, type ProductType } from '../../merchant/catalog';
+import { normaliseDigits, skusOf, type Product, type ProductType } from '../../merchant/catalog';
+import { variantName } from '../../merchant/variant-options';
 import { bundleParts, bundleStock, openSlots, slotLeft, traits } from '../../merchant/catalog-extras';
 import {
   MAX_THRESHOLD, available, breakdown, coverage, levelOf, lowStock, type Breakdown, type Coverage, type History, type Level, type LogReason, type StockLog, type Transfer, type TransferStatus,
@@ -20,7 +21,7 @@ export function skuInfo(products: Product[]): Map<string, SkuInfo> {
   const m = new Map<string, SkuInfo>();
   for (const p of products) for (const s of skusOf(p)) {
     const v = p.variants.find((x) => x.sku === s);
-    m.set(s, { productId: p.id, name: p.name, variant: v ? variantText(v.color, v.size) : { ar: '', en: '' }, ...(traits(p.type).warehouse || p.type === 'bundle' ? {} : { noStock: true }) });
+    m.set(s, { productId: p.id, name: p.name, variant: v ? variantName(p, v) : { ar: '', en: '' }, ...(traits(p.type).warehouse || p.type === 'bundle' ? {} : { noStock: true }) });
   }
   return m;
 }

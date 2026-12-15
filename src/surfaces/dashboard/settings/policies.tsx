@@ -9,6 +9,8 @@ import type { L } from '../../../core/lang';
 import { Badge, Button, InfoHint, useTx, type Tone } from '../../../ds/ui';
 import { Alert, Field, Modal, SaveBar, Tabs, Textarea } from '../../../ds/kit';
 import { useDashState } from '../review';
+import { ComplaintsEditor, LEGAL_NAME, LEGAL_TABS, LicencesEditor, ReturnsSummary, type LegalTab } from './legal';
+import { legalStore } from './stores';
 import { POLICY_IDS, POLICY_MIN, canPublish, policyHasDraft, policyMissingLangs, same, savePolicy } from './model';
 import { LeaveGuard, Section, settingsHref, useSave } from './common';
 import { useSessionDraft } from './drafts';
@@ -25,18 +27,26 @@ export default function PoliciesPage() {
   const stored = s.policies.map(normPolicy);
   const list: Policy[] = empty ? stored.map((p) => ({ ...p, text: { ar: '', en: '' }, live: null, state: 'missing' })) : stored;
   const q = route.query.get('p');
+  const legal = legalStore.use();
+  const legalTab: LegalTab | null = LEGAL_TABS.includes(q as LegalTab) ? (q as LegalTab) : null;
   const id: PolicyId = POLICY_IDS.includes(q as PolicyId) ? (q as PolicyId) : 'returns';
   const p = list.find((x) => x.id === id)!;
   const state = (s: Policy['state']) => ({ published: tx('منشورة', 'Published'), draft: tx('مسودة', 'Draft'), missing: tx('غير مكتوبة', 'Not written') })[s];
   return (
     <>
       <Alert tone="info">{tx('النص من كتابتك؛ «لك» لا تقدّم استشارة قانونية.', 'The text is yours; LAK does not give legal advice.')}</Alert>
-      <Tabs label={tx('السياسات', 'Policies')} items={list.map((x) => ({
-        href: settingsHref('policies', { p: x.id }), current: x.id === id,
+      <Tabs label={tx('السياسات', 'Policies')} items={[...list.map((x) => ({
+        href: settingsHref('policies', { p: x.id }), current: !legalTab && x.id === id,
         label: <span className="flex items-center gap-2">{tx(...NAME[x.id])}<span className={`size-1.5 rounded-full ${x.state === 'published' ? 'bg-emerald-500' : x.state === 'draft' ? 'bg-amber-500' : 'bg-subtle'}`} aria-label={state(x.state)} role="img" /></span>,
-      }))} />
-      <Editor key={`${p.id}-${empty}`} p={p} langs={s.storeLangs} name={tx(...NAME[p.id])}
-        badge={<><Badge tone={TONE[p.state]}>{state(p.state)}</Badge>{p.state === 'published' && policyHasDraft(p) && <Badge tone="brand">{tx('تعديلات غير منشورة', 'Unpublished edits')}</Badge>}</>} />
+      })), ...LEGAL_TABS.map((t) => ({
+        href: settingsHref('policies', { p: t }), current: legalTab === t,
+        label: <span className="flex items-center gap-2">{tx(...LEGAL_NAME[t])}<span className={`size-1.5 rounded-full ${legal[t].on ? 'bg-emerald-500' : 'bg-subtle'}`} aria-label={legal[t].on ? state('published') : tx('مخفية', 'Hidden')} role="img" /></span>,
+      }))]} />
+      {legalTab === 'complaints' ? <ComplaintsEditor /> : legalTab === 'licences' ? <LicencesEditor /> : <>
+        <Editor key={`${p.id}-${empty}`} p={p} langs={s.storeLangs} name={tx(...NAME[p.id])}
+          badge={<><Badge tone={TONE[p.state]}>{state(p.state)}</Badge>{p.state === 'published' && policyHasDraft(p) && <Badge tone="brand">{tx('تعديلات غير منشورة', 'Unpublished edits')}</Badge>}</>} />
+        {p.id === 'returns' && <ReturnsSummary />}
+      </>}
     </>
   );
 }

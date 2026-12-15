@@ -1,9 +1,12 @@
-// Marketing & offers (`#/dashboard/marketing`): coupons and automatic offers, abandoned-cart recovery, campaigns
-// (`?tab=`), and the loyalty programme, gift cards and reviews & questions as sub-routes
-// (`/marketing/loyalty`, `/marketing/gift-cards`, `/marketing/reviews`). An offer opens at
-// `#/dashboard/marketing/coupons/<code|new>` (`?auto=1` for a new automatic offer).
+// Marketing (`#/dashboard/marketing`): a home that starts from the next season and three goals (home.tsx), then four
+// groups instead of eleven tabs — Offers (`/marketing/offers`), Messages (abandoned carts `?tab=carts`, reminders,
+// campaigns `?tab=campaigns`, reviews), Loyalty & wallet (loyalty, wallet, cashback, gift cards) and Partners
+// (affiliates, influencers). Every old address still opens its page; the old coupon-list addresses redirect to
+// `/marketing/offers` (home-model.ts legacyRedirect). An offer opens at `#/dashboard/marketing/coupons/<code|new>`
+// (`?auto=1` for a new automatic offer).
+import { useEffect } from 'react';
 import { Plus, Sparkles } from 'lucide-react';
-import { link, type Route } from '../../../core/router';
+import { link, replace, type Route } from '../../../core/router';
 import { canSee, can } from '../../merchant/perms';
 import { cartsStore, couponsStore, giftCardsStore, reviewsStore } from '../../merchant/stores';
 import { audience, giftState } from '../../merchant/growth';
@@ -25,10 +28,13 @@ import WalletTab from './wallet';
 import Cashback from './cashback';
 import Affiliates from './affiliates';
 import Influencers from './influencers';
+import MarketingHome from './home';
+import { GROUPS, groupOf, legacyRedirect, type MGroup } from './home-model';
 
 export type Tab = 'coupons' | 'carts' | 'reminders' | 'campaigns' | 'loyalty' | 'gift-cards' | 'reviews' | 'wallet' | 'cashback' | 'affiliates' | 'influencers';
 export const mhref = (q?: Record<string, string | undefined>) => link('/dashboard/marketing', q);
 const SUB: Tab[] = ['reminders', 'loyalty', 'gift-cards', 'reviews', 'wallet', 'cashback', 'affiliates', 'influencers'];
+const HOME = link('/dashboard/marketing');
 
 export default function Marketing({ route }: { route: Route }) {
   const tx = useTx();
@@ -40,6 +46,8 @@ export default function Marketing({ route }: { route: Route }) {
   const cards = giftCardsStore.use();
   const reviews = reviewsStore.use();
   useSendRunner();
+  const legacy = legacyRedirect(route.path, route.query);
+  useEffect(() => { if (legacy) replace(`#${legacy}`); }, [legacy]);
 
   if (!canSee(role, 'marketing')) return <div className="space-y-6"><ReviewRole /><NoAccess title={tx('التسويق غير متاح لدورك', 'Marketing is not available for your role')} /></div>;
   if (route.path[0] === 'affiliates' && route.path[1]) return <Affiliates route={route} empty={false} canManage={can(role, 'marketing.manage')} />;
@@ -47,8 +55,10 @@ export default function Marketing({ route }: { route: Route }) {
   if (route.path[0] === 'cashback' && route.path[1]) return <Cashback route={route} empty={false} canManage={can(role, 'marketing.manage')} />;
   if (route.path[0] === 'coupons' && route.path[1]) return <CouponEditor key={route.path[1] + (route.query.get('auto') ?? '')} code={route.path[1]} auto={route.query.get('auto') === '1'} />;
 
+  if (legacy) return null;
   const q = route.query.get('tab');
   const sub = SUB.find((x) => x === route.path[0]);
+  const isHome = !sub && route.path[0] !== 'offers' && q !== 'carts' && q !== 'campaigns';
   const tab: Tab = sub ?? (q === 'carts' || q === 'campaigns' ? q : 'coupons');
   const manage = can(role, 'marketing.manage');
   const send = can(role, 'marketing.send');
@@ -56,7 +66,7 @@ export default function Marketing({ route }: { route: Route }) {
   const cnt = (n: number) => (state === 'live' ? n : empty ? 0 : undefined);
   const sublink = (t: Tab) => link(`/dashboard/marketing/${t}`);
 
-  const actions = tab === 'coupons' && manage ? (
+  const actions = isHome ? undefined : tab === 'coupons' && manage ? (
     <div className="flex flex-wrap gap-2">
       <LinkButton variant="secondary" href={link('/dashboard/marketing/coupons/new', { auto: '1' })}><Sparkles className="size-4" aria-hidden="true" />{tx('عرض تلقائي', 'Automatic offer')}</LinkButton>
       <LinkButton href={link('/dashboard/marketing/coupons/new')}><Plus className="size-4" aria-hidden="true" />{tx('كوبون جديد', 'New coupon')}</LinkButton>
@@ -64,23 +74,39 @@ export default function Marketing({ route }: { route: Route }) {
   ) : tab === 'campaigns' && send && route.query.get('compose') !== '1' ? <LinkButton href={mhref({ tab: 'campaigns', compose: '1' })}><Plus className="size-4" aria-hidden="true" />{tx('رسالة جماعية', 'New broadcast')}</LinkButton>
     : undefined;
 
+  // Each page keeps its own address; the eleven pages sit under four groups (home-model.ts GROUPS).
+  const TAB: Record<Tab, { href: string; label: string; count?: number }> = {
+    coupons: { href: link('/dashboard/marketing/offers'), label: tx('الكوبونات والعروض', 'Coupons & offers'), count: cnt(coupons.filter((c) => !c.origin).length) },
+    carts: { href: mhref({ tab: 'carts' }), label: tx('السلال المتروكة', 'Abandoned carts'), count: cnt(audience(carts, 'email', 4).eligible.length) },
+    reminders: { href: sublink('reminders'), label: tx('التذكيرات', 'Reminders') },
+    campaigns: { href: mhref({ tab: 'campaigns' }), label: tx('الحملات', 'Campaigns'), count: cnt(campaigns.length) },
+    reviews: { href: sublink('reviews'), label: tx('التقييمات والأسئلة', 'Reviews & questions'), count: cnt(reviews.filter((r) => r.status === 'pending').length) },
+    loyalty: { href: sublink('loyalty'), label: tx('الولاء', 'Loyalty') },
+    wallet: { href: sublink('wallet'), label: tx('محفظة العميل', 'Customer wallet') },
+    cashback: { href: sublink('cashback'), label: tx('الكاش باك', 'Cashback') },
+    'gift-cards': { href: sublink('gift-cards'), label: tx('بطاقات الهدايا', 'Gift cards'), count: cnt(cards.filter((g) => giftState(g) === 'active').length) },
+    affiliates: { href: sublink('affiliates'), label: tx('التسويق بالعمولة', 'Affiliates') },
+    influencers: { href: sublink('influencers'), label: tx('المؤثرون', 'Influencers') },
+  };
+  const gName = (g: MGroup) => ({ offers: tx('العروض', 'Offers'), messages: tx('الرسائل', 'Messages'), loyalty: tx('الولاء والمحفظة', 'Loyalty & wallet'), partners: tx('الشركاء', 'Partners') })[g];
+  const group = isHome ? null : groupOf(tab);
+  const groupTabs = GROUPS.find((g) => g.id === group)?.tabs ?? [];
   const header = (
     <>
-      <PageHeader title={tx('التسويق والعروض', 'Marketing & offers')} description={tx('عروض ورسائل وولاء، بمعاينة قبل أي أثر', 'Offers, messages and loyalty, previewed before any effect')} actions={actions} />
+      <PageHeader back={isHome ? undefined : { href: HOME, label: tx('التسويق', 'Marketing') }} title={isHome ? tx('التسويق', 'Marketing') : gName(group!)}
+        description={isHome ? tx('ابدأ من الموسم القادم وهدفك، وكل أثر يُعاين قبل تفعيله', 'Start from the next season and your goal; every effect is previewed before it goes live') : undefined} actions={actions} />
       <ReviewRole />
-      <Tabs label={tx('أقسام التسويق', 'Marketing sections')} items={[
-        { href: mhref(), label: tx('الكوبونات والعروض', 'Coupons & offers'), current: tab === 'coupons', count: cnt(coupons.filter((c) => !c.origin).length) },
-        { href: mhref({ tab: 'carts' }), label: tx('السلال المتروكة', 'Abandoned carts'), current: tab === 'carts', count: cnt(audience(carts, 'email', 4).eligible.length) },
-        { href: sublink('reminders'), label: tx('التذكيرات', 'Reminders'), current: tab === 'reminders' },
-        { href: mhref({ tab: 'campaigns' }), label: tx('الحملات', 'Campaigns'), current: tab === 'campaigns', count: cnt(campaigns.length) },
-        { href: sublink('loyalty'), label: tx('الولاء', 'Loyalty'), current: tab === 'loyalty' },
-        { href: sublink('gift-cards'), label: tx('بطاقات الهدايا', 'Gift cards'), current: tab === 'gift-cards', count: cnt(cards.filter((g) => giftState(g) === 'active').length) },
-        { href: sublink('reviews'), label: tx('التقييمات والأسئلة', 'Reviews & questions'), current: tab === 'reviews', count: cnt(reviews.filter((r) => r.status === 'pending').length) },
-        { href: sublink('wallet'), label: tx('محفظة العميل', 'Customer wallet'), current: tab === 'wallet' },
-        { href: sublink('cashback'), label: tx('الكاش باك', 'Cashback'), current: tab === 'cashback' },
-        { href: sublink('affiliates'), label: tx('التسويق بالعمولة', 'Affiliates'), current: tab === 'affiliates' },
-        { href: sublink('influencers'), label: tx('المؤثرون', 'Influencers'), current: tab === 'influencers' },
-      ]} />
+      <Tabs label={tx('أقسام التسويق', 'Marketing sections')} items={GROUPS.map((g) => ({ href: TAB[g.tabs[0]].href, label: gName(g.id), current: g.id === group }))} />
+      {groupTabs.length > 1 && (
+        <nav aria-label={tx(`صفحات ${gName(group!)}`, `${gName(group!)} pages`)} className="-mt-3 flex flex-wrap gap-2">
+          {groupTabs.map((t) => (
+            <a key={t} href={TAB[t].href} aria-current={t === tab ? 'page' : undefined}
+              className={t === tab ? 'inline-flex h-8 items-center gap-1.5 rounded-full bg-brand-600 px-3 text-[13px] font-semibold text-white' : 'inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-[13px] font-medium text-muted hover:text-fg'}>
+              {TAB[t].label}{TAB[t].count !== undefined && <span className="tabular-nums opacity-80">{TAB[t].count}</span>}
+            </a>
+          ))}
+        </nav>
+      )}
     </>
   );
 
@@ -96,7 +122,8 @@ export default function Marketing({ route }: { route: Route }) {
   return (
     <div className="space-y-6">
       {header}
-      {tab === 'coupons' && <Coupons route={route} empty={empty} canManage={manage} />}
+      {isHome && <MarketingHome empty={empty} canManage={manage} />}
+      {!isHome && tab === 'coupons' && <Coupons route={route} empty={empty} canManage={manage} />}
       {tab === 'carts' && <Carts route={route} empty={empty} canSend={send} />}
       {tab === 'reminders' && <Reminders route={route} empty={empty} canManage={manage} canSend={send} />}
       {tab === 'campaigns' && <Campaigns route={route} empty={empty} canSend={send} />}

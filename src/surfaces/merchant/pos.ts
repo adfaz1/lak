@@ -6,7 +6,8 @@
 // Not decided by LAK yet: hardware, terminal fees and LAK POS pricing (shown as «بانتظار الاعتماد»).
 import type { L, LocId, Order } from './domain';
 import { nextOrderRef } from './domain';
-import { normaliseDigits, shipsWeighed, variantText, type Product } from './catalog';
+import { normaliseDigits, shipsWeighed, type Product } from './catalog';
+import { variantName } from './variant-options';
 import { available, levelOf, type Level } from './inventory';
 import type { Role } from './perms';
 
@@ -21,7 +22,7 @@ export const posSellable = (p: Product) => p.status === 'active' && shipsWeighed
 export function posSkus(p: Product): PosSku[] {
   const base = { productId: p.id, name: p.name, barcode: p.barcode ?? '', taxable: p.taxable !== false };
   return p.variants.length
-    ? p.variants.map((v) => ({ ...base, sku: v.sku, variant: variantText(v.color, v.size), unit: v.price, barcode: '' }))
+    ? p.variants.map((v) => ({ ...base, sku: v.sku, variant: variantName(p, v), unit: v.price, barcode: v.barcode ?? '' }))
     : [{ ...base, sku: p.sku, unit: p.price }];
 }
 

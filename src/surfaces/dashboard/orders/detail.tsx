@@ -4,7 +4,7 @@ import { walletStore } from '../../merchant/wallet-store';
 import { useState, type ReactNode } from 'react';
 import {
   AlarmClock, Ban, CheckCircle2, Copy, CreditCard, ExternalLink, FileText, Gift, Hourglass, Mail, MapPin, MessageSquare, MoreHorizontal, PackageCheck, PackageOpen,
-  Phone, Printer, RotateCcw, SearchX, StickyNote, Tag, Truck, Lock, Boxes, UserRound, X, CalendarClock,
+  Phone, Printer, RotateCcw, SearchX, StickyNote, Tag, Truck, Lock, Boxes, UserRound, X, CalendarClock, Pencil, Repeat2, Link2, FileUp,
 } from 'lucide-react';
 import { useLang } from '../../../core/lang';
 import { link, navigate, type Route } from '../../../core/router';
@@ -32,8 +32,17 @@ import { rulesStore } from '../../merchant/stores';
 import { subTextOf } from '../../merchant/ops';
 import { OrderExtrasCard } from '../products/order-extras';
 import { OrderAppsCard } from '../apps/free/checkout-order';
+import { OrderOffersCard } from '../marketing/order-offers';
+import { awaitingDiff, balanceOf, editBlock, markDiffPaid, owedBack, repeatDraft } from './edit-model';
+import { EditRefundModal } from './refund';
+import { useEditBlockText } from './edit';
+import { manualDraftStore } from './new';
+import { emptyManual, skuOptions } from './model';
+import { levelsStore, logAction, productsStore } from '../../merchant/stores';
+import { Modal } from '../../../ds/kit';
+import { formatMoney } from '../../merchant/domain';
 
-type Dialog = 'fulfil' | 'refund' | 'contact' | 'cancel' | 'decline' | 'ship' | 'deliver' | 'return' | 'transfer' | null;
+type Dialog = 'fulfil' | 'refund' | 'contact' | 'cancel' | 'decline' | 'ship' | 'deliver' | 'return' | 'transfer' | 'editRefund' | 'repeat' | null;
 
 export default function OrderDetail({ refId, route }: { refId: string; route: Route }) {
   const tx = useTx();
@@ -49,7 +58,8 @@ export default function OrderDetail({ refId, route }: { refId: string; route: Ro
   const who = useActor();
   // A command from global search («refund 10479», «return 10479») opens the matching dialog once.
   const act = route.query.get('act');
-  const [dialog, setDialog] = useState<Dialog>(() => (act === 'refund' || act === 'return' ? act : null));
+  const [dialog, setDialog] = useState<Dialog>(() => (act === 'refund' || act === 'return' || act === 'editRefund' ? act : null));
+  const blockText = useEditBlockText();
   const backHref = ohref('', toParams(readQuery(route.query)));
   const back = { href: backHref, label: tx('الطلبات', 'Orders') };
   const o = state === 'empty' ? undefined : all.find((x) => x.ref === refId);
@@ -97,10 +107,26 @@ export default function OrderDetail({ refId, route }: { refId: string; route: Ro
   const primary = (cls?: string) => (next.kind !== 'none' && allowed ? <Button onClick={runPrimary} className={cls}><PrimaryIcon className="size-4" aria-hidden="true" />{primaryLabel[next.kind]}</Button> : null);
   const contact = contactOf(o, customersStore.get());
   const seeContact = perms.contact || perms.fulfil;
+  const block = editBlock(o);
+  const canEdit = perms.fulfil && !block;
+  const goEdit = () => navigate(ohref(`${o.ref}/edit`));
+  const repeatNow = () => {
+    const r = repeatDraft(o, skuOptions(productsStore.get(), levelsStore.get()), customersStore.get());
+    manualDraftStore.set(r.draft);
+    logAction('orders', { ar: `بدأ تكرار الطلب #${o.ref}`, en: `Started repeating order #${o.ref}` }, { target: o.ref });
+    toast({ tone: r.skipped.length ? 'info' : 'ok', text: r.skipped.length ? tx(`نُسخ ${r.lines} منتج بسعر اليوم؛ لم يُنسخ ${r.skipped.length} لم يعد معروضًا`, `${r.lines} ${r.lines === 1 ? 'item' : 'items'} copied at today’s price; ${r.skipped.length} no longer for sale were left out`) : tx(`نُسخ ${r.lines} منتج بسعر اليوم. راجع ثم أنشئ.`, `${r.lines} ${r.lines === 1 ? 'item' : 'items'} copied at today’s price. Review, then create.`) });
+    navigate(ohref('new'));
+  };
+  const startRepeat = () => (JSON.stringify(manualDraftStore.get()) !== JSON.stringify(emptyManual()) ? setDialog('repeat') : repeatNow());
+  const diffDue = awaitingDiff(o) ? o.diffLink : undefined;
+  const owed = owedBack(o);
 
   const more = (up?: boolean, compact?: boolean) => (
     <Menu label={tx('إجراءات أخرى', 'More actions')} up={up} button={<MenuButtonLabel icon={<MoreHorizontal className="size-4" aria-hidden="true" />}>{!compact && tx('المزيد', 'More')}</MenuButtonLabel>}>
       {(close) => <>
+        {perms.fulfil && (canEdit ? <MenuItem icon={<Pencil className="size-4" />} onClick={() => { close(); goEdit(); }}>{tx('عدّل الطلب', 'Edit order')}</MenuItem>
+          : block && <MenuNote><span className="font-semibold text-fg">{tx('لا يُعدّل: ', 'Not editable: ')}</span>{blockText(block)[0]}</MenuNote>)}
+        {perms.fulfil && <MenuItem icon={<Repeat2 className="size-4" />} onClick={() => { close(); startRepeat(); }}>{tx('كرّر الطلب', 'Repeat order')}</MenuItem>}
         {o.pay !== 'failed' && <MenuItem icon={<FileText className="size-4" />} onClick={() => { close(); navigate(printHref('invoice', [o.ref])); }}>{tx('اطبع الفاتورة الضريبية', 'Print tax invoice')}</MenuItem>}
         {o.pay !== 'failed' && !o.cancelled && (deliveryOf(o) === 'ship' || deliveryOf(o) === 'mixed') && <MenuItem icon={<Printer className="size-4" />} onClick={() => { close(); navigate(printHref('slip', [o.ref])); }}>{tx('اطبع قائمة التعبئة', 'Print packing slip')}</MenuItem>}
         {o.ship !== 'none' && !o.cancelled && <MenuItem icon={<Printer className="size-4" />} onClick={() => { close(); navigate(printHref('label', [o.ref])); }}>{tx('اطبع ملصق الشحن', 'Print shipping label')}</MenuItem>}
@@ -133,15 +159,49 @@ export default function OrderDetail({ refId, route }: { refId: string; route: Ro
 
   return (
     <div className="space-y-6 pb-24 md:pb-0">
-      <PageHeader back={back} title={<span className="flex flex-wrap items-center gap-2"><Ref>#{o.ref}</Ref>{o.cancelled && <Badge tone="gray" icon={<Ban className="size-3.5" aria-hidden="true" />}>{tx('ملغى', 'Cancelled')}</Badge>}{o.manual && <Badge tone="gray">{tx('يدوي', 'Manual')}</Badge>}</span>}
+      <PageHeader back={back} title={<span className="flex flex-wrap items-center gap-2"><Ref>#{o.ref}</Ref>{o.cancelled && <Badge tone="gray" icon={<Ban className="size-3.5" aria-hidden="true" />}>{tx('ملغى', 'Cancelled')}</Badge>}{o.manual && <Badge tone="gray">{tx('يدوي', 'Manual')}</Badge>}{o.imported && <Badge tone="gray" icon={<FileUp className="size-3.5" aria-hidden="true" />}>{tx('استيراد', 'Imported')}</Badge>}{o.repeatOf && <a href={ohref(o.repeatOf)} className="text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300">{tx(`مكرر من #${o.repeatOf}`, `Repeat of #${o.repeatOf}`)}</a>}{(o.edits?.length ?? 0) > 0 && <Badge tone="brand" icon={<Pencil className="size-3" aria-hidden="true" />}>{tx(`عُدّل ${o.edits!.length}`, `Edited ${o.edits!.length}×`)}</Badge>}</span>}
         meta={<span className="flex flex-wrap items-center gap-x-2 text-sm text-muted"><span>{age(o.hoursAgo)}</span><span aria-hidden="true">·</span><span>{L.channel(o.channel)}</span><span aria-hidden="true">·</span><span>{o.customer[lang]}</span>
           {o.pay !== 'failed' && o.ful === 'none' && !o.cancelled && <><span aria-hidden="true">·</span><span>{o.confirmed ? tx('مؤكد', 'Confirmed') : tx('غير مؤكد', 'Not confirmed')}</span></>}</span>}
-        actions={<div className="hidden items-center gap-2 md:flex">{more()}{primary('bg-brand-gradient hover:opacity-95')}</div>} />
+        actions={<div className="hidden items-center gap-2 md:flex">{canEdit && <Button variant="secondary" onClick={goEdit}><Pencil className="size-4" aria-hidden="true" />{tx('عدّل', 'Edit')}</Button>}{more()}{primary('bg-brand-gradient hover:opacity-95')}</div>} />
 
       {o.cancelled && (
         <Card className="flex items-start gap-3 border-red-500/30 px-5 py-4">
           <Ban className="mt-0.5 size-5 shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
           <div className="min-w-0 text-sm"><p className="font-semibold text-fg">{tx('أُلغي الطلب', 'Order cancelled')}</p><p className="text-muted">{o.cancelled.reason} · {o.cancelled.by === 'customer' ? tx('العميل', 'Customer') : o.cancelled.by} · <When at={o.cancelled.at} /></p></div>
+        </Card>
+      )}
+
+      {diffDue && (
+        <Card className="space-y-3 border-amber-500/40 px-5 py-4" role="status" aria-label={tx('بانتظار دفع الفرق', 'Awaiting the difference')}>
+          <div className="flex flex-wrap items-start gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-500/12 text-amber-700 dark:text-amber-300" aria-hidden="true"><Link2 className="size-5" /></span>
+            <div className="min-w-[12rem] flex-1 text-sm">
+              <p className="flex flex-wrap items-center gap-x-1.5 font-semibold text-fg">{tx('بانتظار دفع الفرق', 'Awaiting the difference')} <Money v={diffDue.amount} /></p>
+              <p className="text-muted">{tx('عُدّل الطلب بعد الدفع وزاد إجماليه. أرسل الرابط للعميل؛ لا تجهّز قبل الدفع.', 'The order was edited after payment and its total went up. Send the link to the customer; do not fulfil before it is paid.')}</p>
+              <p className="mt-1.5 flex flex-wrap items-center gap-2"><bdi dir="ltr" className="break-all rounded-lg bg-surface-2 px-2 py-1 font-mono text-xs text-fg">{diffDue.url}</bdi><Simulated /></p>
+            </div>
+            <Button variant="secondary" size="sm" onClick={() => { void navigator.clipboard?.writeText(diffDue.url).catch(() => undefined); logAction('orders', { ar: `نُسخ رابط دفع الفرق · #${o.ref}`, en: `Difference link copied · #${o.ref}` }, { target: o.ref }); toast({ tone: 'info', text: tx('نُسخ الرابط. أرسله من قناتك المعتادة.', 'Link copied. Send it from your usual channel.') }); }}><Copy className="size-4" aria-hidden="true" />{tx('انسخ الرابط', 'Copy link')}</Button>
+          </div>
+          <ReviewOnly>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="me-auto flex items-center gap-2 text-sm text-fg">{tx('رد مزوّد الدفع على رابط الفرق', 'Payment provider on the difference link')}<Simulated /></span>
+              <Button size="sm" variant="secondary" onClick={() => {
+                saveOrder(markDiffPaid(o, { name: 'system', role: 'system' }, Date.now()));
+                financeStore.set((f) => ({ ...f, txs: [...f.txs, { id: `TX-${diffDue.id}`, type: 'sale', orderRef: o.ref, provider: { ar: 'مزود دفع تجريبي', en: 'Test payment provider' }, amount: diffDue.amount, status: 'pending', saleDay: '2026-11-24', note: { ar: `فرق تعديل ${diffDue.id}`, en: `Edit difference ${diffDue.id}` } }] }));
+                toast({ tone: 'ok', text: tx(`دفع العميل الفرق ${formatMoney(diffDue.amount)} ر.س`, `The customer paid the SAR ${formatMoney(diffDue.amount)} difference`) });
+              }}>{tx('العميل دفع', 'Customer paid')}</Button>
+            </div>
+          </ReviewOnly>
+        </Card>
+      )}
+      {owed > 0 && (
+        <Card className="flex flex-wrap items-center gap-3 border-sky-500/40 px-5 py-4" role="status" aria-label={tx('فرق مستحق للعميل', 'Difference owed to the customer')}>
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-sky-500/10 text-sky-700 dark:text-sky-300" aria-hidden="true"><RotateCcw className="size-5" /></span>
+          <div className="min-w-[12rem] flex-1 text-sm">
+            <p className="flex flex-wrap items-center gap-x-1.5 font-semibold text-fg">{tx('يستحق العميل رد', 'The customer is owed')} <Money v={owed} /></p>
+            <p className="text-muted">{tx('نقص إجمالي الطلب بعد التعديل عن المدفوع، ولم يُطلب الرد بعد.', 'The edit lowered the total below what was paid, and no refund was requested yet.')}</p>
+          </div>
+          {perms.refund ? <Button size="sm" onClick={() => setDialog('editRefund')}><RotateCcw className="size-4" aria-hidden="true" />{tx('رد الفرق', 'Refund the difference')}</Button> : <span className="text-xs text-muted">{tx('الاسترداد يحتاج دور المالك أو المالية', 'Refunds need the owner or finance role')}</span>}
         </Card>
       )}
 
@@ -160,6 +220,7 @@ export default function OrderDetail({ refId, route }: { refId: string; route: Ro
         <div className="min-w-0 space-y-6">
           <NextCard o={o} next={next} allowed={allowed} onDecline={canCancel && o.cancelRequest?.state === 'open' ? () => setDialog('decline') : undefined} />
           <OrderAppsCard o={o} />
+          <OrderOffersCard o={o} />
 
           <Card aria-labelledby="h-items">
             <CardHeader id="h-items" title={<>{tx('المنتجات', 'Items')} <span className="text-sm font-normal text-muted tabular-nums">{m.units}</span></>}
@@ -289,6 +350,9 @@ export default function OrderDetail({ refId, route }: { refId: string; route: Ro
               {m.pay === 'cod_due' && !o.cancelled && <Row label={<span className="flex items-center gap-1">{tx('يُحصّل عند التسليم', 'To collect on delivery')}<InfoHint>{tx('الدفع عند الاستلام: لا يُحتسب محصّلًا حتى التسليم.', 'Cash on delivery: not counted as collected until delivered.')}</InfoHint></span>} tone="amber"><Money v={m.codDue} /></Row>}
               {m.pay === 'bank_due' && <Row label={tx('بانتظار التحويل', 'Awaiting transfer')} tone="amber"><Money v={m.total} /></Row>}
               {m.pay === 'verifying' && <Row label={tx('بانتظار تحقق المزوّد', 'Awaiting provider check')} tone="amber"><Money v={m.total} /></Row>}
+              {o.paidAmount !== undefined && <Row label={<span className="flex items-center gap-1">{tx('المحصّل', 'Collected')}<InfoHint>{tx('ما دفعه العميل فعلًا. يختلف عن الإجمالي لأن الطلب عُدّل بعد الدفع.', 'What the customer actually paid. It differs from the total because the order was edited after payment.')}</InfoHint></span>} tone="muted"><Money v={m.collected} /></Row>}
+              {balanceOf(o) > 0 && <Row label={tx('بانتظار دفع الفرق', 'Difference to collect')} tone="amber"><Money v={balanceOf(o)} /></Row>}
+              {owed > 0 && <Row label={tx('فرق يُرد للعميل', 'Difference owed back')} tone="amber"><Money v={owed} /></Row>}
               {(o.pay === 'failed' || m.pay === 'cod_due') && <Row label={tx('المحصّل', 'Collected')} tone={m.pay === 'failed' ? 'red' : 'muted'}><Money v={0} /></Row>}
               {m.refunded > 0 && <Row label={tx('مسترد', 'Refunded')}><span className="inline-flex items-baseline">−<Money v={m.refunded} /></span></Row>}
               {m.refundPending > 0 && <Row label={tx('استرداد معلّق', 'Refund pending')} tone="amber"><span className="inline-flex items-baseline">−<Money v={m.refundPending} /></span></Row>}
@@ -338,6 +402,13 @@ export default function OrderDetail({ refId, route }: { refId: string; route: Ro
 
       {dialog === 'fulfil' && <FulfilModal order={o} onClose={closeDialog} />}
       {dialog === 'refund' && <RefundModal order={o} onClose={closeDialog} />}
+      {dialog === 'editRefund' && <EditRefundModal order={o} onClose={(msg) => { setDialog(null); if (msg) toast({ tone: owedBack(ordersStore.get().find((x) => x.ref === o.ref) ?? o) > 0 ? 'info' : 'ok', text: msg }); }} />}
+      {dialog === 'repeat' && (
+        <Modal title={tx('استبدال مسودة الطلب اليدوي؟', 'Replace the manual order draft?')} onClose={() => setDialog(null)}
+          footer={<><Button variant="secondary" onClick={() => { setDialog(null); navigate(ohref('new')); }}>{tx('افتح المسودة الحالية', 'Open the current draft')}</Button><Button onClick={() => { setDialog(null); repeatNow(); }}>{tx('استبدلها بهذا الطلب', 'Replace with this order')}</Button></>}>
+          <p className="text-sm text-muted">{tx('لديك مسودة طلب يدوي لم تُنشأ بعد. التكرار يستبدلها بعميل ومنتجات هذا الطلب.', 'You have a manual order draft not created yet. Repeating replaces it with this order’s customer and items.')}</p>
+        </Modal>
+      )}
       {dialog === 'contact' && <ContactModal o={o} onClose={closeDialog} />}
       {dialog === 'cancel' && <CancelModal o={o} onClose={closeDialog} />}
       {dialog === 'decline' && <DeclineCancelModal o={o} onClose={closeDialog} />}
@@ -441,6 +512,7 @@ function NextCard({ o, next, allowed, onDecline }: { o: Order; next: Next; allow
     inTransit: ['sky', <Truck className="size-5" />, tx('في الطريق مع الناقل', 'On its way with the carrier'), tx('سجّل التسليم إن كان الناقل غير مربوط.', 'Mark delivered if the carrier is not connected.')],
     delivered: ['green', <CheckCircle2 className="size-5" />, tx('سُلّم للعميل', 'Delivered'), tx('لا شيء مطلوب منك.', 'Nothing needed from you.')],
     digital: ['green', <CheckCircle2 className="size-5" />, tx('سُلّم رقميًا عند الدفع', 'Delivered digitally on payment'), tx('الأكواد وروابط التنزيل أُرسلت للعميل (محاكاة)؛ تجدها في رسائل الطلب. لا شحنة.', 'Codes and download links were sent to the customer (simulated); see the order’s messages. No shipment.')],
+    diffDue: ['amber', <Link2 className="size-5" />, tx('بانتظار دفع فرق التعديل', 'Awaiting the edit difference'), tx('أرسل رابط الفرق للعميل وجهّز بعد الدفع.', 'Send the difference link to the customer and fulfil once paid.')],
     scheduled: ['sky', <CalendarClock className="size-5" />, tx('مجدول: لا يحتاج شحنًا', 'Scheduled: no shipping needed'), tx('خدمة أو حجز يتم في موعده. الموعد في تفاصيل الطلب أدناه.', 'A service or booking that happens at its time. The date is in the order details below.')],
   };
   const [tone, icon, title, hint] = T[next.reason];
@@ -468,7 +540,7 @@ function Timeline({ o }: { o: Order }) {
   const carrier = (c?: LogEntry['carrier']) => (c ? CARRIERS[c].name[lang] : '');
   const logText = (e: LogEntry): [Tone, ReactNode] => {
     switch (e.kind) {
-      case 'created': return ['green', o.manual ? tx('أُنشئ الطلب يدويًا', 'Order created by hand') : tx('استُلم الطلب وتأكد الدفع', 'Order placed, payment confirmed')];
+      case 'created': return ['green', o.imported ? <>{tx('استُورد الطلب من ملف ', 'Order imported from file ')}<Ref>{o.imported.file}</Ref></> : o.manual ? tx('أُنشئ الطلب يدويًا', 'Order created by hand') : tx('استُلم الطلب وتأكد الدفع', 'Order placed, payment confirmed')];
       case 'payFailed': return o.payment?.method === 'bank' ? ['amber', tx('استُلم الطلب بانتظار التحويل البنكي', 'Order placed; awaiting the bank transfer')] : ['red', o.payment?.state === 'verifying' ? tx('استُلم الطلب والدفع بانتظار التحقق', 'Order placed; payment pending verification') : tx('استُلم الطلب وفشل الدفع لدى المزوّد', 'Order placed; payment failed at the provider')];
       case 'labelIssued': return ['sky', <>{tx('صدر ملصق الشحن', 'Shipping label issued')}{e.carrier && ` · ${carrier(e.carrier)}`} · <Ref>{e.ref}</Ref></>];
       case 'labelFailed': return ['red', <>{tx('لم يصدر الملصق: الناقل لم يستجب', 'Label not issued: carrier did not respond')} · <Ref>{e.ref}</Ref></>];
@@ -520,10 +592,16 @@ function Timeline({ o }: { o: Order }) {
       case 'subStatusSet': return ['brand', <>{tx('الحالة الفرعية: ', 'Sub-status: ')}{subTextOf(a.text)[lang]}</>];
       case 'subStatusCleared': return ['gray', a.role === 'system' ? <>{tx('انتهت الحالة الفرعية بتغيّر حالة الطلب: ', 'Sub-status ended as the order moved on: ')}{subTextOf(a.text)[lang]}</> : <>{tx('أُزيلت الحالة الفرعية ', 'Sub-status removed: ')}{subTextOf(a.text)[lang]}</>];
       case 'memberNotified': return ['gray', <>{tx('تنبيه داخلي لـ ', 'In-app alert to ')}{a.text}</>];
+      case 'orderEdited': { const ed = o.edits?.find((x) => x.id === a.ref); return ['brand', <>{tx('عُدّل الطلب', 'Order edited')}{ref}{ed && <span className="block text-xs text-muted">{ed.lines.map((l) => `${l.name[lang]} ${l.from}→${l.to}`).concat(ed.fields.map((f) => ({ shipping: tx('الشحن', 'shipping'), discount: tx('الخصم', 'discount'), address: tx('العنوان', 'address') })[f])).join(' · ')}{' · '}<span dir="ltr" className="inline-flex gap-1"><Money v={ed.before.total} /> → <Money v={ed.after.total} /></span>{ed.reason && ` · «${ed.reason}»`}</span>}</>]; }
+      case 'diffLinkCreated': return ['amber', <>{tx('أُنشئ رابط دفع الفرق ', 'Difference payment link created: ')}<Money v={a.amount ?? 0} />{ref}</>];
+      case 'diffLinkVoided': return ['gray', <>{tx('أُلغي رابط فرق سابق بعد تعديل جديد', 'An earlier difference link was voided by a new edit')}{ref}</>];
+      case 'diffPaid': return ['green', <>{tx('دفع العميل الفرق ', 'The customer paid the difference: ')}<Money v={a.amount ?? 0} />{ref}</>];
+      case 'repeatedFrom': return ['gray', <>{tx('أُنشئ بتكرار الطلب ', 'Created by repeating order ')}<a href={ohref(a.ref ?? '')} className="text-brand-700 hover:underline dark:text-brand-300"><Ref>#{a.ref}</Ref></a></>];
+      case 'imported': return ['gray', <>{tx('استُورد من ', 'Imported from ')}<Ref>{a.text}</Ref>{a.ref && <> · {tx('رقمه في الملف', 'file order')} <Ref>{a.ref}</Ref></>}</>];
     }
   };
   const noticeName = useNoticeName();
-  const SIM = new Set(['customerMessaged', 'labelVoidedOnly', 'labelIssued', 'labelFailed', 'partialFulfilled', 'refundRequested', 'refundConfirmed', 'refundFailed', 'slipPrinted', 'labelVoided', 'returnApproved', 'exchangeShipped']);
+  const SIM = new Set(['diffLinkCreated', 'diffPaid', 'customerMessaged', 'labelVoidedOnly', 'labelIssued', 'labelFailed', 'partialFulfilled', 'refundRequested', 'refundConfirmed', 'refundFailed', 'slipPrinted', 'labelVoided', 'returnApproved', 'exchangeShipped']);
   const list = entries(o, Date.now()).reverse();
   const shown = allRows ? list : list.slice(0, 12);
   const rules = rulesStore.use();

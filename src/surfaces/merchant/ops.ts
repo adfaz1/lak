@@ -21,7 +21,9 @@ export type OpKind =
   | 'exchangeReserved' | 'exchangeShipped' | 'exchangeCollect' | 'transferConfirmed'
   | 'customerMessaged' | 'payDueExtended' | 'labelVoidedOnly'
   /* Sub-statuses and operating rules (see the end of this file). */
-  | 'subStatusSet' | 'subStatusCleared' | 'memberNotified';
+  | 'subStatusSet' | 'subStatusCleared' | 'memberNotified'
+  /* Order edits, repeats and imports (dashboard/orders/edit-model.ts). */
+  | 'orderEdited' | 'diffLinkCreated' | 'diffLinkVoided' | 'diffPaid' | 'repeatedFrom' | 'imported';
 
 export interface Activity {
   kind: OpKind; at: number; actor: string; role: string;
@@ -72,7 +74,7 @@ export function payView(o: Order): PayView {
 /** Money actually taken: nothing for a failed, unverified, unpaid link or uncollected cash-on-delivery order. */
 export function collected(o: Order): number {
   const v = payView(o);
-  return v === 'paid' || v === 'cod_collected' || v === 'partially_refunded' || v === 'refunded' ? total(o) : 0;
+  return v === 'paid' || v === 'cod_collected' || v === 'partially_refunded' || v === 'refunded' ? (o.paidAmount ?? total(o)) : 0;
 }
 
 /** What can still go back to the customer: collected minus live refunds. Zero before money is taken. */

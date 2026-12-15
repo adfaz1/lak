@@ -117,7 +117,23 @@ export interface Fulfilment {
   voided?: boolean;
 }
 export type RefundStatus = 'pending' | 'confirmed' | 'failed';
-export interface Refund { id: string; amount: number; qty: number[]; shipping: number; restock: number[]; loc: LocId; reason: string; status: RefundStatus }
+export interface Refund {
+  id: string; amount: number; qty: number[]; shipping: number; restock: number[]; loc: LocId; reason: string; status: RefundStatus;
+  /** Returns an overpayment after an order edit (that edit's id): money only, never changes the order's payment state. */
+  edit?: string;
+}
+
+/** One edit of an order after creation (dashboard/orders/edit-model.ts). Totals VAT-inclusive, halalas. */
+export interface OrderEdit {
+  id: string; at: number; by: string; role: string; reason?: string;
+  before: { subtotal: number; discount: number; shipping: number; total: number };
+  after: { subtotal: number; discount: number; shipping: number; total: number };
+  /** Lines added, removed or changed (sku, quantity before → after), and other fields that changed. */
+  lines: { sku: string; name: L; from: number; to: number }[];
+  fields: ('shipping' | 'discount' | 'address')[];
+  /** Positive: the customer owes this; negative: the store owes it back; 0: even or not yet paid. */
+  balance: number;
+}
 
 export interface Order {
   ref: string;
@@ -143,6 +159,8 @@ export interface Order {
   /** Order-level discount from a coupon (halalas, VAT-inclusive). Absent on fixture orders. */
   discount?: number;
   coupon?: string;
+  /** Offers applied (marketing «Coupons & offers»): code, what each took off and the staff note in force. */
+  offers?: import('./growth').AppliedOffer[];
   /** How the shopper paid in the online store, and the provider's last word on it. */
   /** `bank` = bank transfer: until the merchant confirms it, its state is 'verifying' (awaiting transfer). */
   payment?: { method: 'card' | 'applepay' | 'bnpl' | 'cod' | 'bank'; state: 'paid' | 'declined' | 'verifying' | 'cod_due' | 'cod_collected' };
@@ -185,6 +203,17 @@ export interface Order {
   wholesale?: import('./wholesale').WholesaleMeta;
   /** Campaign tags the shopper arrived with (utm_source / utm_medium / utm_campaign). */
   utm?: { source: string; medium: string; campaign: string };
+  /* Order edits, repeats and imports (dashboard/orders/edit-model.ts, import-model.ts). All optional. */
+  /** What was actually collected when it differs from the total because the order was edited after payment. */
+  paidAmount?: number;
+  /** Simulated payment link for the difference an edit added (the order reads «awaiting the difference»). */
+  diffLink?: { id: string; amount: number; at: number; url: string; edit: string };
+  /** Each edit after creation: totals before/after and what changed, newest last. */
+  edits?: OrderEdit[];
+  /** Created from a CSV import (file name, row group key). */
+  imported?: { file: string; key: string; at: number };
+  /** Created by «repeat order» from this order ref. */
+  repeatOf?: string;
 }
 
 export const CARRIERS: Record<CarrierId, { name: L; price: number }> = {
@@ -440,7 +469,7 @@ export function fulfilPartial(o: Order, loc: LocId, picks: number[], carrierDown
 const live = (o: Order) => o.refunds.filter((r) => r.status !== 'failed');
 /** Refunds requested or confirmed. Pending refunds count, so a second request cannot exceed what was paid. */
 export const refundedTotal = (o: Order) => live(o).reduce((s, r) => s + r.amount, 0);
-export const refundable = (o: Order) => (o.pay === 'failed' ? 0 : total(o) - refundedTotal(o));
+export const refundable = (o: Order) => (o.pay === 'failed' ? 0 : (o.paidAmount ?? total(o)) - refundedTotal(o));
 export const refundedQty = (o: Order, idx: number) => live(o).reduce((s, r) => s + (r.qty[idx] ?? 0), 0);
 export const shippingRefunded = (o: Order) => live(o).some((r) => r.shipping > 0);
 export const canRefund = (o: Order) => o.pay !== 'failed' && refundable(o) > 0;
@@ -482,7 +511,8 @@ export function settleRefund(o: Order, id: string, ok: boolean): Order {
   const r = o.refunds.find((x) => x.id === id);
   if (!r || r.status !== 'pending') return o;
   const refunds = o.refunds.map((x) => (x.id === id ? { ...x, status: ok ? 'confirmed' as const : 'failed' as const } : x));
-  const confirmed = refunds.filter((x) => x.status === 'confirmed').reduce((s, x) => s + x.amount, 0);
+  // An edit's overpayment refund returns money only; the order itself is not refunded.
+  const confirmed = refunds.filter((x) => x.status === 'confirmed' && !x.edit).reduce((s, x) => s + x.amount, 0);
   const pay: Pay = confirmed === 0 ? o.pay : confirmed >= total(o) ? 'refunded' : 'partially_refunded';
   return { ...o, refunds, pay, log: [...o.log, { when: 'now', who: 'system', kind: ok ? 'refundConfirmed' : 'refundFailed', ref: id, amount: r.amount }] };
 }

@@ -63,12 +63,13 @@ export default function MethodsTab() {
                 <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-2 text-muted" aria-hidden="true"><I className="size-5" /></span>
                 <div className="min-w-0 flex-1 basis-52">
                   <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-fg">{m.name[lang]}<Badge>{CAT_LABEL[m.cat][lang]}</Badge>{c?.state === 'action_required' && <Badge tone="amber">{tx('الناقل يحتاج إجراءً', 'Carrier needs action')}</Badge>}</p>
-                  <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
-                    <span>{c ? c.name[lang] : tx('بدون ناقل', 'No carrier')}</span><span aria-hidden="true">·</span>
-                    <span>{m.price === null ? tx('سعر المنطقة', 'Zone rate') : m.price === 0 ? tx('مجاني', 'Free') : <Money v={m.price} />}</span><span aria-hidden="true">·</span>
-                    <span>{m.cat === 'sameday' ? tx(`قبل ${setup.sameDayCutoff}:00 يصل اليوم`, `Order by ${setup.sameDayCutoff}:00, arrives today`) : c ? days(c.eta[0], c.eta[1]) : tx('جاهز للاستلام', 'Ready for pickup')}</span><span aria-hidden="true">·</span>
-                    <span className="truncate">{where}</span>
-                  </p>
+                  {/* Each «·» sits in the gap before its item and the clipped wrapper hides the one that starts a line, so none dangles at 390. */}
+                  <div className="mt-1 overflow-hidden"><p className="-ms-3 flex flex-wrap items-center gap-y-1 text-[13px] text-muted">
+                    <span className="relative ms-3 before:absolute before:-start-2 before:content-['·'] before:text-subtle">{c ? c.name[lang] : tx('بدون ناقل', 'No carrier')}</span>
+                    <span className="relative ms-3 before:absolute before:-start-2 before:content-['·'] before:text-subtle">{m.price === null ? tx('سعر المنطقة', 'Zone rate') : m.price === 0 ? tx('مجاني', 'Free') : <Money v={m.price} />}</span>
+                    <span className="relative ms-3 before:absolute before:-start-2 before:content-['·'] before:text-subtle">{m.cat === 'sameday' ? tx(`قبل ${setup.sameDayCutoff}:00 يصل اليوم`, `Order by ${setup.sameDayCutoff}:00, arrives today`) : c ? days(c.eta[0], c.eta[1]) : tx('جاهز للاستلام', 'Ready for pickup')}</span>
+                    <span className="relative ms-3 min-w-0 max-w-full before:absolute before:-start-2 before:content-['·'] before:text-subtle"><span className="block truncate">{where}</span></span>
+                  </p></div>
                   <p className="mt-1.5 flex flex-wrap gap-1.5">
                     {m.cod && c?.cod ? <Badge tone="green">{tx('دفع عند الاستلام', 'COD')}</Badge> : <Badge>{tx('بلا دفع عند الاستلام', 'No COD')}</Badge>}
                     {m.freeOver !== null && <Badge tone="green">{tx('مجاني فوق ', 'Free over ')}<Money v={m.freeOver} /></Badge>}
@@ -96,11 +97,11 @@ export default function MethodsTab() {
                 <p className="mt-1 text-[13px] text-muted">
                   {c.countries.length ? c.countries.map((x) => COUNTRIES.find((k) => k.id === x)?.name[lang] ?? x).join(tx('، ', ', ')) : c.cities.includes('*') ? tx('كل مدن المملكة', 'All Saudi cities') : c.cities.map((x) => cityName(x)[lang]).join(tx('، ', ', '))}
                 </p>
-                <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[13px] text-muted">
-                  <span>{tx('من ', 'From ')}<Money v={c.price} /></span><span aria-hidden="true">·</span><span>{days(c.eta[0], c.eta[1])}</span>
-                  {c.cod && <><span aria-hidden="true">·</span><span>{tx('يحصّل نقدًا', 'Collects cash')}</span></>}
-                  {c.cold && <><span aria-hidden="true">·</span><span>{tx('مبرّد', 'Chilled')}</span></>}
-                </p>
+                <div className="mt-1 overflow-hidden"><p className="-ms-3 flex flex-wrap items-center text-[13px] text-muted">
+                  <span className="relative ms-3 before:absolute before:-start-2 before:content-['·'] before:text-subtle">{tx('من ', 'From ')}<Money v={c.price} /></span><span className="relative ms-3 before:absolute before:-start-2 before:content-['·'] before:text-subtle">{days(c.eta[0], c.eta[1])}</span>
+                  {c.cod && <span className="relative ms-3 before:absolute before:-start-2 before:content-['·'] before:text-subtle">{tx('يحصّل نقدًا', 'Collects cash')}</span>}
+                  {c.cold && <span className="relative ms-3 before:absolute before:-start-2 before:content-['·'] before:text-subtle">{tx('مبرّد', 'Chilled')}</span>}
+                </p></div>
               </div>
               {c.state === 'action_required' && <Button size="sm" variant="secondary" onClick={() => setReconnect(c.id)}>{tx('أعد الربط', 'Reconnect')}</Button>}
             </li>

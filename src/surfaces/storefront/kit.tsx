@@ -43,7 +43,9 @@ export function districtLabel(city: CityId | undefined, d: string, lang: Lang): 
   return CITIES.find((c) => c.id === city)?.districts.find((x) => x.en === d)?.[lang] ?? d;
 }
 
-export function variantLabel(_p: Product, color: ColorId | undefined, size: string | undefined, lang: Lang): string {
+export function variantLabel(p: Product, color: ColorId | undefined, size: string | undefined, lang: Lang): string {
+  // Free options: the variant's own label in the shopper's language.
+  if (p.options?.length) return p.variants.find((v) => v.size === size)?.label?.[lang] ?? size ?? '';
   return [color && colorInfo(color).name[lang], size && sizeLabel(size, lang)].filter(Boolean).join(' · ');
 }
 
@@ -152,7 +154,7 @@ export function Stepper({ value, max, onChange, label, onRemove, removeLabel, de
 /* ───────────── Money breakdown and coupon ───────────── */
 
 /** Every component of the total on its own line, VAT shown as contained in the total. */
-export function Breakdown({ totals, shippingLabel, shippingNote, coupon, shippingPending, volume = 0 }: { totals: Totals; shippingLabel?: string; shippingNote?: ReactNode; coupon?: string; shippingPending?: boolean; /** Part of the discount from quantity tiers (free app «volume»). */ volume?: number }) {
+export function Breakdown({ totals, shippingLabel, shippingNote, coupon, shippingPending, volume = 0, codWaived }: { totals: Totals; shippingLabel?: string; shippingNote?: ReactNode; coupon?: string; shippingPending?: boolean; /** Part of the discount from quantity tiers (free app «volume»). */ volume?: number; /** The cash-on-delivery fee an offer waived. */ codWaived?: { code: string; amount: number } }) {
   const { t, lang } = useS();
   const row = 'flex items-baseline justify-between gap-4';
   const vol = Math.min(volume, totals.discount);
@@ -171,6 +173,10 @@ export function Breakdown({ totals, shippingLabel, shippingNote, coupon, shippin
         <dd>{shippingPending ? <span className="text-muted">{t.shipLater}</span> : totals.shipping === 0 ? <span className="font-medium text-emerald-700 dark:text-emerald-400">{t.free}</span> : <Money v={totals.shipping} />}</dd></div>
       {shippingNote && <p className="text-xs text-muted">{shippingNote}</p>}
       {totals.codFee > 0 && <div className={row}><dt className="text-muted">{t.codFee}</dt><dd><Money v={totals.codFee} /></dd></div>}
+      {codWaived && codWaived.amount > 0 && totals.codFee === 0 && (
+        <div className={row} data-offer="cod"><dt className="text-muted">{t.codFee} · <bdi dir="ltr" className="font-medium">{codWaived.code}</bdi></dt>
+          <dd className="flex items-baseline gap-2"><s className="text-xs text-muted"><Money v={codWaived.amount} /></s><span className="font-medium text-emerald-700 dark:text-emerald-400">{t.free}</span></dd></div>
+      )}
       {!!totals.wrap && <div className={row} data-free-app="giftwrap"><dt className="text-muted">{lang === 'ar' ? 'تغليف هدية' : 'Gift wrap'}</dt><dd><Money v={totals.wrap} /></dd></div>}
       {!!totals.donation && <div className={row} data-free-app="roundup"><dt className="min-w-0 text-muted">{lang === 'ar' ? `تبرع لـ«${totals.donationTo ?? ''}»` : `Donation to “${totals.donationTo ?? ''}”`}</dt><dd><Money v={totals.donation} /></dd></div>}
       <div className={cn(row, 'border-t border-border pt-3 text-base')}><dt className="font-semibold">{t.total}</dt><dd className="text-lg font-bold"><Money v={totals.total} /></dd></div>
@@ -182,16 +188,22 @@ export function Breakdown({ totals, shippingLabel, shippingNote, coupon, shippin
 export function couponMessage(c: CouponResult, s: Ctx, products: Product[] = []): string {
   const { t, m, d, l } = s;
   switch (c.status) {
-    case 'valid': return c.freeShip ? `${t.cValid(c.code)} · ${t.cFreeShip}` : t.cValid(c.code);
+    case 'valid': return c.freeShip ? `${t.cValid(c.code)} · ${t.cFreeShip}` : c.codWaive ? `${t.cValid(c.code)} · ${s.lang === 'ar' ? 'رسوم الدفع عند الاستلام مجانًا إذا دفعت عند الاستلام' : 'no cash-on-delivery fee if you pay on delivery'}` : t.cValid(c.code);
     case 'not_found': return t.cNotFound;
     case 'inactive': return t.cInactive;
     case 'per_customer': return t.cPerCustomer;
     case 'expired': return t.cExpired(d(c.expired));
     case 'limit_reached': return t.cLimit;
     case 'not_eligible': {
-      if (c.reason !== 'category') return t.cMin(m(c.min), m(c.shortBy));
-      const cat = products.find((p) => p.cat === c.cat)?.catName;
-      return t.cCat(cat ? l(cat) : c.cat);
+      if (c.reason === 'channel' || c.reason === 'segment' || c.reason === 'qty') {
+        const ar = { channel: 'هذا الكود لا يُقبل في المتجر الإلكتروني', segment: 'هذا الكود لعملاء محددين من المتجر. سجّل دخولك إن كان لك حساب.', qty: 'أضف قطعًا أكثر من المنتجات المشمولة ليُطبَّق العرض' };
+        const en = { channel: 'This code is not accepted in the online store', segment: 'This code is for selected customers of the store. Sign in if you have an account.', qty: 'Add more of the included items for the offer to apply' };
+        return (s.lang === 'ar' ? ar : en)[c.reason];
+      }
+      if (c.reason === 'min_subtotal') return t.cMin(m(c.min), m(c.shortBy));
+      const catId = 'cat' in c ? c.cat : '';
+      const cat = products.find((p) => p.cat === catId)?.catName;
+      return cat || catId ? t.cCat(cat ? l(cat) : catId) : (s.lang === 'ar' ? 'لا منتجات مشمولة بهذا العرض في سلتك' : 'No items in your bag are included in this offer');
     }
   }
 }

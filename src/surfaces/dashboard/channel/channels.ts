@@ -37,6 +37,8 @@ export interface ChannelFacts {
   pos?: { openShifts: number; pins: number };
   wholesale?: { approved: number; listed: number };
   ads?: { connected: number; live: number };
+  /** Wave 1 (store): product feeds per platform (ads/feed). on = feed links answer; Optional for older callers. */
+  feed?: { on: boolean };
 }
 
 export function channelRows(f: ChannelFacts): ChannelRow[] {
@@ -57,10 +59,12 @@ export function channelRows(f: ChannelFacts): ChannelRow[] {
       state: !f.wholesale ? 'setup' : f.wholesale.approved ? 'live' : 'setup',
       decision: { ar: 'سوق «لك» للجملة بين المتاجر وباقته (المصدر متناقض) وعمولته غير معتمدة', en: 'LAK cross-store wholesale marketplace, its plan (source conflicts) and commission not approved' },
       needs: [{ ar: 'استضافة نموذج طلب الحساب في المتجر', en: 'Host the buyer application form on the storefront' }], href: { section: 'wholesale' }, products: f.wholesale?.listed },
-    { id: 'tiktok', name: { ar: 'كتالوج TikTok', en: 'TikTok catalogue' }, what: { ar: 'مزامنة المنتجات مع TikTok Shop', en: 'Sync products to TikTok Shop' }, build: 'notBuilt',
-      needs: [{ ar: 'اعتماد شريك من TikTok وربط حساب بتفويض', en: 'TikTok partner approval and account authorisation' }] },
-    { id: 'snapchat', name: { ar: 'كتالوج Snapchat', en: 'Snapchat catalogue' }, what: { ar: 'مزامنة المنتجات مع إعلانات Snapchat', en: 'Sync products to Snapchat ads' }, build: 'notBuilt',
-      needs: [{ ar: 'اعتماد شريك من Snap وربط حساب بتفويض', en: 'Snap partner approval and account authorisation' }] },
+    { id: 'tiktok', name: { ar: 'كتالوج TikTok', en: 'TikTok catalogue' }, what: { ar: 'منتجاتك في كتالوج TikTok عبر رابط خلاصة بلغته وعملته', en: 'Your products in the TikTok catalogue through a feed link in its language and currency' }, build: 'built',
+      state: f.feed?.on ? 'live' : 'setup',
+      needs: [{ ar: 'خادم «لك» العام ليجلب TikTok الرابط (الآن محاكاة)؛ متجر TikTok Shop يحتاج اعتماد شريك', en: 'LAK’s public server so TikTok can fetch the link (simulated now); TikTok Shop needs partner approval' }], href: { section: 'ads', path: 'feed?pf=tiktok' } },
+    { id: 'snapchat', name: { ar: 'كتالوج Snapchat', en: 'Snapchat catalogue' }, what: { ar: 'منتجاتك في كتالوج إعلانات Snapchat عبر رابط خلاصة', en: 'Your products in the Snapchat ads catalogue through a feed link' }, build: 'built',
+      state: f.feed?.on ? 'live' : 'setup',
+      needs: [{ ar: 'خادم «لك» العام ليجلب Snapchat الرابط (الآن محاكاة)', en: 'LAK’s public server so Snapchat can fetch the link (simulated now)' }], href: { section: 'ads', path: 'feed?pf=snap' } },
     { id: 'ads', name: { ar: 'الإعلانات', en: 'Ads' }, what: { ar: 'تتبع وحملات Google وTikTok وSnapchat وMeta وX من مكان واحد', en: 'Tracking and Google, TikTok, Snapchat, Meta and X campaigns in one place' }, build: 'built',
       state: !f.ads ? 'setup' : f.ads.live ? 'live' : 'setup',
       decision: { ar: 'رسوم «لك» لإدارة الحملات ورصيد الإعلانات غير محددة', en: 'LAK campaign-management fees and ad credit not set' },

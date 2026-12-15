@@ -161,7 +161,7 @@ function ActivityLog({ rows }: { rows: LogRow[] }) {
             <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 text-sm">
               <span className="font-semibold text-fg">{r.who}</span>
               <span className="text-muted">{act[r.act]}</span>
-              <span className="min-w-0 flex-1 truncate text-fg">{r.subject?.[lang] ?? kind[r.kind]}{r.subject ? ` · ${kind[r.kind]}` : ''}</span>
+              <span className="min-w-0 flex-1 truncate text-fg">{r.subject?.[lang] ?? kind[r.kind]}{r.subject && r.kind !== 'settlement' ? ` · ${kind[r.kind]}` : ''}</span>
               <span className="text-xs text-subtle tabular-nums">{time(r.at)}</span>
             </li>
           ))}
