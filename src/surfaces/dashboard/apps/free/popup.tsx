@@ -52,7 +52,7 @@ export default function PopupScreen({ id }: { id: FreeAppId }) {
     const n = Math.max(0, ...list.map((c) => Number(c.id.replace(/\D/g, '')) || 0)) + 1;
     const c = newCampaign(newType, `c${n}`, Math.min(99, Math.max(0, ...list.map((x) => x.priority)) + 1));
     const first = coupons.find((k) => showableCoupon(k, today));
-    setList([...list, { ...c, coupon: first?.code ?? '' }]);
+    setList([...list, { ...c, name: typeName[newType], coupon: first?.code ?? '' }]);
     select(c.id);
   };
   const del = () => { if (!sel) return; setList(list.filter((c) => c.id !== sel.id)); setConfirmDel(false); select(list.find((c) => c.id !== sel.id)?.id ?? ''); };

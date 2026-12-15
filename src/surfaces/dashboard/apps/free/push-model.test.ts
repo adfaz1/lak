@@ -18,6 +18,8 @@ describe('push settings and prompt', () => {
     expect(mayPrompt(PUSH_DEFAULTS, { ...v, seconds: 20 })).toBe(true);
     expect(mayPrompt(PUSH_DEFAULTS, { ...v, pages: 5, permission: 'denied' })).toBe(false);
     expect(mayPrompt(PUSH_DEFAULTS, { ...v, pages: 5, permission: 'unsupported' })).toBe(false);
+    expect(mayPrompt(PUSH_DEFAULTS, { ...v, pages: 5, permission: 'granted' })).toBe(true);
+    expect(mayPrompt(PUSH_DEFAULTS, { ...v, pages: 5, permission: 'granted', subscribed: true })).toBe(false);
     expect(mayPrompt(PUSH_DEFAULTS, { ...v, pages: 5, laterAt: NOW - 2 * D })).toBe(false);
     expect(mayPrompt(PUSH_DEFAULTS, { ...v, pages: 5, laterAt: NOW - 8 * D })).toBe(true);
   });

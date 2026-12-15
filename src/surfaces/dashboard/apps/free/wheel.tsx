@@ -63,7 +63,7 @@ export default function WheelScreen({ id }: { id: FreeAppId }) {
                   {PRIZE_KINDS.map((k) => <option key={k} value={k}>{kindName[k]}</option>)}
                 </Select>
               )}</Field>
-              {x.kind === 'percent' ? <Field label="٪" error={errs.includes('percent') && !(x.value >= 1 && x.value <= 90) ? E.percent : null}>{(p) => <NumInput {...p} value={x.value} onChange={(n) => setSlice(x.id, { value: n })} />}</Field>
+              {x.kind === 'percent' ? <Field label={tx('٪', '%')} error={errs.includes('percent') && !(x.value >= 1 && x.value <= 90) ? E.percent : null}>{(p) => <NumInput {...p} value={x.value} onChange={(n) => setSlice(x.id, { value: n })} />}</Field>
               : x.kind === 'fixed' ? <Field label={tx('ر.س', 'SAR')} error={errs.includes('fixed') && !(x.value >= 100 && x.value <= 100_000) ? E.fixed : null}>{(p) => <NumInput {...p} value={x.value / 100} onChange={(n) => setSlice(x.id, { value: Number.isFinite(n) ? n * 100 : Number.NaN })} />}</Field>
               : <p className="pb-2.5 text-sm text-muted">{sliceLabel(x, lang)}</p>}
               <Field label={tx('الوزن', 'Weight')}>{(p) => <NumInput {...p} value={x.weight} onChange={(n) => setSlice(x.id, { weight: n })} />}</Field>

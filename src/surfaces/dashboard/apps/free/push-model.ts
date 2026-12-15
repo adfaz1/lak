@@ -39,9 +39,10 @@ export function pushProblems(s: PushSettings): PushSettingsError[] {
 }
 
 export type Permission = 'granted' | 'denied' | 'default' | 'unsupported';
-/** The soft prompt asks only after engagement, never when the browser already answered, and not again soon after «Later». */
+/** The soft prompt asks only after engagement, never in a browser that blocks or lacks notifications, and not again soon after «Later». */
 export function mayPrompt(s: Pick<PushSettings, 'promptPages' | 'promptSec' | 'laterDays'>, v: { permission: Permission; subscribed: boolean; pages: number; seconds: number; laterAt?: number; now: number }): boolean {
-  if (v.permission !== 'default' || v.subscribed) return false;
+  // A browser that already allows the site (granted earlier) is still asked: subscribing needs the visitor's own yes.
+  if (v.permission === 'denied' || v.permission === 'unsupported' || v.subscribed) return false;
   if (v.laterAt !== undefined && v.now - v.laterAt < s.laterDays * 86_400_000) return false;
   return v.pages >= s.promptPages || v.seconds >= s.promptSec;
 }
