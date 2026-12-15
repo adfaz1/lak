@@ -161,11 +161,16 @@ function Drop({ kit, section, title, headingId, home, products }: SectionProps) 
   const timed = st.phase === 'soon' || st.phase === 'live';
   if (!items.length && !timed) return null;
   const Arrow = arrowOf(kit);
+  // «Next drop» is a claim: only with a real future start date, and only when the merchant kept the default title.
+  const d = meta.sections!.drop.defaults.heading;
+  // Drafts tried before this fix may still hold the old «Next drop» default text: treat it as the default too.
+  const isDefault = [d.ar, d.en, 'الإصدار القادم', 'Next drop'].includes(title.trim());
+  const heading = !isDefault ? title : st.phase === 'soon' ? kit.tx('الإصدار القادم', 'Next drop') : kit.l(d);
   return (
     <section aria-labelledby={headingId} className={cn(wrap, 'pt-[var(--sf-section)] sm:pt-[var(--sf-section-sm)]')} data-theme-section="madar-drop">
       <div className="flex flex-wrap items-end justify-between gap-6 border-b-2 border-fg pb-6">
         <div className="min-w-0">
-          <h2 id={headingId} className={cn(HEAD, 'text-[clamp(40px,8vw,88px)] leading-[0.95] text-fg [overflow-wrap:anywhere]')} dir="auto">{title}</h2>
+          <h2 id={headingId} className={cn(HEAD, 'text-[clamp(40px,8vw,88px)] leading-[0.95] text-fg [overflow-wrap:anywhere]')} dir="auto">{heading}</h2>
           {section.body && <p className="mt-3 max-w-lg text-muted" dir="auto">{section.body}</p>}
         </div>
         {timed && <Countdown kit={kit} at={st.at} soon={st.phase === 'soon'} />}

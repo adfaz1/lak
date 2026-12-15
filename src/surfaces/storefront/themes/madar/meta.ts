@@ -8,7 +8,7 @@ export default defineMeta({
   features: [
     { ar: 'رأس أسود ثابت وعنوان رئيسي بخط ضخم', en: 'A fixed black header and a huge headline on the cover' },
     { ar: 'شريط متحرك بنصك أو بأسماء فئاتك (يتوقف لمن يفضّل تقليل الحركة)', en: 'A moving strip with your words or your category names (still for reduced motion)' },
-    { ar: 'قسم «الإصدار القادم» بعدّاد تنازلي من تاريخ الإطلاق أو انتهاء العرض الذي تحدده، ومخفي بدونهما', en: '«Next drop» section with a countdown to the launch or offer end date you set, hidden without one' },
+    { ar: 'قسم «الإصدار»: عدّاد تنازلي وعنوان «الإصدار القادم» فقط عند تاريخ إطلاق أو انتهاء تحدده، وبدونهما يظهر كـ«الأحدث»', en: '«Drop» section: a countdown and the «Next drop» title only with a launch or end date you set; without one it shows as «Latest»' },
     { ar: 'بطاقات بإطار حاد وزر إضافة سريع للسلة عند عدم وجود خيارات', en: 'Hard-edged cards with a quick add-to-bag button when there is nothing to choose' },
     { ar: 'شريط «أضف للسلة» يبقى ظاهرًا أعلى صفحة المنتج بعد التمرير', en: 'An «Add to bag» bar that stays at the top of the product page as you scroll' },
     { ar: 'الأكثر مبيعًا والفئات بعناوين ضخمة وبلاطات بإطار', en: 'Best sellers and categories under huge headings, as framed tiles' },
@@ -41,10 +41,10 @@ export default defineMeta({
       defaults: { heading: { ar: 'الشريط المتحرك', en: 'Moving strip' } },
     },
     drop: {
-      name: { ar: 'الإصدار القادم', en: 'Next drop' },
+      name: { ar: 'الإصدار', en: 'Drop' },
       description: { ar: 'أحدث منتجاتك أو منتجات فئة أو مجموعة، مع عدّاد يظهر فقط إذا حددت تاريخ البدء أو الانتهاء', en: 'Your newest products, or a category or collection, with a countdown only when you set a start or end date' },
       fields: ['source', 'start', 'end', 'body', 'link', 'image'],
-      defaults: { heading: { ar: 'الإصدار القادم', en: 'Next drop' }, link: '/c/all' },
+      defaults: { heading: { ar: 'الأحدث', en: 'Latest' }, link: '/c/all' },
     },
   },
 });
