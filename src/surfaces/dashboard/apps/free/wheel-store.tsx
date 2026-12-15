@@ -133,7 +133,7 @@ export function WheelCard({ s, onClose, preview }: { s: WheelSettings; onClose?:
     ? tx(`أوافق على استلام العروض من ${store} على بريدي، ويمكنني إلغاء الاشتراك متى شئت.`, `I agree to receive offers from ${store} by email and can unsubscribe at any time.`)
     : tx(`أوافق على استلام العروض من ${store} برسائل الجوال، ويمكنني إيقافها متى شئت.`, `I agree to receive offers from ${store} by text message and can stop them at any time.`);
   return (
-    <div role="dialog" aria-modal={!preview} aria-label={s.headline[lang]} data-free-app="wheel"
+    <div role="dialog" aria-modal={!preview} aria-label={s.headline[lang]} data-free-app={preview ? undefined : 'wheel'}
       className={cn('w-full overflow-hidden border border-border bg-surface shadow-pop', preview ? 'rounded-2xl' : 'max-h-[94vh] overflow-y-auto rounded-t-3xl sm:max-w-md sm:rounded-2xl')}>
       <div className="flex items-start gap-3 px-5 pt-5">
         <h2 className="min-w-0 flex-1 text-lg font-bold leading-snug text-fg" dir="auto">{s.headline[lang]}</h2>

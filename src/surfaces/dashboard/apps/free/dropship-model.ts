@@ -280,7 +280,8 @@ export function draftProduct(g: NewGroup, id: string, base: Product): Product {
 
 /* ---------- Forwarding paid orders ---------- */
 
-export const forwardable = (o: Order) => o.pay === 'paid' && !o.cancelled;
+/** Paid and not cancelled; a bank transfer still being verified or a declined payment waits. Cash on delivery counts (the merchant ships it). */
+export const forwardable = (o: Order) => o.pay === 'paid' && !o.cancelled && o.payment?.state !== 'verifying' && o.payment?.state !== 'declined';
 /** Suppliers in an order (supplier id → its lines), from the order's lines that are linked. */
 export function supplierLines(o: Order, links: Record<string, Link>): Map<string, { item: Order['items'][number]; link: Link }[]> {
   const out = new Map<string, { item: Order['items'][number]; link: Link }[]>();

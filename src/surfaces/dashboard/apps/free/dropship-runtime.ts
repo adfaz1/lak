@@ -4,7 +4,7 @@
 import { locationsStore, logAction, ordersStore } from '../../../merchant/stores';
 import { freeAppsStore, isOn, saveAppSettings } from './registry';
 import { settingsOf } from './store-runtime';
-import { DROP_DEFAULTS, forwardOrder, type DropSettings } from './dropship-model';
+import { DROP_DEFAULTS, forwardOrder, forwardable, type DropSettings } from './dropship-model';
 
 type W = typeof globalThis & { __lakDropship?: boolean };
 if (!(globalThis as W).__lakDropship) {
@@ -18,8 +18,8 @@ if (!(globalThis as W).__lakDropship) {
       if (!isOn(apps, 'dropship')) return;
       const s = settingsOf<DropSettings>(apps, 'dropship', DROP_DEFAULTS);
       if (!s.autoForward || !Object.keys(s.links).length) return;
-      const was = new Map(before.map((o) => [o.ref, o.pay]));
-      const fresh = ordersStore.get().filter((o) => o.pay === 'paid' && !o.cancelled && was.get(o.ref) !== 'paid');
+      const was = new Map(before.map((o) => [o.ref, forwardable(o)]));
+      const fresh = ordersStore.get().filter((o) => forwardable(o) && !was.get(o.ref));
       if (!fresh.length) return;
       const loc = locationsStore.get().find((l) => l.isDefault)?.id ?? 'ryd';
       const at = new Date().toISOString();

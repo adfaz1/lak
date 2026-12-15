@@ -126,8 +126,8 @@ export default function WishlistScreen({ id }: { id: FreeAppId }) {
             <>
               <ToggleRow label={tx('عند نزول السعر', 'On a price drop')} checked={s.price} onChange={(v) => d.set({ price: v })} />
               {s.price && (
-                <label className="flex flex-wrap items-center gap-2 text-sm">{tx('بنسبة لا تقل عن', 'By at least')}
-                  <NumInput value={s.minDropPct} onChange={(n) => d.set({ minDropPct: n })} className="h-9 w-20" aria-invalid={errs.includes('pct') || undefined} />٪
+                <label className="flex items-center gap-2 text-sm">{tx('بنسبة لا تقل عن', 'By at least')}
+                  <span className="inline-flex w-24 items-center gap-1"><NumInput value={s.minDropPct} onChange={(n) => d.set({ minDropPct: n })} className="h-9" aria-invalid={errs.includes('pct') || undefined} />٪</span>
                 </label>
               )}
               {errs.includes('pct') && <p className="text-xs font-medium text-red-600 dark:text-red-400">{tx('من 1 إلى 90', 'From 1 to 90')}</p>}

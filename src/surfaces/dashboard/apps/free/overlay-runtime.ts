@@ -18,7 +18,7 @@ export interface OverlayVisit {
   /** Overlay id → what the visitor did (signed up, spun, revealed…): never shown again. */
   done: Record<string, string>;
 }
-export const overlayVisitStore = createStore.key('storefront.overlays')<OverlayVisit>(() => ({ pages: 0, lastPath: '', guard: { open: null, closedAt: 0 }, shownAt: {}, shownVisit: [], done: {} }));
+export const overlayVisitStore = createStore.key('storefront.overlays')<OverlayVisit>(() => ({ pages: 0, lastPath: '\u0000', guard: { open: null, closedAt: 0 }, shownAt: {}, shownVisit: [], done: {} }));
 
 /** Count a page view once per path change (several overlays call it; the first one counts). */
 export function notePage(path: string): void {

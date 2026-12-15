@@ -228,8 +228,8 @@ function ImportTab({ id, s }: { id: FreeAppId; s: DropSettings }) {
             </Stats>
             {sup.currency !== 'SAR' && <p className="text-xs text-muted">{tx(`سعر الصرف الذي حددته: ١ ${sup.currency} = ${sup.rate} ر.س`, `Your rate: 1 ${sup.currency} = ${sup.rate} SAR`)}</p>}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <Checkbox checked={st.errorsOnly} onChange={(v) => set({ errorsOnly: v })} label={tx('الأخطاء فقط', 'Errors only')} />
-              <Checkbox checked={st.reprice} onChange={(v) => set({ reprice: v })} label={tx('أعد تسعير المرتبطة بالقاعدة', 'Re-price linked products by the rule')} />
+              <label className="flex items-center gap-2 text-sm text-fg"><Checkbox checked={st.errorsOnly} onChange={(v) => set({ errorsOnly: v })} label={tx('الأخطاء فقط', 'Errors only')} /><span aria-hidden="true">{tx('الأخطاء فقط', 'Errors only')}</span></label>
+              <label className="flex items-center gap-2 text-sm text-fg"><Checkbox checked={st.reprice} onChange={(v) => set({ reprice: v })} label={tx('أعد تسعير المرتبطة بالقاعدة', 'Re-price linked products by the rule')} /><span aria-hidden="true">{tx('أعد تسعير المرتبطة بالقاعدة', 'Re-price linked products by the rule')}</span></label>
             </div>
             <div className="scrollbar-thin max-h-[28rem] overflow-auto rounded-xl border border-border">
               <table className="w-full min-w-[640px] text-sm" aria-label={tx('صفوف الملف', 'Sheet rows')}>
@@ -280,14 +280,14 @@ function PreviewRow({ r, errName }: { r: Row; errName: Record<RowError, string> 
 
 function Diff({ plan }: { plan: Plan }) {
   const tx = useTx();
-  const arrow = <span className="text-muted" aria-hidden="true">←</span>;
+  const arrow = <span className="text-muted" aria-hidden="true">{tx("←", "→")}</span>;
   return (
     <div className="space-y-2">
       <h3 className="text-sm font-semibold text-fg">{tx('ما سيتغير في المنتجات المرتبطة', 'What changes in linked products')}</h3>
       <ul className="divide-y divide-border rounded-xl border border-border text-sm" aria-label={tx('التغييرات', 'Changes')}>
         {plan.update.map((c) => (
           <li key={c.sku} className="flex flex-wrap items-center gap-x-5 gap-y-1 px-3 py-2" data-diff={c.sku}>
-            <span className="min-w-0 flex-1 truncate font-medium text-fg">{c.name} · <Ref>{c.sku}</Ref></span>
+            <span className="min-w-0 basis-full truncate font-medium text-fg sm:basis-auto sm:flex-1">{c.name} · <Ref>{c.sku}</Ref></span>
             {c.costBefore !== c.costAfter && <span className="flex items-center gap-1 text-xs">{tx('التكلفة', 'Cost')}: <Money v={c.costBefore} />{arrow}<Money v={c.costAfter} className="font-semibold" /></span>}
             {c.stockAfter !== null && c.stockAfter !== c.stockBefore && <span className="flex items-center gap-1 text-xs">{tx('المخزون', 'Stock')}: <span className="tabular-nums">{c.stockBefore ?? '—'}</span>{arrow}<span className="font-semibold tabular-nums">{c.stockAfter}</span></span>}
             {c.newPrice !== null && <span className="flex items-center gap-1 text-xs">{tx('السعر', 'Price')}: <Money v={c.price} />{arrow}<Money v={c.newPrice} className="font-semibold" /></span>}

@@ -81,7 +81,7 @@ export function CampaignCard({ c, onClose, onConvert, preview }: { c: PopupCampa
   const Icon = c.type === 'announce' ? Megaphone : c.type === 'signup' ? Gift : Ticket;
   const kicker = c.type === 'signup' ? tx(`خصم ${c.pct}٪`, `${c.pct}% off`) : c.type === 'announce' ? tx('إعلان', 'News') : cp ? offerText(cp, lang, m) : '';
   return (
-    <div role="dialog" aria-modal={!preview} aria-label={c.headline[lang]} data-free-app="popup" data-campaign={c.id}
+    <div role="dialog" aria-modal={!preview} aria-label={c.headline[lang]} data-free-app={preview ? undefined : 'popup'} data-campaign={c.id}
       className={cn('w-full overflow-hidden border border-border bg-surface shadow-pop', preview ? 'rounded-2xl' : 'max-h-[92vh] overflow-y-auto rounded-t-3xl sm:max-w-md sm:rounded-2xl')}>
       <div className="flex items-start gap-3 bg-brand-600/10 px-5 pb-4 pt-5">
         <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-600 text-white"><Icon className="size-5" aria-hidden="true" /></span>

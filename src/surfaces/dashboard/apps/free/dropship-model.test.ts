@@ -134,3 +134,12 @@ describe('forwarding paid orders', () => {
     expect(linkedMargin(links, [{ id: 'p50', price: 1725, variants: [] }])).toEqual({ count: 1, products: 1, avgPct: 50, below: 0 });
   });
 });
+
+describe('what counts as paid', () => {
+  it('bank transfer being verified waits; COD due counts', async () => {
+    const { forwardable } = await import('./dropship-model');
+    const o = { pay: 'paid', payment: { method: 'bank', state: 'verifying' } } as unknown as Order;
+    expect(forwardable(o)).toBe(false);
+    expect(forwardable({ ...o, payment: { method: 'cod', state: 'cod_due' } } as Order)).toBe(true);
+  });
+});
