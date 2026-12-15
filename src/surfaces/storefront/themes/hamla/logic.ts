@@ -79,5 +79,6 @@ export function split(ms: number): { d: number; h: number; m: number; s: number 
 export function fitColumns(n: number, max: number, min = 2): number {
   if (n <= max) return Math.max(1, n);
   const opts = Array.from({ length: max - min + 1 }, (_, i) => max - i);
-  return opts.find((c) => n % c === 0) ?? opts.reduce((a, c) => ((n % c) / c > (n % a) / a ? c : a));
+  const score = (c: number) => (n % c === 1 ? -1 : (n % c) / c);
+  return opts.find((c) => n % c === 0) ?? opts.reduce((a, c) => (score(c) > score(a) ? c : a));
 }
