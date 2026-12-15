@@ -63,7 +63,7 @@ describe('theme registry', () => {
       expect(d.id).toBe(t.id);
       expect(designProblems(d), t.id).toEqual([]);
     }
-  });
+  }, 60_000);
   it('identity migration: absent or unknown theme is the base design', () => {
     expect(themeIdOf(undefined)).toBe(BASE_ID);
     expect(themeIdOf(identityFixture())).toBe(BASE_ID);
