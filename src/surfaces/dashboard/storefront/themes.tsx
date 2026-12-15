@@ -46,11 +46,51 @@ function useSampleProduct(): string | undefined {
   return useMemo(() => (cat.find((p) => p.variants.length > 1 && p.variants.some((v) => v.stock > 0)) ?? cat[0])?.id, [cat]);
 }
 
+// Mini cards each run a full store in an iframe. Loading 24 at once starves the browser, so a mini frame mounts only
+// when its card is near the screen, and at most MINI_SLOTS load at the same time; the rest wait their turn.
+const MINI_SLOTS = 3;
+let miniBusy = 0;
+const miniWaiting: (() => void)[] = [];
+function takeMiniSlot(go: () => void): () => void {
+  let cancelled = false;
+  const run = () => { if (!cancelled) { miniBusy++; go(); } };
+  if (miniBusy < MINI_SLOTS) run(); else miniWaiting.push(run);
+  return () => { cancelled = true; const i = miniWaiting.indexOf(run); if (i >= 0) miniWaiting.splice(i, 1); };
+}
+function freeMiniSlot() {
+  miniBusy = Math.max(0, miniBusy - 1);
+  const next = miniWaiting.shift();
+  if (next) next();
+}
+
+/** Whether a mini frame may mount: near the screen and holding a load slot. Full previews mount at once. */
+function useMiniGate(mini: boolean | undefined, box: React.RefObject<HTMLDivElement | null>): [boolean, () => void] {
+  const [near, setNear] = useState(!mini);
+  const [go, setGo] = useState(!mini);
+  const held = useRef(false);
+  const done = () => { if (held.current) { held.current = false; freeMiniSlot(); } };
+  useEffect(() => {
+    if (!mini || near) return;
+    const el = box.current;
+    if (!el || typeof IntersectionObserver === 'undefined') { setNear(true); return; }
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { setNear(true); io.disconnect(); } }, { rootMargin: '300px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [mini, near, box]);
+  useEffect(() => {
+    if (!mini || !near || go) return;
+    return takeMiniSlot(() => { held.current = true; setGo(true); setTimeout(() => done(), 15000); });
+  }, [mini, near, go]);
+  useEffect(() => () => done(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  return [go, done];
+}
+
 /** The real storefront in an iframe at a true device width, scaled down to fit its box. */
 function Frame({ theme, device, page, mode, title, mini, height }: { theme: string; device: Device; page: PreviewPage; mode: Mode; title: string; mini?: boolean; height?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(0);
   const productId = useSampleProduct();
+  const [go, loaded] = useMiniGate(mini, box);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -64,8 +104,8 @@ function Frame({ theme, device, page, mode, title, mini, height }: { theme: stri
   const src = `${location.pathname}${location.search}${previewHref({ theme, source: 'theme', dark: mode === 'dark', page, productId })}`;
   return (
     <div ref={box} className={cn('relative w-full overflow-hidden bg-surface-2/50', !mini && 'rounded-xl border border-border')} style={{ height: scale ? vh * scale : mini ? 300 : 480 }}>
-      {scale > 0 ? (
-        <iframe key={src} src={src} title={title} loading="lazy" width={d.w} height={vh} tabIndex={mini ? -1 : undefined} aria-hidden={mini || undefined}
+      {scale > 0 && go ? (
+        <iframe key={src} src={src} title={title} onLoad={() => setTimeout(loaded, 1500)} width={d.w} height={vh} tabIndex={mini ? -1 : undefined} aria-hidden={mini || undefined}
           className={cn('absolute top-0 border-0 bg-surface', mini && 'pointer-events-none')}
           style={{ left: Math.max(0, (w - d.w * scale) / 2), transform: `scale(${scale})`, transformOrigin: 'top left' }} />
       ) : <Skeleton className="size-full" />}
