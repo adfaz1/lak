@@ -229,7 +229,8 @@ function ChartHero({ kit, section, title, headingId, home, products }: SectionPr
   const pool = home.featured(24).length ? home.featured(24) : products;
   const tries = tryables(kit, [...pool, ...products.filter((p) => !pool.includes(p))]).filter((p) => isFrame(frameFacts(p, kit.tryOn.available(p)).type)).slice(0, MAX_COMPARE);
   const photo = (l: P[]) => l.find((p) => kit.hasPhoto(p.id));
-  const lead = pic.product ?? photo(tries) ?? photo(pool) ?? tries[0] ?? home.featured(1)[0] ?? products[0];
+  // A frame leads whenever one can be tried on (drawn from its shape when it has no photo yet).
+  const lead = pic.product ?? photo(tries) ?? tries[0] ?? photo(pool) ?? home.featured(1)[0] ?? products[0];
   const words = section.body?.trim() || home.about;
   const Arrow = kit.dir === 'rtl' ? ArrowLeft : ArrowRight;
   const toFinder = (e: MouseEvent) => {
@@ -269,7 +270,7 @@ function ChartHero({ kit, section, title, headingId, home, products }: SectionPr
                   <li key={p.id}>
                     <button type="button" onClick={() => startCompare(kit, tries, p)} aria-label={`${kit.tryOn.label(p) ?? ''}: ${kit.l(p.name)}`}
                       className={cn('flex h-12 items-center gap-2 rounded-[var(--sf-radius-btn)] bg-surface-2 pe-3 ps-1 text-[13px] font-medium text-fg ring-1 ring-transparent hover:ring-fg', focus)}>
-                      <Photo p={p} variant="thumb" className="!aspect-square size-10 shrink-0 !rounded" />
+                      {kit.hasPhoto(p.id) ? <Photo p={p} variant="thumb" className="!aspect-square size-10 shrink-0 !rounded" /> : <span className="w-1" aria-hidden="true" />}
                       {(() => { const f = frameFacts(p, kit.tryOn.available(p)); return f.shape ? <><FrameGlyph shape={f.shape} className="h-4 w-10 text-brand-700 dark:text-brand-300" /><span>{SHAPE_NAMES[f.shape][kit.lang]}</span></> : <span className="max-w-[8rem] truncate" dir="auto">{kit.l(p.name)}</span>; })()}
                     </button>
                   </li>
@@ -282,7 +283,9 @@ function ChartHero({ kit, section, title, headingId, home, products }: SectionPr
           <div className="relative mx-auto w-full max-w-[300px] sm:max-w-[380px]">
             <div className="itar-dial relative aspect-square rounded-full p-5 sm:p-7">
               <a href={kit.href.product(lead.id)} aria-label={kit.l(lead.name)} className={cn('relative block overflow-hidden rounded-full bg-surface-2 ring-1 ring-border', focus)}>
-                {pic.src ? <img src={pic.src} alt="" className="aspect-square w-full object-cover" /> : <Photo p={lead} eager variant="hero" className="!aspect-square !rounded-full" />}
+                {pic.src ? <img src={pic.src} alt="" className="aspect-square w-full object-cover" />
+                  : kit.hasPhoto(lead.id) ? <Photo p={lead} eager variant="hero" className="!aspect-square !rounded-full" />
+                  : <DrawnFrame kit={kit} p={lead} />}
                 <span className="itar-cross pointer-events-none absolute inset-0" aria-hidden="true" />
               </a>
             </div>
@@ -297,6 +300,55 @@ function ChartHero({ kit, section, title, headingId, home, products }: SectionPr
           </div>
         )}
       </div>
+    </section>
+  );
+}
+
+/** No photo yet: the frame drawn from its real shape in its first colour (or the store's name of the product). */
+function DrawnFrame({ kit, p }: { kit: ThemeKit; p: P }) {
+  const f = frameFacts(p, kit.tryOn.available(p));
+  const sw = swatchesOf(p, kit.lang, kit.colors(p));
+  return (
+    <span className="grid aspect-square w-full place-items-center bg-[radial-gradient(circle_at_50%_40%,var(--surface)_0,var(--surface-2)_70%)]" data-itar-drawn="">
+      <span className="flex w-[72%] flex-col items-center gap-4">
+        {f.shape ? <FrameGlyph shape={f.shape} className="w-full text-fg" /> : <ScanFace className="size-16 text-muted" aria-hidden="true" />}
+        {f.shape && sw.length > 0 && (
+          <span className="flex gap-1.5" aria-hidden="true">{sw.slice(0, 4).map((x) => <span key={x.key} className="size-3.5 rounded-full ring-1 ring-black/20 dark:ring-white/40" style={{ background: x.hex }} />)}</span>
+        )}
+      </span>
+    </span>
+  );
+}
+
+/** Categories as even tiles: two per row on phones, four on wide screens, an uneven last row centred. */
+function CategoryTiles({ kit, title, headingId, categories, products }: SectionProps) {
+  const { cn, wrap, Photo } = kit.ui;
+  if (!categories.length) return null;
+  const cover = (id: string) => products.find((p) => p.cat === id && kit.hasPhoto(p.id));
+  const Arrow = kit.dir === 'rtl' ? ArrowLeft : ArrowRight;
+  return (
+    <section aria-labelledby={headingId} className={cn(wrap, SEC)} data-theme-section="itar-categories">
+      <div className="mb-6 flex items-end justify-between gap-3 border-b border-border pb-4">
+        <h2 id={headingId} className={H2}>{title}</h2>
+        <a href={kit.href.all()} className={cn('inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded text-sm font-semibold text-brand-700 underline-offset-4 hover:underline dark:text-brand-300', focus)}>{kit.t.viewAll}<Arrow className="size-4" aria-hidden="true" /></a>
+      </div>
+      <ul className="flex flex-wrap justify-center gap-3 sm:gap-4">
+        {categories.map((c) => {
+          const p = cover(c.id);
+          return (
+            <li key={c.id} className="w-[calc(50%-0.375rem)] sm:w-[calc(25%-0.75rem)]">
+              <a href={kit.href.category(c.id)} className={cn('group flex h-full items-center gap-3 rounded-[var(--sf-radius-card)] bg-surface p-2 ring-1 ring-border transition-shadow hover:ring-fg', focus)}>
+                {p ? <Photo p={p} variant="thumb" className="!aspect-square size-16 shrink-0 !rounded-[var(--sf-radius-image)] sm:size-20" />
+                  : <span aria-hidden="true" className="grid size-16 shrink-0 place-items-center rounded-[var(--sf-radius-image)] bg-surface-2 text-muted sm:size-20"><FrameGlyph shape="round" className="w-10" /></span>}
+                <span className="min-w-0">
+                  <span className="line-clamp-2 text-[14px] font-semibold leading-snug text-fg" dir="auto">{kit.l(c.name)}</span>
+                  <span className="mt-0.5 block text-[12px] tabular-nums text-muted">{kit.t.resultN(String(c.count))}</span>
+                </span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
@@ -773,7 +825,7 @@ export default defineTheme(meta, {
   ProductCard: LensCard,
   ProductGrid: FinderGrid,
   ProductPage: LabProductPage,
-  sections: { finder: FinderSection, compare: CompareSection, faces: FacesSection },
+  sections: { finder: FinderSection, compare: CompareSection, faces: FacesSection, categories: CategoryTiles },
   css: (S) => [
     // A measuring ruler under the header and above the footer: minor ticks every 6px, major every 60px.
     `${S} .itar-ruler{height:7px;background-image:linear-gradient(to right,var(--muted) 0 1px,transparent 1px),linear-gradient(to right,var(--border) 0 1px,transparent 1px);background-size:60px 7px,6px 4px;background-repeat:repeat-x;opacity:.9}`,

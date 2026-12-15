@@ -364,7 +364,10 @@ function MirrorCategories({ kit, title, headingId, categories, products }: Secti
             <li key={c.id} className="mirat-cat">
               <a href={kit.href.category(c.id)} className={cn('group flex items-center gap-3 rounded-[var(--sf-radius-card)] bg-surface p-2 pe-4 ring-1 ring-border transition-shadow hover:ring-fg/40', focus)}>
                 <span className="block w-16 shrink-0 overflow-hidden rounded-[999px_999px_14px_14px] bg-surface-2 sm:w-20">
-                  {p ? <Photo p={p} variant="thumb" className="!aspect-[4/5] !rounded-none" /> : <span className="grid aspect-[4/5] place-items-center" aria-hidden="true"><MirrorMark /></span>}
+                  {p ? <Photo p={p} variant="thumb" className="!aspect-[4/5] !rounded-none" /> : (() => {
+                    const hex = products.filter((x) => x.cat === c.id).map((x) => firstLive(shadesFor(kit, x))?.hex).find(Boolean);
+                    return hex ? <span className="mirat-sheen block aspect-[4/5]" style={{ background: hex }} aria-hidden="true" /> : <span className="grid aspect-[4/5] place-items-center" aria-hidden="true"><MirrorMark /></span>;
+                  })()}
                 </span>
                 <span className="min-w-0">
                   <span dir="auto" className="line-clamp-2 text-[15px] font-semibold leading-snug text-fg">{kit.l(c.name)}</span>
