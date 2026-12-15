@@ -11,7 +11,6 @@ import { settingsStore, themeStore } from '../merchant/stores';
 import { shopperView, type ShopperView } from '../dashboard/storefront/model';
 import { itemCount } from './domain';
 import { H1, WRAP, to, useS } from './kit';
-import { accountStore } from './state';
 import { useCart, useCategories, useConfig, useStoreContent } from './data';
 import { partnerRef, servedPage, socialLinks } from './bridge';
 import { recordPartnerVisit } from '../dashboard/marketing/affiliates-store';
@@ -38,15 +37,24 @@ import { servedPath, trace } from '../dashboard/storefront/redirects-model';
 // Store-facing free apps (dashboard → Apps → Free): each renders only when installed and on.
 import { StoreLiveChat } from '../dashboard/apps/free/livechat-store';
 import { StoreWelcomePopup } from '../dashboard/apps/free/popup-store';
+import { StoreWheel } from '../dashboard/apps/free/wheel-store';
+import { StorePush } from '../dashboard/apps/free/push-store';
 import { StoreBarTop } from '../dashboard/apps/free/bar-store';
 import { StoreHoursBar } from '../dashboard/apps/free/hours-store';
 import '../dashboard/apps/free/webhooks-runtime';
+import '../dashboard/apps/free/dropship-runtime';
 import { StoreWhatsApp, useLinkVisit } from '../dashboard/apps/free/integrations-store';
 import { CurrencyNote, CurrencyPicker } from '../dashboard/apps/free/currency-store';
 import { StoreMarketingLinks, marketingPage, useMarketingVisit } from '../dashboard/apps/free/marketing-store';
 import { CodConfirmPage } from '../dashboard/apps/free/checkout-store';
 import { CustomRequestLink, CustomRequestRoute } from '../dashboard/apps/free/customorder-store';
 import { ComparePage, StoreCompareTray } from '../dashboard/apps/free/compare-store';
+import { StoreFollow, StoreFollowRow, useFollowFooterOn } from '../dashboard/apps/free/follow-store';
+import { WishlistPage } from '../dashboard/apps/free/wishlist-store';
+import { useWishHref, useWishIds } from '../dashboard/apps/free/wishlist-hooks';
+import { StoreHeatmap } from '../dashboard/apps/free/heatmap-store';
+import { StoreTags } from '../dashboard/apps/free/tags-store';
+import { BranchesLink, BranchesPage } from '../dashboard/apps/free/locator-store';
 import '../../ds/lak.css';
 
 function readPref(key: string, fallback: string) { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } }
@@ -109,6 +117,8 @@ export default function Storefront({ route }: { route: Route }) {
       case 'lp': return b ? <LandingRoute key={b} slug={b} route={route} /> : <NotFound route={route} />;
       case 'blog': return b ? <BlogPostPage key={b} slug={b} /> : <BlogList route={route} />;
       case 'compare': return <ComparePage />;
+      case 'wishlist': return <WishlistPage />;
+      case 'branches': return <BranchesPage fallback={<NotFound route={route} />} />;
       default: return marketingPage(route) ?? <NotFound route={route} />;
     }
   })();
@@ -159,8 +169,13 @@ export default function Storefront({ route }: { route: Route }) {
         </div>
         {!closed && <StoreLiveChat />}
         {!closed && <StoreWhatsApp route={route} />}
+        {!closed && <StoreFollow route={route} />}
         {!closed && <StoreWelcomePopup route={route} />}
+        {!closed && <StoreWheel route={route} />}
+        {!closed && <StorePush route={route} />}
         {!closed && <StoreCompareTray page={a} />}
+        {!closed && <StoreHeatmap path={`/${route.path.join('/')}`} />}
+        <StoreTags path={`/${route.path.join('/')}`} />
         <ReviewPanel />
       </ToastProvider>
     </div>
@@ -244,7 +259,8 @@ function Header({ route, dark, setDark }: { route: Route; dark: boolean; setDark
   const { setLang } = useLang();
   const tx = useTx();
   const cart = useCart();
-  const acc = accountStore.use();
+  const wishN = useWishIds().length; // guest list when the «wishlist» free app is on and nobody is signed in
+  const wishHref = useWishHref();
   const cats = useCategories();
   const cfg = useConfig();
   const content = useStoreContent();
@@ -305,8 +321,8 @@ function Header({ route, dark, setDark }: { route: Route; dark: boolean; setDark
           <CurrencyPicker />
           <a href={to('/search')} aria-label={t.search} className="grid size-10 place-items-center rounded-xl text-fg hover:bg-surface-2 xl:hidden"><Search className="size-5" aria-hidden="true" /></a>
           <span className="hidden items-center lg:flex">{prefs}</span>
-          <a href={to('/account', { tab: 'wishlist' })} aria-label={`${t.wishlist}${acc.wishlist.length ? ` (${acc.wishlist.length})` : ''}`} className="relative hidden size-10 place-items-center rounded-xl text-fg hover:bg-surface-2 sm:grid">
-            <Heart className="size-5" aria-hidden="true" />{acc.wishlist.length > 0 && <span aria-hidden="true" className="absolute top-2 end-2 size-2 rounded-full bg-brand-600" />}
+          <a href={wishHref} aria-label={`${t.wishlist}${wishN ? ` (${wishN})` : ''}`} className="relative hidden size-10 place-items-center rounded-xl text-fg hover:bg-surface-2 sm:grid">
+            <Heart className="size-5" aria-hidden="true" />{wishN > 0 && <span aria-hidden="true" className="absolute top-2 end-2 size-2 rounded-full bg-brand-600" />}
           </a>
           <a href={to('/account')} aria-label={t.account} className="hidden size-10 place-items-center rounded-xl text-fg hover:bg-surface-2 sm:grid"><User className="size-5" aria-hidden="true" /></a>
           {bagLink}
@@ -330,7 +346,7 @@ function Header({ route, dark, setDark }: { route: Route; dark: boolean; setDark
           </nav>
           <ul className="space-y-1 border-t border-border pt-4 text-[15px]">
             <li><a href={to('/account')} className="flex h-11 items-center gap-3"><User className="size-5 text-muted" aria-hidden="true" />{t.account}</a></li>
-            <li><a href={to('/account', { tab: 'wishlist' })} className="flex h-11 items-center gap-3"><Heart className="size-5 text-muted" aria-hidden="true" />{t.wishlist}{acc.wishlist.length > 0 && <span className="text-sm text-muted tabular-nums">({acc.wishlist.length})</span>}</a></li>
+            <li><a href={wishHref} className="flex h-11 items-center gap-3"><Heart className="size-5 text-muted" aria-hidden="true" />{t.wishlist}{wishN > 0 && <span className="text-sm text-muted tabular-nums">({wishN})</span>}</a></li>
             <li><a href={to('/track')} className="flex h-11 items-center gap-3"><Search className="size-5 text-muted" aria-hidden="true" />{t.track}</a></li>
           </ul>
           <div className="flex gap-2 border-t border-border pt-4">
@@ -360,6 +376,8 @@ function Footer() {
   const cfg = useConfig();
   const content = useStoreContent();
   const social = socialLinks(settingsStore.use().store.social);
+  // Free app «follow»: its «Follow us» icons replace the plain social links.
+  const followRow = useFollowFooterOn();
   const col = 'space-y-2.5 text-sm';
   const a = 'text-muted hover:text-fg';
   return (
@@ -368,7 +386,8 @@ function Footer() {
         <div className="space-y-3">
           <p className="text-xl font-bold tracking-tight">{l(cfg.name)}</p>
           <p className="max-w-xs text-sm text-muted">{t.aboutBody(l(cfg.name))}</p>
-          {social.length > 0 && (
+          <StoreFollowRow />
+          {!followRow && social.length > 0 && (
             <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs" aria-label={tx('حساباتنا', 'Follow us')}>
               {social.map((x) => <li key={x.id}><a href={x.url} target="_blank" rel="noopener" className="font-medium text-muted underline-offset-2 hover:text-fg hover:underline">{SOCIAL_NAME[x.id]}</a></li>)}
             </ul>
@@ -388,6 +407,7 @@ function Footer() {
             <BlogLink cls={a} />
             <StoreMarketingLinks cls={a} />
             <CustomRequestLink className={a} />
+            <BranchesLink className={a} />
             <li className="text-xs leading-relaxed text-muted">{t.careHours}</li>
           </ul>
         </nav>

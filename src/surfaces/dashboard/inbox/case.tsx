@@ -34,6 +34,7 @@ import { caseContext, cannedFor, cannedVars, scriptMismatch, type CaseContext, t
 import { draftsStore, emptyDraft, saveCase, simStore, type ComposerDraft } from './state';
 import { PRIO_TONE, SlaChip, StatusBadge, TypeIcon, useInboxText } from './text';
 import { CouponModal, EscalateModal, ReplyModal, ReshipModal, addressFor, contactOf, maskAddr } from './modals';
+import { AibotSuggest } from '../apps/free/aibot-inbox';
 
 type Dlg = 'reply' | 'escalate' | 'coupon' | 'reship' | 'refund' | 'return' | null;
 
@@ -281,6 +282,7 @@ function Composer({ c, ctx, onPreview }: { c: Case; ctx: CaseContext; onPreview:
           error={tried && problem ? ({ empty: tx('اكتب نصًا', 'Write something'), long: tx('النص أطول من 1000 حرف', 'Longer than 1000 characters'), vars: tx('عبّئ المتغيرات بين { }', 'Fill in the {placeholders}') } as Record<string, string>)[problem] : null}>
           {(p) => <Textarea {...p} dir={d.mode === 'reply' ? (lang === 'ar' ? 'rtl' : 'ltr') : 'auto'} value={d.text} onChange={(e) => set({ text: e.target.value })} className={cn('min-h-28', d.mode === 'note' && 'border-amber-500/40 bg-amber-500/5')} />}
         </Field>
+        {d.mode === 'reply' && <AibotSuggest c={c} phone={contact.phone} onUse={(text, l) => set({ text, lang: l, channel: 'whatsapp', canned: undefined })} />}
         {d.mode === 'reply' && scriptMismatch(d.text, lang) && <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-300">{tx('النص بلغة غير لغة الرد المختارة.', 'The text is not in the chosen reply language.')}</p>}
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">

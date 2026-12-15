@@ -27,6 +27,7 @@ import { attributeLinkOrder } from '../dashboard/apps/free/integrations-state';
 import { addOnsFor, noteCheckoutApps, screenPlaced } from '../dashboard/apps/free/checkout-apps';
 import { attributeMarketingOrder } from '../dashboard/apps/free/marketing-state';
 import { appSettings, freeAppsStore, isOn } from '../dashboard/apps/free/registry';
+import { afterWishToggle, guestNow, guestWishStore, mergeGuestInto, toggleGuest } from '../dashboard/apps/free/wishlist-state';
 import { VOLUME_DEFAULTS, type VolumeSettings } from '../dashboard/apps/free/volume-model';
 import { GIFT_DEFAULTS, type GiftSettings } from '../dashboard/apps/free/freegift-model';
 import { appDeals, type Deals } from './bridge';
@@ -272,16 +273,21 @@ export function openCodCount(): number {
 }
 
 export function toggleWish(id: string): void {
-  const had = accountStore.get().wishlist.includes(id);
-  accountStore.set((a) => ({ ...a, wishlist: had ? a.wishlist.filter((x) => x !== id) : [...a.wishlist, id] }));
+  // Guest wishlist (free app «wishlist», on): a visitor who isn't signed in saves to their own list, merged at sign-in.
+  const guest = guestNow(accountStore.get().signedIn);
+  const had = guest ? guestWishStore.get().includes(id) : accountStore.get().wishlist.includes(id);
+  if (guest) toggleGuest(id);
+  else accountStore.set((a) => ({ ...a, wishlist: had ? a.wishlist.filter((x) => x !== id) : [...a.wishlist, id] }));
   // Wishlist demand for the merchant's reports (product id only, no shopper details).
   wishEventsStore.set((l) => addWish(l, id, had ? 'remove' : 'add', riyadhDate(Date.now())));
+  // Price-drop / back-in-stock alert for shoppers who opted in (no-op otherwise).
+  afterWishToggle(id, !had, () => { const p = liveCatalog().find((x) => x.id === id); return p && { price: Math.min(...p.variants.map((v) => v.price)), inStock: p.variants.some((v) => v.stock > 0) }; });
 }
 
 export function signIn(): void {
   const acc = accountStore.get();
   const def = acc.addresses.find((a) => a.id === acc.defaultId) ?? acc.addresses[0];
-  accountStore.set((a) => ({ ...a, signedIn: true }));
+  accountStore.set((a) => ({ ...a, signedIn: true, wishlist: mergeGuestInto(a.wishlist) }));
   checkoutStore.set((c) => ({
     ...c, mode: 'account', email: c.email || CUSTOMER.email,
     ...(def && !c.addr.street ? { savedId: def.id, addr: stripSaved(def) } : {}),

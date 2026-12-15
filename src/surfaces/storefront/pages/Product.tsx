@@ -9,8 +9,8 @@ import {
   addToCart, colorInfo, deliveryEstimate, findVariant, inStock, missingOptions, productById,
   stockLevel, type CityId, type ColorId,
 } from '../domain';
-import { Crumbs, H2, PANEL, Price, ProductPhoto, Stepper, Swatch, WRAP, sizeLabel, to, useS, variantLabel } from '../kit';
-import { accountStore, cartStore, toggleWish } from '../state';
+import { Crumbs, H2, PANEL, Price, Stepper, Swatch, WRAP, sizeLabel, to, useS, variantLabel } from '../kit';
+import { cartStore, toggleWish } from '../state';
 import { useCatalog, useCategories, useConfig } from '../data';
 import { deliverableCities, shipOptions } from '../bridge';
 import { locationsStore, notifyStore } from '../../merchant/stores';
@@ -32,6 +32,8 @@ import { StoreStickyBuy } from '../../dashboard/apps/free/stickybuy-store';
 import { StoreFitFinder } from '../../dashboard/apps/free/fitfinder-store';
 import { StoreBadgeInline } from '../../dashboard/apps/free/badges-store';
 import { StoreShipToday } from '../../dashboard/apps/free/shiptoday-store';
+import { StoreGallery } from '../../dashboard/apps/free/gallery-store';
+import { useWishIds } from '../../dashboard/apps/free/wishlist-hooks';
 import { StoreProductFaq } from '../../dashboard/apps/free/marketing-store';
 
 export default function ProductPage({ route, id }: { route: Route; id: string }) {
@@ -40,7 +42,7 @@ export default function ProductPage({ route, id }: { route: Route; id: string })
   const cats = useCategories();
   const cfg = useConfig();
   const cart = cartStore.use();
-  const acc = accountStore.use();
+  const wishIds = useWishIds(); // the guest's list when the «wishlist» free app is on; the account list otherwise
   const holidayPaused = useHolidayPause();
   const canOrder = shopperView(settingsStore.use().status) === 'open' && !holidayPaused;
   const p = productById(products, id);
@@ -74,7 +76,7 @@ export default function ProductPage({ route, id }: { route: Route; id: string })
   const variant = findVariant(p, color, size);
   const inBag = variant ? cart.lines.find((x) => x.vid === variant.id)?.qty ?? 0 : 0;
   const room = variant ? Math.max(0, variant.stock - inBag) : 0;
-  const wish = acc.wishlist.includes(p.id);
+  const wish = wishIds.includes(p.id);
   const cat = cats.find((c) => c.id === p.cat) ?? { id: p.cat, name: p.catName };
   const isPerfume = p.cat === 'fragrance';
   const cities = deliverableCities(cfg.zones);
@@ -124,7 +126,8 @@ export default function ProductPage({ route, id }: { route: Route; id: string })
       <Crumbs items={[{ label: t.home, href: to() }, { label: l(cat.name), href: to(`/c/${cat.id}`) }, { label: l(p.name) }]} />
       <div className="grid gap-8 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-14">
         <div className="md:sticky md:top-24 md:self-start">
-          <ProductPhoto p={p} color={color} variant="hero" eager className="-mx-4 rounded-none sm:mx-0 sm:rounded-3xl" />
+          {/* The store's photo; a gallery when «Images by colour» or «360° view» (free apps) is on. */}
+          <StoreGallery p={p} color={color} />
         </div>
 
         <div className="min-w-0 space-y-6">

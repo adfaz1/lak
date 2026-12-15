@@ -1,101 +1,126 @@
-// Welcome pop-up settings (`#/dashboard/apps/free/popup`): trigger, frequency, pages, welcome discount and contact
-// channel with explicit consent; a live preview of the card; results from sign-ups, codes and orders.
-import { Gift } from 'lucide-react';
+// Pop-up campaigns (`#/dashboard/apps/free/popup?c=<campaign>`): several pop-ups — sign-up, announcement, coupon reveal,
+// exit-intent offer — each with its content, display rules (trigger, pages, device, new/returning, bag value,
+// frequency), schedule and priority; only one shows at a time and never together with the prize wheel. Results per
+// campaign from this session's real store visits, sign-ups, coupon uses and orders.
+import { useState } from 'react';
+import { Gift, Megaphone, Plus, Ticket, Trash2, LogOut } from 'lucide-react';
 import { useLang } from '../../../../core/lang';
-import { link } from '../../../../core/router';
-import { Card, CardHeader, InfoHint, Money, Ref, Segmented, cn, useTx } from '../../../../ds/ui';
-import { Alert, Field, Input } from '../../../../ds/kit';
+import { link, replace, useRoute } from '../../../../core/router';
+import { Badge, Button, Card, CardHeader, InfoHint, Money, Ref, Segmented, cn, useTx } from '../../../../ds/ui';
+import { Alert, Field, Input, Modal, Select, Switch, Textarea } from '../../../../ds/kit';
 import { couponsStore, customersStore, ordersStore } from '../../../merchant/stores';
-import { POPUP_DEFAULTS, POPUP_PAGES, popupProblems, popupStats, type PopupError, type PopupPage, type PopupSettings } from './popup-model';
-import { PopupCard } from './popup-store';
+import { riyadhDate } from '../../../storefront/bridge';
+import { useS } from '../../../storefront/kit';
+import {
+  CAMPAIGN_TYPES, CONVERSION, campaignOrders, campaignProblems, campaignState, migratePopup, newCampaign, popupAppProblems, popupStats, rate, showableCoupon,
+  type CampaignError, type CampaignType, type PopupApp, type PopupCampaign,
+} from './popup-model';
+import { CampaignCard, offerText, popupCampaignLog } from './popup-store';
 import { AppLayout, AppSaveBar, NumInput, PreviewFrame, Results, useAppDraft } from './store-kit';
 import { storeAppsLog } from './store-runtime';
-import type { FreeAppId } from './registry';
+import { RulesEditor, usePageNames } from './overlay-ui';
+import { freeAppsStore, type FreeAppId } from './registry';
+
+const TYPE_ICON: Record<CampaignType, typeof Gift> = { signup: Gift, announce: Megaphone, coupon: Ticket, exit: LogOut };
 
 export default function PopupScreen({ id }: { id: FreeAppId }) {
   const tx = useTx();
   const { lang } = useLang();
-  const d = useAppDraft<PopupSettings>(id, POPUP_DEFAULTS, popupProblems);
-  const s = d.draft;
-  const errs = d.errs as PopupError[];
-  const log = storeAppsLog.use();
+  const { m } = useS();
+  const route = useRoute();
   const coupons = couponsStore.use();
   const orders = ordersStore.use();
   const customers = customersStore.use();
-  const st = popupStats(log.signups, coupons, orders);
-  const pageName: Record<PopupPage, string> = { home: tx('الرئيسية', 'Home'), listing: tx('الأقسام والبحث', 'Categories & search'), product: tx('صفحة المنتج', 'Product page'), cart: tx('الحقيبة', 'Bag'), content: tx('الصفحات والمدونة', 'Pages & blog') };
-  const errText: Record<PopupError, string> = {
-    delay: tx('التأخير من ٠ إلى ٣٠٠ ثانية', 'Delay 0–300 seconds'), scroll: tx('النسبة من ١٠ إلى ١٠٠', 'Scroll 10–100%'), cap: tx('من ٠ إلى ٣٦٥ يومًا', '0–365 days'),
-    pages: tx('اختر صفحة واحدة على الأقل', 'Choose at least one page'), pct: tx('الخصم من ١ إلى ٥٠٪', 'Discount 1–50%'), valid: tx('الصلاحية من ١ إلى ٩٠ يومًا', 'Validity 1–90 days'),
-    headline: tx('العنوان باللغتين (حتى ٨٠ حرفًا)', 'Headline in both languages (up to 80 characters)'),
+  const log = storeAppsLog.use();
+  const counts = popupCampaignLog.use();
+  const today = riyadhDate(Date.now());
+  const raw = freeAppsStore.use()[id]?.settings;
+  const d = useAppDraft<PopupApp>(id, migratePopup(raw), (a) => popupAppProblems(a, coupons, today));
+  const app = migratePopup(d.draft as unknown as Record<string, unknown>);
+  const list = app.campaigns;
+  const selId = route.query.get('c');
+  const sel = list.find((c) => c.id === selId) ?? list[0];
+  const select = (cid: string) => replace(link(`/dashboard/apps/free/${id}`, { c: cid }));
+  const [newType, setNewType] = useState<CampaignType>('announce');
+  const [confirmDel, setConfirmDel] = useState(false);
+  const pageNames = usePageNames();
+
+  const setList = (next: PopupCampaign[]) => d.set({ campaigns: next } as Partial<PopupApp>);
+  const patch = (cid: string, p: Partial<PopupCampaign>) => setList(list.map((c) => (c.id === cid ? { ...c, ...p } : c)));
+  const add = () => {
+    if (list.length >= 10) return;
+    const n = Math.max(0, ...list.map((c) => Number(c.id.replace(/\D/g, '')) || 0)) + 1;
+    const c = newCampaign(newType, `c${n}`, Math.min(99, Math.max(0, ...list.map((x) => x.priority)) + 1));
+    const first = coupons.find((k) => showableCoupon(k, today));
+    setList([...list, { ...c, coupon: first?.code ?? '' }]);
+    select(c.id);
   };
-  const err = (k: PopupError) => (errs.includes(k) ? errText[k] : null);
+  const del = () => { if (!sel) return; setList(list.filter((c) => c.id !== sel.id)); setConfirmDel(false); select(list.find((c) => c.id !== sel.id)?.id ?? ''); };
+
+  const typeName: Record<CampaignType, string> = { signup: tx('اشتراك بخصم', 'Sign-up with discount'), announce: tx('إعلان', 'Announcement'), coupon: tx('كشف كوبون', 'Coupon reveal'), exit: tx('عرض عند المغادرة', 'Exit-intent offer') };
+  const stateBadge = (c: PopupCampaign) => {
+    const s = campaignState(c, today);
+    return <Badge tone={s === 'live' ? 'green' : s === 'scheduled' ? 'sky' : 'gray'}>{{ live: tx('تعمل', 'Live'), paused: tx('موقوفة', 'Paused'), scheduled: tx('مجدولة', 'Scheduled'), ended: tx('انتهت', 'Ended') }[s]}</Badge>;
+  };
+  const st = popupStats(log.signups, coupons, orders);
+  const tot = list.reduce((a, c) => { const k = counts[c.id]; return { views: a.views + (k?.views ?? 0), closes: a.closes + (k?.closes ?? 0), conv: a.conv + (k?.conversions ?? 0) }; }, { views: 0, closes: 0, conv: 0 });
 
   const results = (
     <Results items={[
-      { label: tx('مرات الظهور', 'Views'), value: log.shown.popup ?? 0, sim: true },
+      { label: tx('مرات الظهور', 'Views'), value: tot.views, sim: true },
+      { label: tx('تحويلات', 'Conversions'), value: tot.conv, sim: true, hint: tx(`أُغلقت ${tot.closes} مرة دون تحويل`, `Closed ${tot.closes} times without converting`) },
       { label: tx('اشتراكات', 'Sign-ups'), value: st.signups, hint: tx(`${st.newCustomers} عميل جديد`, `${st.newCustomers} new customers`) },
-      { label: tx('أكواد استُخدمت', 'Codes used'), value: st.used },
-      { label: tx('مبيعات بالكود', 'Revenue with codes'), value: <Money v={st.revenue} />, hint: tx(`${st.orders} طلب مدفوع`, `${st.orders} paid orders`) },
+      { label: tx('مبيعات بأكواد الترحيب', 'Revenue with welcome codes'), value: <Money v={st.revenue} />, hint: tx(`${st.orders} طلب مدفوع`, `${st.orders} paid orders`) },
     ]} />
+  );
+
+  const campaignsCard = (
+    <Card aria-labelledby="pc-list">
+      <CardHeader id="pc-list" title={tx('الحملات', 'Campaigns')} hint={<InfoHint>{tx('تظهر نافذة واحدة فقط في كل مرة، والأولوية ١ أولًا. لا تظهر مع عجلة الجوائز معًا.', 'Only one pop-up at a time; priority 1 goes first. Never together with the prize wheel.')}</InfoHint>} />
+      <ul className="divide-y divide-border border-y border-border">
+        {list.map((c) => {
+          const k = counts[c.id];
+          const errs = campaignProblems(c, coupons, today);
+          const Icon = TYPE_ICON[c.type];
+          return (
+            <li key={c.id} className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3', sel?.id === c.id && 'bg-brand-600/5')}>
+              <Icon className="size-4 shrink-0 text-muted" aria-hidden="true" />
+              <button type="button" onClick={() => select(c.id)} aria-current={sel?.id === c.id || undefined} className="min-w-0 flex-1 text-start">
+                <span className="block truncate text-sm font-semibold text-fg">{c.name || tx('بلا اسم', 'Untitled')}</span>
+                <span className="block text-xs text-muted">{typeName[c.type]} · {tx('أولوية', 'Priority')} {c.priority} · {tx(`ظهرت ${k?.views ?? 0} · ${CONVERSION[c.type].ar} ${k?.conversions ?? 0} (${rate(k)}٪)`, `${k?.views ?? 0} views · ${k?.conversions ?? 0} ${CONVERSION[c.type].en.toLowerCase()} (${rate(k)}%)`)}</span>
+              </button>
+              {errs.length ? <Badge tone="red">{tx('تحتاج إكمال', 'Incomplete')}</Badge> : stateBadge(c)}
+              <Switch checked={c.active} onChange={(v) => patch(c.id, { active: v })} label={tx(`تشغيل «${c.name}»`, `“${c.name}” on`)} />
+            </li>
+          );
+        })}
+      </ul>
+      <div className="flex flex-wrap items-end gap-2 p-5">
+        <Field label={tx('حملة جديدة', 'New campaign')} className="min-w-0 flex-1">{(p) => <Select {...p} value={newType} onChange={(e) => setNewType(e.target.value as CampaignType)}>{CAMPAIGN_TYPES.map((t) => <option key={t} value={t}>{typeName[t]}</option>)}</Select>}</Field>
+        <Button variant="secondary" onClick={add} disabled={list.length >= 10}><Plus className="size-4" aria-hidden="true" />{tx('أضف', 'Add')}</Button>
+      </div>
+      {list.length >= 10 && <p className="px-5 pb-4 text-xs text-muted">{tx('الحد ١٠ حملات.', 'Up to 10 campaigns.')}</p>}
+    </Card>
   );
 
   const settings = (
     <>
-      <Card aria-labelledby="pp-when">
-        <CardHeader id="pp-when" title={tx('متى تظهر', 'When it shows')} />
-        <div className="space-y-4 px-5 pb-5">
-          <Segmented label={tx('المُشغِّل', 'Trigger')} value={s.trigger} onChange={(v) => d.set({ trigger: v })}
-            options={[{ value: 'delay', label: tx('بعد مدة', 'After a delay') }, { value: 'exit', label: tx('عند المغادرة', 'Exit intent') }, { value: 'scroll', label: tx('بعد التمرير', 'After scrolling') }]} />
-          {s.trigger === 'exit' && <p className="text-xs text-muted">{tx('على الكمبيوتر فقط. في الجوال تظهر بعد تمرير ٥٠٪.', 'Desktop only. On phones it shows after 50% scroll.')}</p>}
-          <div className="grid gap-3 sm:grid-cols-2">
-            {s.trigger === 'delay' && <Field label={tx('التأخير (ثوانٍ)', 'Delay (seconds)')} error={err('delay')}>{(p) => <NumInput {...p} value={s.delaySec} onChange={(n) => d.set({ delaySec: n })} />}</Field>}
-            {s.trigger === 'scroll' && <Field label={tx('نسبة التمرير ٪', 'Scroll depth %')} error={err('scroll')}>{(p) => <NumInput {...p} value={s.scrollPct} onChange={(n) => d.set({ scrollPct: n })} />}</Field>}
-            <Field label={<>{tx('تظهر للزائر مرة كل (أيام)', 'Show a visitor once every (days)')}<InfoHint>{tx('٠ = مرة في كل زيارة. لا تظهر لمن اشترك.', '0 = once per visit. Never shown to someone who signed up.')}</InfoHint></>} error={err('cap')}>{(p) => <NumInput {...p} value={s.capDays} onChange={(n) => d.set({ capDays: n })} />}</Field>
-          </div>
-          <fieldset>
-            <legend className="mb-2 text-[13px] font-semibold text-fg">{tx('الصفحات', 'Pages')} <InfoHint>{tx('لا تظهر أبدًا في الدفع وصفحات الطلب والحساب.', 'Never on checkout, order or account pages.')}</InfoHint></legend>
-            <div className="flex flex-wrap gap-2">
-              {POPUP_PAGES.map((pg) => {
-                const on = s.pages.includes(pg);
-                return <button key={pg} type="button" aria-pressed={on} onClick={() => d.set({ pages: on ? s.pages.filter((x) => x !== pg) : [...s.pages, pg] })}
-                  className={cn('h-9 rounded-xl border px-3 text-[13px] font-semibold', on ? 'border-brand-600 bg-brand-600 text-white' : 'border-border bg-surface text-muted hover:text-fg')}>{pageName[pg]}</button>;
-              })}
-            </div>
-            {err('pages') && <p className="mt-1.5 text-xs font-medium text-red-600 dark:text-red-400">{err('pages')}</p>}
-          </fieldset>
-        </div>
-      </Card>
-      <Card aria-labelledby="pp-offer">
-        <CardHeader id="pp-offer" title={tx('العرض والتواصل', 'Offer & contact')} hint={<InfoHint>{tx('كل مشترك يحصل على كود خاص لمرة واحدة، ويُضاف للعملاء مع موافقته.', 'Each sign-up gets its own single-use code and is added to customers with their consent.')}</InfoHint>} />
-        <div className="space-y-4 px-5 pb-5">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Field label={tx('الخصم ٪', 'Discount %')} error={err('pct')}>{(p) => <NumInput {...p} value={s.pct} onChange={(n) => d.set({ pct: n })} />}</Field>
-            <Field label={tx('صالح (أيام)', 'Valid (days)')} error={err('valid')}>{(p) => <NumInput {...p} value={s.validDays} onChange={(n) => d.set({ validDays: n })} />}</Field>
-            <Field label={tx('حد أدنى (ر.س)', 'Min. spend (SAR)')} optional>{(p) => <NumInput {...p} value={Math.round(s.minSpend / 100)} onChange={(n) => d.set({ minSpend: Number.isFinite(n) ? n * 100 : 0 })} />}</Field>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-[13px] font-semibold text-fg">{tx('يطلب من الزائر', 'Ask the visitor for')}</span>
-            <Segmented label={tx('قناة التواصل', 'Contact channel')} value={s.channel} onChange={(v) => d.set({ channel: v })} options={[{ value: 'email', label: tx('البريد', 'Email') }, { value: 'mobile', label: tx('الجوال', 'Mobile') }]} />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={tx('العنوان بالعربية', 'Headline (Arabic)')} error={errs.includes('headline') && !s.headline.ar.trim() ? err('headline') : null}>{(p) => <Input {...p} dir="rtl" value={s.headline.ar} onChange={(e) => d.set({ headline: { ...s.headline, ar: e.target.value } })} />}</Field>
-            <Field label={tx('العنوان بالإنجليزية', 'Headline (English)')} error={errs.includes('headline') && !s.headline.en.trim() ? err('headline') : null}>{(p) => <Input {...p} dir="ltr" value={s.headline.en} onChange={(e) => d.set({ headline: { ...s.headline, en: e.target.value } })} />}</Field>
-          </div>
-          <Alert tone="info">{tx('مربع الموافقة غير محدد مسبقًا، ولا يُعطى الكود دونه.', 'The consent box is never pre-ticked, and no code is given without it.')}</Alert>
-        </div>
-      </Card>
+      {campaignsCard}
+      {sel ? <Editor key={sel.id} c={sel} patch={(p) => patch(sel.id, p)} typeName={typeName[sel.type]} onDelete={() => setConfirmDel(true)} today={today} /> : (
+        <Card className="p-5 text-sm text-muted">{tx('لا حملات. أضف حملة من الأعلى.', 'No campaigns. Add one above.')}</Card>
+      )}
       <Card aria-labelledby="pp-list">
-        <CardHeader id="pp-list" title={tx('آخر المشتركين', 'Latest sign-ups')} />
+        <CardHeader id="pp-list" title={tx('آخر المشتركين', 'Latest sign-ups')} hint={<InfoHint>{tx('يُضافون لقائمة العملاء مع موافقتهم، وهي نفس القائمة التي تجمع لها عجلة الجوائز.', 'Added to your customers with their consent — the same list the prize wheel collects to.')}</InfoHint>} />
         {log.signups.length ? (
           <ul className="divide-y divide-border px-5 pb-3">
             {[...log.signups].reverse().slice(0, 6).map((x) => {
               const c = customers.find((k) => k.id === x.customerId);
               const cp = coupons.find((k) => k.code === x.code);
+              const from = list.find((k) => k.id === (x.campaign ?? 'welcome'));
               return (
                 <li key={x.code} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3 text-sm">
                   <a className="min-w-0 flex-1 truncate font-medium text-fg hover:underline" href={link(`/dashboard/customers/${x.customerId}`)}>{c?.name[lang] ?? x.customerId}</a>
-                  <span className="text-xs text-muted">{x.channel === 'email' ? tx('بريد ✓ موافق', 'Email ✓ consented') : tx('جوال ✓ موافق', 'Mobile ✓ consented')}</span>
+                  <span className="text-xs text-muted">{from?.name ?? '—'} · {x.channel === 'email' ? tx('بريد ✓ موافق', 'Email ✓ consented') : tx('جوال ✓ موافق', 'Mobile ✓ consented')}</span>
                   <span className="text-xs"><Ref>{x.code}</Ref> · {cp && cp.used > 0 ? tx('مستخدم', 'Used') : tx('لم يُستخدم', 'Not used')}</span>
                 </li>
               );
@@ -106,16 +131,103 @@ export default function PopupScreen({ id }: { id: FreeAppId }) {
     </>
   );
 
+  const selOrders = sel ? campaignOrders(sel, log.signups, orders) : null;
   const preview = (
-    <PreviewFrame page={pageName[s.pages[0] ?? 'home']} note={tx('معاينة فقط؛ لا يُنشأ كود منها.', 'Preview only; no code is created from it.')}>
-      <div className="grid min-h-72 place-items-center rounded-lg bg-black/30 p-3"><div className="w-full max-w-sm"><PopupCard s={s} preview /></div></div>
+    <PreviewFrame page={sel ? pageNames[sel.rules.pages[0] ?? 'home'] : undefined} note={tx('معاينة فقط؛ لا يُنشأ كود ولا يُحسب ظهور منها.', 'Preview only; no code is created and nothing is counted.')}>
+      {sel ? (
+        <div className="space-y-3">
+          <div className="grid min-h-72 place-items-center rounded-lg bg-black/30 p-3"><div className="w-full max-w-sm"><CampaignCard c={sel} preview onClose={() => undefined} /></div></div>
+          {selOrders && <p className="text-xs text-muted">{sel.type === 'signup'
+            ? tx(`طلبات مدفوعة بأكواد هذه الحملة: ${selOrders.orders} (${m(selOrders.revenue)})`, `Paid orders with this campaign’s codes: ${selOrders.orders} (${m(selOrders.revenue)})`)
+            : sel.coupon ? tx(`طلبات مدفوعة بالكود ${sel.coupon} من أي مصدر: ${selOrders.orders} (${m(selOrders.revenue)})`, `Paid orders with ${sel.coupon} from any source: ${selOrders.orders} (${m(selOrders.revenue)})`) : null}</p>}
+        </div>
+      ) : null}
     </PreviewFrame>
   );
 
+  const firstErr = d.errs[0];
+  const errCampaign = firstErr && list.find((c) => firstErr.startsWith(`${c.id}:`));
   return (
     <>
       <AppLayout results={results} settings={settings} preview={preview} />
-      <AppSaveBar d={d} error={errs.length ? errText[errs[0]] : undefined} />
+      <AppSaveBar d={d} error={firstErr === '*:count' ? tx('الحد ١٠ حملات', 'Up to 10 campaigns') : errCampaign ? tx(`أكمل حملة «${errCampaign.name || '—'}»`, `Complete the “${errCampaign.name || '—'}” campaign`) : undefined} />
+      {confirmDel && sel && (
+        <Modal title={tx(`حذف حملة «${sel.name}»؟`, `Delete the “${sel.name}” campaign?`)} onClose={() => setConfirmDel(false)}
+          footer={<><Button variant="secondary" onClick={() => setConfirmDel(false)}>{tx('إلغاء', 'Cancel')}</Button><Button variant="danger" onClick={del}><Trash2 className="size-4" aria-hidden="true" />{tx('احذف', 'Delete')}</Button></>}>
+          <p className="text-sm text-muted">{tx('تتوقف عن الظهور بعد الحفظ. المشتركون والأكواد التي أعطتها تبقى.', 'It stops showing once you save. Sign-ups and codes it gave stay.')}</p>
+        </Modal>
+      )}
     </>
+  );
+}
+
+function Editor({ c, patch, typeName, onDelete, today }: { c: PopupCampaign; patch: (p: Partial<PopupCampaign>) => void; typeName: string; onDelete: () => void; today: string }) {
+  const tx = useTx();
+  const { lang } = useLang();
+  const { m } = useS();
+  const coupons = couponsStore.use();
+  const errs = campaignProblems(c, coupons, today);
+  const E: Partial<Record<CampaignError, string>> = {
+    name: tx('اسم داخلي حتى ٤٠ حرفًا', 'An internal name up to 40 characters'), headline: tx('العنوان باللغتين (حتى ٨٠ حرفًا)', 'Headline in both languages (up to 80 characters)'),
+    body: tx('النص حتى ٢٠٠ حرف', 'Text up to 200 characters'), pct: tx('الخصم من ١ إلى ٥٠٪', 'Discount 1–50%'), valid: tx('الصلاحية من ١ إلى ٩٠ يومًا', 'Validity 1–90 days'),
+    coupon: tx('اختر كوبونًا فعّالًا من كوبوناتك', 'Choose one of your active coupons'), link: tx('رابط داخل المتجر يبدأ بـ /', 'A store link starting with /'),
+    cta: tx('نص الزر باللغتين (حتى ٣٠ حرفًا)', 'Button text in both languages (up to 30 characters)'), dates: tx('تاريخ النهاية بعد البداية', 'The end date must be after the start'), priority: tx('الأولوية من ١ إلى ٩٩', 'Priority 1–99'),
+  };
+  const err = (k: CampaignError) => (errs.includes(k) ? E[k] ?? null : null);
+  const usable = coupons.filter((k) => showableCoupon(k, today));
+  return (
+    <Card aria-labelledby="pc-edit">
+      <CardHeader id="pc-edit" title={tx(`تعديل: ${c.name || '—'}`, `Edit: ${c.name || '—'}`)} hint={<Badge tone="brand">{typeName}</Badge>} />
+      <div className="space-y-5 px-5 pb-5">
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_120px]">
+          <Field label={tx('اسم الحملة (داخلي)', 'Campaign name (internal)')} error={err('name')}>{(p) => <Input {...p} value={c.name} onChange={(e) => patch({ name: e.target.value })} />}</Field>
+          <Field label={<>{tx('الأولوية', 'Priority')}<InfoHint>{tx('١ تظهر أولًا عند اجتماع أكثر من نافذة.', '1 shows first when several are due.')}</InfoHint></>} error={err('priority')}>{(p) => <NumInput {...p} value={c.priority} onChange={(n) => patch({ priority: n })} />}</Field>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={tx('العنوان بالعربية', 'Headline (Arabic)')} error={errs.includes('headline') && !c.headline.ar.trim() ? err('headline') : null}>{(p) => <Input {...p} dir="rtl" value={c.headline.ar} onChange={(e) => patch({ headline: { ...c.headline, ar: e.target.value } })} />}</Field>
+          <Field label={tx('العنوان بالإنجليزية', 'Headline (English)')} error={errs.includes('headline') && !c.headline.en.trim() ? err('headline') : null}>{(p) => <Input {...p} dir="ltr" value={c.headline.en} onChange={(e) => patch({ headline: { ...c.headline, en: e.target.value } })} />}</Field>
+          <Field label={tx('نص بالعربية', 'Text (Arabic)')} optional error={err('body')}>{(p) => <Textarea {...p} dir="rtl" rows={2} className="min-h-16" value={c.body.ar} onChange={(e) => patch({ body: { ...c.body, ar: e.target.value } })} />}</Field>
+          <Field label={tx('نص بالإنجليزية', 'Text (English)')} optional>{(p) => <Textarea {...p} dir="ltr" rows={2} className="min-h-16" value={c.body.en} onChange={(e) => patch({ body: { ...c.body, en: e.target.value } })} />}</Field>
+        </div>
+        {c.type === 'signup' && (
+          <div className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label={tx('الخصم ٪', 'Discount %')} error={err('pct')}>{(p) => <NumInput {...p} value={c.pct} onChange={(n) => patch({ pct: n })} />}</Field>
+              <Field label={tx('صالح (أيام)', 'Valid (days)')} error={err('valid')}>{(p) => <NumInput {...p} value={c.validDays} onChange={(n) => patch({ validDays: n })} />}</Field>
+              <Field label={tx('حد أدنى (ر.س)', 'Min. spend (SAR)')} optional>{(p) => <NumInput {...p} value={Math.round(c.minSpend / 100)} onChange={(n) => patch({ minSpend: Number.isFinite(n) ? n * 100 : 0 })} />}</Field>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-[13px] font-semibold text-fg">{tx('يطلب من الزائر', 'Ask the visitor for')}</span>
+              <Segmented label={tx('قناة التواصل', 'Contact channel')} value={c.channel} onChange={(v) => patch({ channel: v })} options={[{ value: 'email', label: tx('البريد', 'Email') }, { value: 'mobile', label: tx('الجوال', 'Mobile') }]} />
+            </div>
+            <Alert tone="info">{tx('كل مشترك يحصل على كود خاص لمرة واحدة. مربع الموافقة غير محدد مسبقًا، ولا يُعطى الكود دونه.', 'Each sign-up gets its own single-use code. The consent box is never pre-ticked, and no code is given without it.')}</Alert>
+          </div>
+        )}
+        {(c.type === 'coupon' || c.type === 'exit') && (
+          <Field label={<>{tx('الكوبون المعروض', 'Coupon shown')}<InfoHint>{tx('من كوبوناتك الفعّالة في «التسويق». الكود نفسه يعمل في الدفع.', 'From your active coupons in Marketing. The same code works at checkout.')}</InfoHint></>} error={err('coupon')}
+            hint={<a className="font-semibold text-brand-700 hover:underline dark:text-brand-300" href={link('/dashboard/marketing', { tab: 'coupons' })}>{tx('أنشئ كوبونًا', 'Create a coupon')}</a>}>
+            {(p) => <Select {...p} value={c.coupon} onChange={(e) => patch({ coupon: e.target.value })}><option value="">{tx('اختر', 'Choose')}</option>{usable.map((k) => <option key={k.code} value={k.code}>{k.code} · {offerText(k, lang, m)}</option>)}</Select>}
+          </Field>
+        )}
+        {c.type === 'announce' && (
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label={tx('الرابط في المتجر', 'Store link')} optional error={err('link')} hint={tx('مثل /search أو /c/abayas أو /p/p1', 'e.g. /search, /c/abayas or /p/p1')}>{(p) => <Input {...p} dir="ltr" value={c.link} onChange={(e) => patch({ link: e.target.value.trim() })} />}</Field>
+            <Field label={tx('نص الزر بالعربية', 'Button (Arabic)')} error={errs.includes('cta') && !c.cta.ar.trim() ? err('cta') : null}>{(p) => <Input {...p} dir="rtl" value={c.cta.ar} onChange={(e) => patch({ cta: { ...c.cta, ar: e.target.value } })} />}</Field>
+            <Field label={tx('نص الزر بالإنجليزية', 'Button (English)')} error={errs.includes('cta') && !c.cta.en.trim() ? err('cta') : null}>{(p) => <Input {...p} dir="ltr" value={c.cta.en} onChange={(e) => patch({ cta: { ...c.cta, en: e.target.value } })} />}</Field>
+          </div>
+        )}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={tx('تبدأ', 'Starts')} optional error={err('dates')}>{(p) => <Input {...p} type="date" dir="ltr" value={c.start} onChange={(e) => patch({ start: e.target.value })} />}</Field>
+          <Field label={tx('تنتهي', 'Ends')} optional>{(p) => <Input {...p} type="date" dir="ltr" value={c.end} onChange={(e) => patch({ end: e.target.value })} />}</Field>
+        </div>
+        <div className="border-t border-border pt-4">
+          <h3 className="mb-3 text-sm font-semibold text-fg">{tx('قواعد الظهور', 'Display rules')}</h3>
+          <RulesEditor r={c.rules} onChange={(p) => patch({ rules: { ...c.rules, ...p } })} errs={errs} lockExit={c.type === 'exit'} idp={`pc-${c.id}`} />
+        </div>
+        <div className="flex justify-end border-t border-border pt-4">
+          <Button variant="ghost" onClick={onDelete}><Trash2 className="size-4" aria-hidden="true" />{tx('احذف الحملة', 'Delete campaign')}</Button>
+        </div>
+      </div>
+    </Card>
   );
 }

@@ -8,7 +8,7 @@ import {
   type CatId, type ColorId, type ListQuery, type PriceBand, type Product, type Sort,
 } from '../domain';
 import { Crumbs, H1, Price, ProductPhoto, Swatch, WRAP, sizeLabel, to, useS } from '../kit';
-import { accountStore, toggleWish } from '../state';
+import { toggleWish } from '../state';
 import { useCatalog, useCategories } from '../data';
 import { catalogXStore } from '../../merchant/stores';
 import { filterKeys, filterPreview, type FilterKey } from '../../merchant/catalog-extras';
@@ -18,6 +18,7 @@ import { addSearch, redirectFor } from '../../merchant/demand';
 import { riyadhDate } from '../bridge';
 import { BadgeChip, useProductBadge } from '../../dashboard/apps/free/badges-store';
 import { CompareToggle } from '../../dashboard/apps/free/compare-store';
+import { useWishIds } from '../../dashboard/apps/free/wishlist-hooks';
 
 const csv = (s: string | null) => (s ? s.split(',').filter(Boolean) : []);
 
@@ -257,7 +258,7 @@ export function ProductGrid({ products, className }: { products: Product[]; clas
 
 export function ProductCard({ p, eager }: { p: Product; eager?: boolean }) {
   const { t, l } = useS();
-  const wish = accountStore.use().wishlist.includes(p.id);
+  const wish = useWishIds().includes(p.id); // the guest's list when the «wishlist» free app is on
   const out = !inStock(p);
   const name = l(p.name);
   const badge = useProductBadge(p);

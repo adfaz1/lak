@@ -9,6 +9,7 @@ import { CUSTOMER, accountStore, signIn, signOut, type SavedAddress } from '../s
 import { useCatalog, useOrders } from '../data';
 import { ProductGrid } from './Listing';
 import { fulTone, payTone, shipTone } from './Order';
+import { StoreWishlistBody, useWishApp } from '../../dashboard/apps/free/wishlist-store';
 
 type Tab = 'orders' | 'addresses' | 'wishlist';
 const TABS: Tab[] = ['orders', 'addresses', 'wishlist'];
@@ -179,6 +180,8 @@ function Wishlist() {
   const { t } = useS();
   const acc = accountStore.use();
   const products = useCatalog().filter((p) => acc.wishlist.includes(p.id));
+  // Guest wishlist free app on: its list (guest or account) with price/stock alerts.
+  if (useWishApp()) return <StoreWishlistBody inAccount />;
   return (
     <div className="space-y-5">
       {products.length ? <ProductGrid products={products} /> : <EmptyState as="h2" icon={<Heart className="size-6" aria-hidden="true" />} title={t.wishEmpty} action={<LinkButton href={to('/c/all')}>{t.keepShopping}</LinkButton>} />}

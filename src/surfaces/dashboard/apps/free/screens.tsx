@@ -50,6 +50,18 @@ export const SCREENS: Partial<Record<FreeAppId, AppScreen>> = {
   backup: lazy(() => import('./backup')),
   hours: lazy(() => import('./hours')),
   webhooks: lazy(() => import('./webhooks')),
+  aibot: lazy(() => import('./aibot')),
+  follow: lazy(() => import('./follow')),
+  heatmap: lazy(() => import('./heatmap')),
+  tags: lazy(() => import('./tags')),
+  businessmail: lazy(() => import('./businessmail')),
+  locator: lazy(() => import('./locator')),
+  dropship: lazy(() => import('./dropship')),
+  spin360: lazy(() => import('./spin360')),
+  colorimages: lazy(() => import('./colorimages')),
+  wishlist: lazy(() => import('./wishlist')),
+  wheel: lazy(() => import('./wheel')),
+  push: lazy(() => import('./push')),
 };
 
 export const hasScreen = (id: FreeAppId) => !!SCREENS[id];

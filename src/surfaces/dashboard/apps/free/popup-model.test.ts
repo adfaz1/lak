@@ -65,3 +65,79 @@ describe('popup sign-ups', () => {
     expect(popupStats([r.signup], coupons, [order, failed])).toEqual({ signups: 1, newCustomers: 1, used: 1, revenue: 18000, orders: 1 });
   });
 });
+
+import { campaignProblems, campaignState, dueCampaigns, migratePopup, newCampaign, popupAppProblems, rulesOf, WELCOME_ID, campaignOrders } from './popup-model';
+import { RULES_DEFAULTS } from './overlay-model';
+import type { Coupon } from '../../../merchant/growth';
+
+const coupon = (code: string, p: Partial<Coupon> = {}): Coupon => ({ code, type: 'percent', value: 10, minSpend: 0, limitTotal: null, limitPerCustomer: null, used: 0, starts: '2026-01-01', ends: null, status: 'active', ...p });
+const T = '2026-12-15';
+const ctx = (p: Record<string, unknown> = {}) => ({ page: 'home' as const, desktop: true, returning: false, pagesThisVisit: 1, cartValue: 0, now: 10 * D, today: T, shownAt: {}, shownVisit: [] as string[], done: {} as Record<string, string>, ...p });
+
+describe('popup campaigns: migration', () => {
+  it('turns the single welcome pop-up into the first campaign, keeping its settings', () => {
+    const legacy = { trigger: 'scroll', scrollPct: 70, delaySec: 8, capDays: 3, pages: ['product'], pct: 15, validDays: 30, minSpend: 5000, channel: 'mobile', headline: { ar: 'أهلًا', en: 'Hi' } };
+    const a = migratePopup(legacy);
+    expect(a.campaigns).toHaveLength(1);
+    expect(a.campaigns[0]).toMatchObject({ id: WELCOME_ID, type: 'signup', active: true, priority: 1, pct: 15, validDays: 30, minSpend: 5000, channel: 'mobile', headline: { ar: 'أهلًا', en: 'Hi' } });
+    expect(a.campaigns[0].rules).toMatchObject({ trigger: 'scroll', scrollPct: 70, capDays: 3, pages: ['product'] });
+  });
+  it('nothing saved yet = the default welcome campaign; migrated settings pass through', () => {
+    expect(migratePopup(undefined).campaigns[0]).toMatchObject({ id: WELCOME_ID, pct: POPUP_DEFAULTS.pct });
+    const done = { campaigns: [newCampaign('announce', 'x', 2)] };
+    expect(migratePopup(done as never).campaigns).toEqual(done.campaigns);
+  });
+  it('old sign-ups (no campaign) count for the welcome campaign', () => {
+    const order = { ref: '1', coupon: 'HIAAAAAA', pay: 'paid', items: [{ qty: 1, unit: 10000 }], fee: 0, discount: 0 } as unknown as Order;
+    const w = migratePopup(undefined).campaigns[0];
+    expect(campaignOrders(w, [{ code: 'HIAAAAAA', customerId: 'C-1', channel: 'email', at: 0, created: true }], [order])).toEqual({ orders: 1, revenue: 10000 });
+  });
+});
+
+describe('popup campaigns: validation', () => {
+  it('each type checks what it needs', () => {
+    expect(campaignProblems(migratePopup(undefined).campaigns[0], [], T)).toEqual([]);
+    expect(campaignProblems(newCampaign('coupon', 'c', 2), [], T)).toContain('coupon');
+    expect(campaignProblems({ ...newCampaign('coupon', 'c', 2), coupon: 'SAVE' }, [coupon('SAVE')], T)).toEqual([]);
+    expect(campaignProblems({ ...newCampaign('exit', 'e', 2), coupon: 'SAVE' }, [coupon('SAVE', { status: 'paused' })], T)).toContain('coupon');
+    expect(campaignProblems({ ...newCampaign('exit', 'e', 2), coupon: 'ONE' }, [coupon('ONE', { origin: 'popup' })], T)).toContain('coupon');
+    expect(campaignProblems({ ...newCampaign('announce', 'a', 2), link: 'https://evil.example' }, [], T)).toContain('link');
+    expect(campaignProblems({ ...newCampaign('announce', 'a', 2), cta: { ar: '', en: '' } }, [], T)).toContain('cta');
+    expect(campaignProblems({ ...newCampaign('announce', 'a', 2), start: '2026-12-20', end: '2026-12-10' }, [], T)).toContain('dates');
+    expect(campaignProblems({ ...newCampaign('signup', 's', 2), pct: 60 }, [], T)).toContain('pct');
+  });
+  it('an exit offer always runs on exit intent', () => {
+    expect(rulesOf({ ...newCampaign('exit', 'e', 2), rules: { ...RULES_DEFAULTS, trigger: 'delay' } }).trigger).toBe('exit');
+  });
+  it('app problems are prefixed with the campaign id; at most 10 campaigns', () => {
+    const many = { campaigns: Array.from({ length: 11 }, (_, i) => newCampaign('announce', `a${i}`, 2)) };
+    expect(popupAppProblems(many, [], T)).toContain('*:count');
+    expect(popupAppProblems({ campaigns: [{ ...newCampaign('signup', 's', 2), name: '' }] }, [], T)).toEqual(['s:name']);
+  });
+});
+
+describe('popup campaigns: targeting and priority', () => {
+  const welcome = migratePopup(undefined).campaigns[0];
+  const ann = { ...newCampaign('announce', 'ann', 2), rules: { ...RULES_DEFAULTS, pages: ['home' as const] } };
+  const big = { ...newCampaign('coupon', 'big', 3), coupon: 'SAVE', rules: { ...RULES_DEFAULTS, minCart: 30000, audience: 'returning' as const } };
+  const app = { campaigns: [ann, big, welcome] };
+  it('best priority first, paused and out-of-schedule left out', () => {
+    expect(dueCampaigns(app, ctx()).map((c) => c.id)).toEqual([WELCOME_ID, 'ann']);
+    expect(dueCampaigns({ campaigns: [{ ...welcome, active: false }, ann] }, ctx()).map((c) => c.id)).toEqual(['ann']);
+    expect(dueCampaigns({ campaigns: [{ ...ann, start: '2026-12-20' }] }, ctx())).toEqual([]);
+    expect(campaignState({ ...ann, end: '2026-12-01' }, T)).toBe('ended');
+    expect(campaignState({ ...ann, start: '2026-12-20' }, T)).toBe('scheduled');
+  });
+  it('targets returning visitors with a big bag', () => {
+    expect(dueCampaigns(app, ctx({ returning: true, cartValue: 30000 })).map((c) => c.id)).toEqual([WELCOME_ID, 'ann', 'big']);
+    expect(dueCampaigns(app, ctx({ returning: true, cartValue: 100 })).map((c) => c.id)).not.toContain('big');
+  });
+  it('a visitor who signed up through any sign-up campaign is not asked again', () => {
+    const other = { ...newCampaign('signup', 'other', 4) };
+    expect(dueCampaigns({ campaigns: [welcome, other] }, ctx({ done: { [WELCOME_ID]: 'signup' } }))).toEqual([]);
+  });
+  it('shown this visit or within the cap is skipped', () => {
+    expect(dueCampaigns(app, ctx({ shownVisit: [WELCOME_ID] })).map((c) => c.id)).toEqual(['ann']);
+    expect(dueCampaigns(app, ctx({ shownAt: { ann: 9 * D } })).map((c) => c.id)).toEqual([WELCOME_ID]);
+  });
+});

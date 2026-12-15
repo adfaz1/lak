@@ -12,6 +12,8 @@ import { useS } from '../../../storefront/kit';
 import { freeAppsStore, isOn } from './registry';
 import { CHAT_DEFAULTS, isOpen, mobileKey, nextOpen, openChat, shopperThread, startProblems, type ChatSettings } from './livechat-model';
 import { settingsOf, shopperAppsStore } from './store-runtime';
+import { BotNote, BotTurns, useStoreBot } from './aibot-store';
+import { botLiveIn } from './aibot-run';
 
 const ERR = 'text-xs font-medium text-red-600 dark:text-red-400';
 
@@ -31,7 +33,8 @@ export function StoreLiveChat() {
   const s = settingsOf(apps, 'livechat', CHAT_DEFAULTS);
   const open = isOpen(s, now);
   const mine = sh.chatCase ? cases.find((c) => c.id === sh.chatCase) : undefined;
-  if (!open && !s.offlineForm && !mine) return null;
+  // The auto-reply assistant (free app «aibot») keeps the window available when it answers outside hours.
+  if (!open && !s.offlineForm && !mine && !botLiveIn(apps, open)) return null;
   // Leave room for the WhatsApp button when that app is on too.
   const lift = isOn(apps, 'whatsapp');
   return <ChatWidget s={s} open={open} now={now} mine={mine} lift={lift} />;
@@ -53,13 +56,17 @@ export function ChatWidget({ s, open, now, mine, lift, preview }: { s: ChatSetti
   const [tried, setTried] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const thread = mine ? shopperThread(mine) : [];
-  useEffect(() => { endRef.current?.scrollIntoView({ block: 'nearest' }); }, [thread.length, isShown]);
   const closed = mine?.status === 'resolved';
+  // Free app «aibot»: answers first until it hands over; then this window's normal chat opens the case.
+  const bot = useStoreBot(open, !!mine && !closed, preview);
+  const botAsks = bot.active && !bot.handedOver;
+  useEffect(() => { endRef.current?.scrollIntoView({ block: 'nearest' }); }, [thread.length, isShown, bot.turns.length]);
   const probs = mine && !closed ? (text.trim().length < 2 ? ['text'] : []) : startProblems({ name, contact, text });
   const toggle = (v: boolean) => { setShown(v); if (!preview) shopperAppsStore.set((x) => ({ ...x, chatOpen: v })); };
 
   const send = () => {
     setTried(true);
+    if (botAsks && !preview) { if (text.trim()) { if (bot.ask(text).outcome !== 'handover') setText(''); } setTried(false); return; }
     if (preview || probs.length) return;
     const t = Date.now();
     if (mine && !closed) {
@@ -95,19 +102,21 @@ export function ChatWidget({ s, open, now, mine, lift, preview }: { s: ChatSetti
             {!preview && <button type="button" onClick={() => toggle(false)} aria-label={tx('أغلق الدردشة', 'Close chat')} className="grid size-9 place-items-center rounded-lg hover:bg-white/10"><X className="size-5" aria-hidden="true" /></button>}
           </header>
           <div className="scrollbar-thin flex-1 space-y-2 overflow-y-auto p-4 text-sm" aria-live="polite">
-            <p className="max-w-[85%] rounded-2xl rounded-ss-sm bg-surface-2 px-3 py-2" dir="auto">{open ? s.greeting[lang] : s.offlineText[lang]}</p>
+            <p className="max-w-[85%] rounded-2xl rounded-ss-sm bg-surface-2 px-3 py-2" dir="auto">{bot.active ? bot.greeting : open ? s.greeting[lang] : s.offlineText[lang]}</p>
+            {bot.active && <BotNote handedOver={bot.handedOver} />}
             {thread.map((m) => (
               <div key={m.id} className={cn('flex flex-col', m.from === 'customer' ? 'items-end' : 'items-start')}>
                 <p dir="auto" className={cn('max-w-[85%] whitespace-pre-line rounded-2xl px-3 py-2', m.from === 'customer' ? 'rounded-se-sm bg-brand-600 text-white' : 'rounded-ss-sm bg-surface-2')}>{m.text}</p>
                 <span className="mt-0.5 text-[11px] text-muted">{m.from === 'store' ? `${store} · ` : ''}{time(m.at)}</span>
               </div>
             ))}
+            <BotTurns turns={bot.turns} time={time} />
             {mine && !closed && thread.at(-1)?.from === 'customer' && <p className="text-center text-xs text-muted">{open ? tx('وصلت رسالتك، نرد هنا وعلى جوالك أو بريدك.', 'Got it. We reply here and by mobile or email.') : tx('وصلت رسالتك، نرد فور عودتنا.', 'Got it. We will reply as soon as we are back.')}</p>}
             {closed && <p className="text-center text-xs text-muted">{tx('أُغلقت المحادثة. اكتب لبدء محادثة جديدة.', 'This chat was closed. Write to start a new one.')}</p>}
             <div ref={endRef} />
           </div>
           <form className="space-y-2 border-t border-border p-3" onSubmit={(e) => { e.preventDefault(); send(); }}>
-            {(!mine || closed) && (
+            {(!mine || closed) && !botAsks && (
               <div className="grid grid-cols-2 gap-2">
                 <div><input aria-label={tx('اسمك', 'Your name')} placeholder={tx('اسمك', 'Your name')} value={name} onChange={(e) => setName(e.target.value)} className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm" />
                   {tried && probs.includes('name') && <p className={ERR}>{tx('اكتب اسمك', 'Enter your name')}</p>}</div>
@@ -116,7 +125,7 @@ export function ChatWidget({ s, open, now, mine, lift, preview }: { s: ChatSetti
               </div>
             )}
             <div className="flex gap-2">
-              <input aria-label={tx('رسالتك', 'Your message')} placeholder={open ? tx('اكتب رسالتك…', 'Type a message…') : tx('اترك رسالتك…', 'Leave a message…')} value={text} onChange={(e) => setText(e.target.value)} className="h-10 min-w-0 flex-1 rounded-xl border border-border bg-surface px-3 text-sm" />
+              <input aria-label={tx('رسالتك', 'Your message')} placeholder={botAsks ? tx('اسأل عن طلبك أو الشحن…', 'Ask about your order, delivery…') : open ? tx('اكتب رسالتك…', 'Type a message…') : tx('اترك رسالتك…', 'Leave a message…')} value={text} onChange={(e) => setText(e.target.value)} className="h-10 min-w-0 flex-1 rounded-xl border border-border bg-surface px-3 text-sm" />
               <Button type="submit" aria-label={tx('أرسل', 'Send')} disabled={preview}><Send className="size-4 rtl:-scale-x-100" aria-hidden="true" /></Button>
             </div>
             {tried && probs.includes('text') && <p className={ERR}>{tx('اكتب رسالة', 'Write a message')}</p>}
