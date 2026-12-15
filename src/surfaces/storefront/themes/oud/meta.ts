@@ -25,7 +25,7 @@ export default defineMeta({
     spacing: { section: 112 },
   },
   identity: { button: 'square', header: 'centered' },
-  listing: { layout: 'grid', columns: { base: 2, md: 3, lg: 3, xl: 3 }, filters: 'drawer' },
+  listing: { layout: 'grid', columns: { base: 2, md: 3, xl: 4 }, filters: 'drawer' },
   product: {
     gallery: 'start', sticky: 'gallery', galleryWidth: 'wide',
     order: ['header', 'facts', 'options', 'stock', 'buy', 'details', 'delivery'],
