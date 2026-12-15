@@ -5,6 +5,7 @@ import {
   Package2, HeartHandshake, CalendarClock, ShoppingBasket, PhoneCall, ShieldAlert, FileSignature,
   Smartphone, Mail, CircleHelp, Star, UserPlus, Link2, Smile,
   SearchCheck, Stethoscope, Barcode, ClipboardList, CalendarRange, DatabaseBackup, Clock, Webhook,
+  Activity, Tags, Bot, Share2, PackageSearch, AtSign, MapPin, FerrisWheel, BellRing, Rotate3d, Palette, Heart,
   type LucideIcon,
 } from 'lucide-react';
 import { cn } from '../../../../ds/ui';
@@ -17,6 +18,7 @@ export const APP_ICON: Record<FreeAppId, LucideIcon> = {
   giftwrap: Package2, roundup: HeartHandshake, slots: CalendarClock, minorder: ShoppingBasket, codconfirm: PhoneCall, fraud: ShieldAlert, customorder: FileSignature,
   sms: Smartphone, newsletter: Mail, faq: CircleHelp, reviewask: Star, referral: UserPlus, linkbio: Link2, nps: Smile,
   seocheck: SearchCheck, health: Stethoscope, barcodes: Barcode, purchase: ClipboardList, reports: CalendarRange, backup: DatabaseBackup, hours: Clock, webhooks: Webhook,
+  heatmap: Activity, tags: Tags, aibot: Bot, follow: Share2, dropship: PackageSearch, businessmail: AtSign, locator: MapPin, wheel: FerrisWheel, push: BellRing, spin360: Rotate3d, colorimages: Palette, wishlist: Heart,
 };
 
 const TINT: Record<FreeCat, string> = {

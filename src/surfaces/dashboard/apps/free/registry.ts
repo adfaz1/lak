@@ -14,7 +14,9 @@ export type FreeAppId =
   // Marketing & messages
   | 'sms' | 'newsletter' | 'faq' | 'reviewask' | 'referral' | 'linkbio' | 'nps'
   // Operations & insight
-  | 'seocheck' | 'health' | 'barcodes' | 'purchase' | 'reports' | 'backup' | 'hours' | 'webhooks';
+  | 'seocheck' | 'health' | 'barcodes' | 'purchase' | 'reports' | 'backup' | 'hours' | 'webhooks'
+  // From the top-100 Salla apps review (services we did not cover yet)
+  | 'heatmap' | 'tags' | 'aibot' | 'follow' | 'dropship' | 'businessmail' | 'locator' | 'wheel' | 'push' | 'spin360' | 'colorimages' | 'wishlist';
 
 export type FreeCat = 'messages' | 'conversion' | 'insight' | 'ops';
 
@@ -135,6 +137,31 @@ export const FREE_APPS: FreeApp[] = [
     permissions: [l('عرض رسالة في المتجر وتعديل قبول الطلبات', 'Show a store message and change order acceptance')], storeEffects: [l('شريط «نحن في إجازة حتى…» وتوقيت التجهيز', 'A “We’re away until…” bar and dispatch timing')] },
   { id: 'webhooks', cat: 'insight', name: l('الويب هوك للمطورين', 'Webhooks for developers'), pitch: l('أرسل أحداث المتجر لأنظمتك مع سجل وإعادة محاولة', 'Send store events to your systems with a log and retries'),
     permissions: [l('إرسال بيانات الأحداث للعناوين التي تحددها', 'Send event data to addresses you set')], storeEffects: [] },
+  // ---- From the top-100 review: services merchants install most that LAK did not cover yet ----
+  { id: 'heatmap', cat: 'insight', name: l('سلوك الزوار', 'Visitor behaviour'), pitch: l('خرائط النقر وعمق التمرير وتسلسل الجلسات لتعرف أين يتعثر الزائر', 'Click maps, scroll depth and session trails to see where visitors get stuck'),
+    permissions: [l('تسجيل النقرات والتمرير في صفحات المتجر دون بيانات شخصية', 'Record clicks and scrolling on store pages, without personal data')], storeEffects: [l('لا يظهر شيء للزائر؛ تُخفى الحقول المكتوبة', 'Nothing shows to visitors; typed fields are masked')] },
+  { id: 'tags', cat: 'insight', name: l('الوسوم وإثبات الملكية', 'Tags & site verification'), pitch: l('أثبت ملكية متجرك لـ Google وBing وغيرها وأضف وسوم التحويل بلا برمجة', 'Verify your store with Google, Bing and others and add conversion tags without code'),
+    permissions: [l('إضافة وسوم إلى رأس صفحات المتجر', 'Add tags to the head of store pages')], storeEffects: [l('وسوم meta للتحقق ووسوم تحويل في صفحات المتجر', 'Verification meta tags and conversion tags on store pages')] },
+  { id: 'aibot', cat: 'messages', name: l('مساعد الرد الآلي', 'Auto-reply assistant'), pitch: l('يرد على «وين طلبي» وسياسات الشحن والاسترجاع ويحوّل لموظف عند الحاجة', 'Answers “where is my order”, shipping and returns, and hands over to a person when needed'),
+    permissions: [l('قراءة الطلبات وحالة الشحن', 'Read orders and shipping status'), l('الرد في الدردشة وتحويل المحادثة لصندوق الخدمة', 'Reply in chat and hand conversations to the inbox')], storeEffects: [l('ردود فورية في دردشة المتجر', 'Instant replies in the store chat')] },
+  { id: 'follow', cat: 'messages', name: l('أزرار التواصل والمتابعة', 'Contact & follow buttons'), pitch: l('زر عائم بقنواتك (واتساب، اتصال، إنستغرام، تيك توك…) وقسم «تابعنا»', 'A floating button with your channels (WhatsApp, call, Instagram, TikTok…) and a “Follow us” section'),
+    permissions: [l('إضافة زر وقسم في المتجر', 'Add a button and a section to the store')], storeEffects: [l('زر تواصل عائم وقسم «تابعنا» في التذييل', 'A floating contact button and a “Follow us” footer section')] },
+  { id: 'dropship', cat: 'ops', name: l('استيراد المنتجات من الموردين', 'Supplier product import'), pitch: l('استورد منتجات المورد بقاعدة تسعير، وحوّل الطلبات المدفوعة له تلقائيًا', 'Import supplier products with a pricing rule and forward paid orders to the supplier'),
+    permissions: [l('إنشاء منتجات ومسودات', 'Create products and drafts'), l('إنشاء طلبات شراء للمورد من الطلبات المدفوعة', 'Create supplier purchase orders from paid orders')], storeEffects: [] },
+  { id: 'businessmail', cat: 'ops', name: l('بريد باسم متجرك', 'Email on your domain'), pitch: l('سجلات DNS الصحيحة لمزوّد بريدك وفحص مباشر أنها تعمل', 'The right DNS records for your mail provider and a live check that they work'),
+    permissions: [l('قراءة نطاق المتجر', 'Read the store domain')], storeEffects: [], external: l('حساب لدى مزوّد بريد (Google أو Microsoft أو Zoho)', 'An account with a mail provider (Google, Microsoft or Zoho)') },
+  { id: 'locator', cat: 'ops', name: l('فروعنا ونقاط الاستلام', 'Branches & pickup points'), pitch: l('صفحة فروع بالخريطة والأوقات وأقرب فرع للعميل', 'A branches page with maps, hours and the nearest branch to the shopper'),
+    permissions: [l('إنشاء صفحة في متجرك', 'Create a page in your store')], storeEffects: [l('صفحة «فروعنا» وأقرب فرع حسب موقع العميل بإذنه', 'A “Our branches” page and the nearest branch with the shopper’s permission')] },
+  { id: 'wheel', cat: 'conversion', name: l('عجلة الجوائز', 'Prize wheel'), pitch: l('عجلة بجوائز حقيقية ونِسب معلنة، وكوبون فريد لكل فائز', 'A wheel with real prizes and stated odds, and a unique coupon per winner'),
+    permissions: [l('إنشاء كوبونات', 'Create coupons'), l('جمع البريد أو الجوال بموافقة', 'Collect email or mobile with consent')], storeEffects: [l('نافذة العجلة حسب الشروط التي تحددها', 'The wheel pop-up under the conditions you set')] },
+  { id: 'push', cat: 'messages', name: l('إشعارات المتصفح', 'Browser notifications'), pitch: l('اشتراك الزائر بإشعارات المتصفح وحملات للمشتركين', 'Visitors subscribe to browser notifications; you send campaigns to subscribers'),
+    permissions: [l('طلب إذن الإشعارات من الزائر', 'Ask visitors for notification permission'), l('إرسال إشعارات للمشتركين', 'Send notifications to subscribers')], storeEffects: [l('طلب اشتراك لطيف بعد تفاعل الزائر', 'A gentle subscribe prompt after the visitor engages')] },
+  { id: 'spin360', cat: 'conversion', name: l('عرض المنتج 360°', '360° product view'), pitch: l('اسحب لتدوير المنتج من كل الزوايا بصور تصوّرها بجوالك', 'Drag to turn the product all the way round, from photos taken on your phone'),
+    permissions: [l('إضافة صور للمنتجات', 'Add product images')], storeEffects: [l('عارض 360° في صفحة المنتج', 'A 360° viewer on the product page')] },
+  { id: 'colorimages', cat: 'conversion', name: l('صور حسب اللون', 'Images by colour'), pitch: l('عند اختيار اللون تظهر صوره فقط', 'Choosing a colour shows only its photos'),
+    permissions: [l('ربط صور المنتج بألوانه', 'Link product photos to colours')], storeEffects: [l('معرض الصور يتبع اللون المختار', 'The gallery follows the chosen colour')] },
+  { id: 'wishlist', cat: 'conversion', name: l('قائمة الأمنيات للزوار', 'Guest wishlist'), pitch: l('حفظ المنتجات بلا تسجيل، وتنبيه أصحابها عند نزول السعر أو التوفر', 'Save products without an account, and alert wishers on a price drop or restock'),
+    permissions: [l('حفظ قائمة في متصفح الزائر', 'Keep a list in the visitor’s browser'), l('إرسال تنبيه لمن وافق', 'Alert those who opted in')], storeEffects: [l('زر القلب للزوار وصفحة «أمنياتي»', 'A heart button for guests and a “My wishlist” page')] },
 ];
 
 export const freeAppById = (id: string) => FREE_APPS.find((a) => a.id === id);
