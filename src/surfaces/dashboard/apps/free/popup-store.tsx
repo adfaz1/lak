@@ -50,9 +50,10 @@ export function StoreWelcomePopup({ route }: { route: Route }) {
     return () => offs.forEach((f) => f());
   }, [key, visit.pages]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Paused, removed or the campaign deleted while it is on screen: take it away and free the guard.
+  // Paused, removed, the campaign deleted, or the shopper moved to checkout/order/account while it is on screen: take it away and free the guard.
   const current = open ? app.campaigns.find((c) => c.id === open) : undefined;
-  useEffect(() => { if (open && (!on || !current?.active)) { closeOverlay(gid(open)); setOpen(null); } }, [open, on, current?.active]);
+  const allowed = pageKind(route.path[0]) !== null;
+  useEffect(() => { if (open && (!on || !current?.active || !allowed)) { closeOverlay(gid(open)); setOpen(null); } }, [open, on, current?.active, allowed]);
   useEffect(() => () => { if (open) closeOverlay(gid(open)); }, [open]);
 
   const close = () => { if (!open) return; bump(open, 'closes'); closeOverlay(gid(open)); setOpen(null); };

@@ -39,7 +39,9 @@ export function StoreWheel({ route }: { route: Route }) {
     lastShownAt: visit.shownAt.wheel, shownThisVisit: visit.shownVisit.includes('wheel'), done: !!visit.done.wheel,
   });
   useTrigger(armed, s.rules, () => { if (openOverlay('wheel')) { setOpen(true); wheelLog.set((l) => ({ ...l, views: l.views + 1 })); } }, [visit.pages]);
-  useEffect(() => { if (open && !on) { closeOverlay('wheel'); setOpen(false); } }, [open, on]);
+  // Paused, or the shopper moved to a page where the wheel never shows (checkout, order, account): take it away.
+  const allowed = pageKind(route.path[0]) !== null;
+  useEffect(() => { if (open && (!on || !allowed)) { closeOverlay('wheel'); setOpen(false); } }, [open, on, allowed]);
   useEffect(() => () => { if (open) closeOverlay('wheel'); }, [open]);
   const close = () => { closeOverlay('wheel'); setOpen(false); if (!overlayVisitStore.get().done.wheel) wheelLog.set((l) => ({ ...l, closes: l.closes + 1 })); };
   useEffect(() => {

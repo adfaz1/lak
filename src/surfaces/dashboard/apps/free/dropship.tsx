@@ -333,11 +333,11 @@ function ProductsTab({ id, s }: { id: FreeAppId; s: DropSettings }) {
           const mg = marginAt(p.price, Math.max(...ls.map((l) => l.costSar)));
           return (
             <li key={p.id} className="flex flex-wrap items-center gap-3 py-3" data-linked={p.id}>
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 basis-full sm:basis-auto sm:flex-1">
                 <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-fg"><a className="hover:underline" href={link(`/dashboard/products/${p.id}`)}>{p.name[lang]}</a><Badge tone={p.status === 'active' ? 'green' : 'gray'}>{p.status === 'active' ? tx('منشور', 'Published') : p.status === 'draft' ? tx('مسودة', 'Draft') : tx('مؤرشف', 'Archived')}</Badge></p>
                 <p className="text-xs text-muted">{sup?.name ?? '—'} · {ls.length > 1 ? tx(`${ls.length} خيارات`, `${ls.length} variants`) : <Ref>{ls[0].supplierSku}</Ref>} · {tx('مخزون', 'stock')} {stock}</p>
               </div>
-              <dl className="flex gap-4 text-xs">
+              <dl className="flex flex-1 gap-4 text-xs sm:flex-none">
                 <div><dt className="text-muted">{tx('التكلفة', 'Cost')}</dt><dd><Money v={Math.max(...ls.map((l) => l.costSar))} /></dd></div>
                 <div><dt className="text-muted">{tx('السعر', 'Price')}</dt><dd><Money v={p.price} /></dd></div>
                 <div><dt className="text-muted">{tx('الهامش', 'Margin')}</dt><dd className={cn('tabular-nums', mg.marginPct < s.rule.minMarginPct && 'font-semibold text-red-700 dark:text-red-400')}>{mg.marginPct}{tx('٪', '%')}</dd></div>
