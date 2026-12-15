@@ -7,8 +7,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeftRight, ArrowRight, Brush, Check, Columns2, Eye, Moon, Palette, Sun, Upload, Users, X } from 'lucide-react';
 import { useLang } from '../../../core/lang';
 import { replace, type Route } from '../../../core/router';
-import { canSee } from '../../merchant/perms';
+import { can, canSee } from '../../merchant/perms';
 import { logAction, themeStore } from '../../merchant/stores';
+import { publishTheme, rollbackTheme } from '../../merchant/workspace';
 import { liveIdentity } from '../../storefront/theme';
 import { useCatalog } from '../../storefront/data';
 import { SECTOR_NAMES, type Sector, type ThemeMeta } from '../../storefront/themes/contract';
@@ -183,10 +184,11 @@ function StatusBadges({ id, status }: { id: string; status: Status }) {
 
 function TryButton({ route, meta, status, size = 'sm' }: { route: Route; meta: ThemeMeta; status: Status; size?: 'sm' }) {
   const tx = useTx();
-  const done = status.inDraft === meta.id;
+  const live = status.live === meta.id;
   return (
-    <Button size={size} disabled={done} onClick={() => go(route, { apply: meta.id })}>
-      {done ? <><Check className="size-4" aria-hidden="true" />{tx('في مسودتك', 'In your draft')}</> : tx('جرّب على متجري', 'Try on my store')}
+    <Button size={size} disabled={live} onClick={() => go(route, { apply: meta.id })}>
+      {live ? <><Check className="size-4" aria-hidden="true" />{tx('مفعّل على متجرك', 'Live on your store')}</>
+        : status.inDraft === meta.id ? tx('انشره على متجري', 'Publish on my store') : tx('استخدم هذا الثيم', 'Use this theme')}
     </Button>
   );
 }
@@ -356,6 +358,18 @@ function ApplyModal({ meta, onClose }: { meta: ThemeMeta; onClose: () => void })
   const idCh = identityChanges(draftIdentity(theme), draftIdentity(plan.next)).filter((c) => !(themeFonts && c.key === 'font'));
   const hadDraft = pendingChanges(theme).length > 0 || identityChanges(liveIdentity(theme), draftIdentity(theme)).length > 0;
   const value = (k: string, v: string | null) => (k === 'theme' ? themeName(v, lang) : k === 'font' ? L.font(v as never) : k === 'button' ? L.button(v as never) : k === 'header' ? L.header(v as never) : v ?? '—');
+  const role = useRole();
+  const mayPublish = can(role, 'theme.publish');
+  const publishNow = () => {
+    const before = themeStore.get();
+    const prev = before.published.version;
+    themeStore.set((t) => publishTheme(applyTheme(t, meta), `Theme: ${meta.name.en}`));
+    logAction('store', { ar: `طبّق ثيم «${meta.name.ar}» ونشره على المتجر`, en: `Applied and published the “${meta.name.en}” theme` }, { target: meta.id });
+    toast({ tone: 'ok', text: tx(`«${meta.name.ar}» صار على متجرك. افتح المتجر لتراه`, `“${meta.name.en}” is now live on your store. Open the store to see it`),
+      action: { label: tx('رجوع للسابق', 'Roll back'), run: () => { themeStore.set((t) => rollbackTheme(t, prev)); logAction('store', { ar: `رجع المتجر للإصدار ${prev} بعد تجربة «${meta.name.ar}»`, en: `Rolled the store back to v${prev} after “${meta.name.en}”` }, { target: meta.id }); } } });
+    onClose();
+    window.open(`${location.pathname}${location.search}#/store`, '_blank', 'noopener');
+  };
   const run = () => {
     const before = themeStore.get();
     themeStore.set((t) => applyTheme(t, meta));
@@ -366,7 +380,9 @@ function ApplyModal({ meta, onClose }: { meta: ThemeMeta; onClose: () => void })
   const secName = (themeKind?: string) => { const k = themeKind?.split(':')[1] ?? ''; return metaById(themeKind?.split(':')[0])?.sections?.[k]?.name[lang] ?? k; };
   return (
     <Modal title={tx(`تجربة «${meta.name.ar}» على متجرك`, `Try “${meta.name.en}” on your store`)} onClose={onClose}
-      footer={<><Button variant="secondary" onClick={onClose}>{tx('إلغاء', 'Cancel')}</Button><Button onClick={run}>{tx('طبّق على المسودة', 'Apply to draft')}</Button></>}>
+      footer={<><Button variant="secondary" onClick={onClose}>{tx('إلغاء', 'Cancel')}</Button>
+        <Button variant={mayPublish ? 'secondary' : undefined} onClick={run}>{tx('على المسودة فقط', 'Draft only')}</Button>
+        {mayPublish && <Button onClick={publishNow}><Upload className="size-4" aria-hidden="true" />{tx('طبّق وانشر على متجري', 'Apply and publish')}</Button>}</>}>
       <div className="rounded-xl border border-border p-4">
         <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-fg"><ArrowLeftRight className="size-3.5" aria-hidden="true" />{tx('ما يتغير في المسودة', 'What changes in the draft')}</p>
         <ul className="space-y-1.5 text-sm">
@@ -385,11 +401,11 @@ function ApplyModal({ meta, onClose }: { meta: ThemeMeta; onClose: () => void })
       </div>
       <dl className="space-y-1.5 text-sm">
         <div className="flex justify-between gap-3"><dt className="text-muted">{tx('يبقى كما هو', 'Kept')}</dt><dd className="text-end">{tx('الشعار والأيقونة والمنتجات ونصوص أقسامك', 'Logo, favicon, products and your section texts')}</dd></div>
-        <div className="flex justify-between gap-3"><dt className="text-muted">{tx('ما يراه العملاء', 'What shoppers see')}</dt><dd className="text-end">{tx('لا شيء حتى تنشر', 'Nothing until you publish')}</dd></div>
+        <div className="flex justify-between gap-3"><dt className="text-muted">{tx('ما يراه العملاء', 'What shoppers see')}</dt><dd className="text-end">{mayPublish ? tx('الثيم فورًا مع «طبّق وانشر»، ولا شيء مع «المسودة فقط»', 'The theme at once with “Apply and publish”; nothing with “Draft only”') : tx('لا شيء حتى ينشر المالك', 'Nothing until the Owner publishes')}</dd></div>
         <div className="flex justify-between gap-3"><dt className="text-muted">{tx('السعر', 'Price')}</dt><dd>{tx('مجاني', 'Free')}</dd></div>
       </dl>
       {hadDraft && <Alert tone="warn">{tx('لديك تعديلات غير منشورة؛ يستبدل الثيم اللون والخط والأزرار والرأس ويعيد ترتيب الأقسام، ولا يحذف شيئًا.', 'You have unpublished edits; the theme replaces colour, type, buttons and header and reorders sections, and deletes nothing.')}</Alert>}
-      <p className="flex items-center gap-2 text-xs text-muted"><Simulated />{tx('النشر من «راجع وانشر» في الصفحة الرئيسية، مع رجوع لأي إصدار.', 'Publish from “Review and publish” on Homepage, with rollback to any version.')}</p>
+      <p className="flex items-center gap-2 text-xs text-muted"><Simulated />{tx('كل نشر يُحفظ كإصدار، وتقدر ترجع لأي إصدار سابق من «رجوع للسابق» أو سجل الإصدارات.', 'Every publish is saved as a version; roll back from “Roll back” or the version history.')}</p>
     </Modal>
   );
 }
