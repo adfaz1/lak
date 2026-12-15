@@ -20,7 +20,7 @@ export function useIdentityLabels() {
     fontNote: (f: StoreFont) => ({ plex: tx('مرفق مع المتجر', 'Bundled with the store'), system: tx('يختلف حسب جهاز العميل', 'Varies by shopper device'), naskh: tx('من الجهاز إن توفّر، وإلا خط بديل', 'From the device if present, else a fallback') })[f],
     button: (b: ButtonStyle) => ({ soft: tx('زوايا ناعمة', 'Soft corners'), pill: tx('دائري', 'Pill'), square: tx('حاد', 'Square') })[b],
     header: (h: HeaderLayout) => ({ classic: tx('الشعار ثم القائمة', 'Logo then menu'), centered: tx('شعار في المنتصف', 'Centred logo'), minimal: tx('مختصر بقائمة جانبية', 'Compact with side menu') })[h],
-    key: (k: keyof StoreIdentity) => ({ logo: tx('الشعار', 'Logo'), favicon: tx('أيقونة المتصفح', 'Favicon'), accent: tx('لون العلامة', 'Brand colour'), font: tx('الخط', 'Typeface'), button: tx('شكل الأزرار', 'Button shape'), header: tx('ترتيب الرأس', 'Header layout'), og: tx('صورة المشاركة', 'Share image') })[k],
+    key: (k: keyof StoreIdentity) => ({ logo: tx('الشعار', 'Logo'), favicon: tx('أيقونة المتصفح', 'Favicon'), accent: tx('لون العلامة', 'Brand colour'), font: tx('الخط', 'Typeface'), button: tx('شكل الأزرار', 'Button shape'), header: tx('ترتيب الرأس', 'Header layout'), og: tx('صورة المشاركة', 'Share image'), theme: tx('الثيم', 'Theme') })[k],
   };
 }
 

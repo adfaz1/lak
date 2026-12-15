@@ -32,6 +32,7 @@ import { StorePreview } from './preview';
 import { mediaStore } from './state';
 import { riyadhMs, toRiyadh } from './landing-model';
 import { STORE_PALETTE } from './model';
+import { themeIdOf, themeName } from '../../storefront/themes/registry';
 import { useUnsaved } from '../unsaved';
 
 export default function StorefrontSection({ route }: { route: Route }) {
@@ -83,7 +84,7 @@ function ThemePage({ route }: { route: Route }) {
 
   const header = (
     <>
-      <PageHeader title={tx('المتجر الإلكتروني', 'Online store')} description={tx('ثيم «هادئ» · نسخة تجريبية', 'Theme “Calm” · demo')}
+      <PageHeader title={tx('المتجر الإلكتروني', 'Online store')} description={tx(`ثيم «${themeName(themeIdOf(liveIdentity(theme)), 'ar')}» · نسخة تجريبية`, `Theme “${themeName(themeIdOf(liveIdentity(theme)), 'en')}” · demo`)}
         meta={<><Badge tone="green">{tx(`المنشور: الإصدار ${theme.published.version}`, `Live: version ${theme.published.version}`)}</Badge><Badge tone={total ? 'brand' : 'gray'}>{total ? tx(`المسودة: ${total} تغييرات`, `Draft: ${total} changes`) : tx('المسودة مطابقة', 'Draft matches live')}</Badge></>}
         actions={<>
           <LinkButton variant="secondary" href={link('/store')} target="_blank" rel="noopener"><Eye className="size-4" aria-hidden="true" />{tx('المتجر المنشور', 'Live store')}<ExternalLink className="size-3.5 opacity-60" aria-hidden="true" /></LinkButton>
@@ -277,6 +278,7 @@ function IdentityRow({ c, label, labels }: { c: IdentityChange; label: string; l
     if (c.key === 'font') return labels.font(v as StoreIdentity['font']);
     if (c.key === 'button') return labels.button(v as StoreIdentity['button']);
     if (c.key === 'header') return labels.header(v as StoreIdentity['header']);
+    if (c.key === 'theme') return themeName(v, tx('ar', 'en') as 'ar' | 'en');
     return v;
   };
   return (

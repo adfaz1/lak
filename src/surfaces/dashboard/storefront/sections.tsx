@@ -3,7 +3,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import {
   AlignLeft, ArrowDown, ArrowUp, ChevronDown, Eye, EyeOff, Grid3x3, Image as ImageIcon, ImagePlus, LayoutGrid, Mail, Megaphone, MessageSquareQuote,
-  Play, Plus, RectangleHorizontal, Sparkles, Tag, Trash2,
+  Palette, Play, Plus, RectangleHorizontal, Sparkles, Tag, Trash2,
 } from 'lucide-react';
 import type { Section, SectionKind } from '../../merchant/workspace';
 import { collectionsStore, levelsStore, logAction, productsStore, reviewsStore, themeStore } from '../../merchant/stores';
@@ -18,11 +18,14 @@ import { LIBRARY, addSection, libraryBlock, realReviews, removeSection } from '.
 import { readImage } from './media';
 import { useMediaError } from './identity-panel';
 import { mediaStore } from './state';
+import { splitThemeKind } from '../../storefront/themes/contract';
+import { metaById, themeName } from '../../storefront/themes/registry';
 
 export const K_ICON: Record<SectionKind, ReactNode> = {
   announcement: <Megaphone className="size-4" />, hero: <ImageIcon className="size-4" />, featured: <Sparkles className="size-4" />, categories: <LayoutGrid className="size-4" />,
   offers: <Tag className="size-4" />, video: <Play className="size-4" />, newsletter: <Mail className="size-4" />, grid: <Grid3x3 className="size-4" />,
   banner: <RectangleHorizontal className="size-4" />, testimonials: <MessageSquareQuote className="size-4" />, richtext: <AlignLeft className="size-4" />,
+  theme: <Palette className="size-4" />,
 };
 export const C_TONE: Record<string, Tone> = { moved: 'sky', shown: 'green', hidden: 'gray', edited: 'brand', added: 'green', removed: 'red' };
 
@@ -32,6 +35,7 @@ export function useKindLabels() {
     announcement: tx('شريط إعلان', 'Announcement bar'), hero: tx('بانر رئيسي', 'Hero banner'), featured: tx('منتجات مميزة', 'Featured products'), categories: tx('التصنيفات', 'Categories'),
     offers: tx('العروض', 'Offers'), video: tx('فيديو', 'Video'), newsletter: tx('النشرة البريدية', 'Newsletter'), grid: tx('شبكة منتجات', 'Product grid'),
     banner: tx('بانر بصورة', 'Image banner'), testimonials: tx('آراء العملاء', 'Testimonials'), richtext: tx('نص', 'Rich text'),
+    theme: tx('قسم من الثيم', 'Theme section'),
   })[k];
   const desc = (k: SectionKind) => ({
     announcement: '', hero: tx('صورة كبيرة وعنوان وزر', 'Large picture, heading and button'), featured: tx('المنتجات المخفّضة ثم الأعلى ترتيبًا', 'Sale items, then your top-ranked'),
@@ -39,6 +43,7 @@ export function useKindLabels() {
     video: tx('لا رفع فيديو بعد: يظهر نصًا', 'No video upload yet: shows as text'), newsletter: tx('اشتراك بالبريد بموافقة', 'Email sign-up with consent'),
     grid: tx('منتجات فئة أو مجموعة', 'Products from a category or collection'), banner: tx('صورة ونص ورابط', 'Picture, text and link'),
     testimonials: tx('تقييمات منشورة حقيقية فقط', 'Real published reviews only'), richtext: tx('فقرة عن متجرك', 'A paragraph about your store'),
+    theme: tx('يأتي مع ثيم ويظهر معه فقط', 'Comes with a theme and shows only with it'),
   })[k];
   const change = (k: string) => ({ moved: tx('نُقل', 'Moved'), shown: tx('أُظهر', 'Shown'), hidden: tx('أُخفي', 'Hidden'), edited: tx('عُدّل', 'Edited'), added: tx('أُضيف', 'Added'), removed: tx('أُزيل', 'Removed') } as Record<string, string>)[k];
   const issue = (i: SectionIssue) => ({
@@ -95,7 +100,7 @@ export default function SectionsPanel({ empty }: { empty: boolean }) {
             const err = sectionIssue(s);
             const headErr = err === 'empty' || err === 'long' ? issue(err) : null;
             const other = err && !headErr ? issue(err) : null;
-            const expandable = SETTINGS.includes(s.kind);
+            const expandable = SETTINGS.includes(s.kind) || s.kind === 'theme';
             const isOpen = open === s.id;
             const idx = theme.draft.findIndex((x) => x.id === s.id);
             return (
@@ -157,6 +162,38 @@ function SectionSettings({ s }: { s: Section; at: number }) {
     const n = realReviews(reviews);
     return n ? <p className="text-sm text-fg">{tx(`يعرض أحدث التقييمات المنشورة (4 نجوم فأكثر): ${n} متاحة.`, `Shows the newest published reviews (4★+): ${n} available.`)} <a className="font-semibold text-brand-700 underline-offset-2 hover:underline dark:text-brand-300" href={sectionHref('marketing', 'reviews')}>{tx('التقييمات', 'Reviews')}</a></p>
       : <Alert tone="warn">{tx('لا تقييمات منشورة الآن، فلن يظهر القسم للعملاء.', 'No published reviews now, so shoppers will not see this section.')}</Alert>;
+  }
+  if (s.kind === 'theme') {
+    // A theme's own section: the fields its meta declares; it shows only while that theme is published.
+    const tk = splitThemeKind(s.themeKind);
+    const sm = tk ? metaById(tk.theme)?.sections?.[tk.kind] : undefined;
+    const f = new Set(sm?.fields ?? []);
+    const grid = (
+      <Field label={tx('مصدر المنتجات', 'Product source')} optional>
+        {(p) => <Select {...p} value={s.source ?? ''} onChange={(e) => set({ source: e.target.value || undefined })}>
+          <option value="">{tx('تلقائي', 'Automatic')}</option>
+          <optgroup label={tx('الفئات', 'Categories')}>{cats.map((c) => <option key={c.id} value={`cat:${c.id}`}>{c.name[lang]} ({c.count})</option>)}</optgroup>
+          <optgroup label={tx('المجموعات', 'Collections')}>{cols.map((c) => <option key={c.id} value={`col:${c.id}`} disabled={!c.visible}>{c.name[lang]}{c.visible ? '' : tx(' (مخفية)', ' (hidden)')}</option>)}</optgroup>
+        </Select>}
+      </Field>
+    );
+    return (
+      <div className="space-y-4">
+        <p className="text-sm text-muted">{sm ? `${sm.description[lang]} · ` : ''}{tx(`يظهر فقط حين يكون ثيم «${themeName(tk?.theme, 'ar')}» منشورًا.`, `Shows only while the “${themeName(tk?.theme, 'en')}” theme is live.`)}</p>
+        {f.has('image') && <ImagePicker value={s.image} onChange={(image) => set({ image })} error={err === 'image' ? issue('image') : null} />}
+        {f.has('body') && <Field label={tx('النص', 'Text')} optional hint={<bdi dir="ltr">{(s.body ?? '').length} / {BODY_MAX}</bdi>} error={err === 'body' ? issue('body') : null}>
+          {(p) => <Textarea {...p} dir="auto" value={s.body ?? ''} rows={3} onChange={(e) => set({ body: e.target.value || undefined })} />}
+        </Field>}
+        {f.has('source') && grid}
+        {f.has('link') && <Field label={tx('الرابط', 'Link')} optional hint={tx('مثل /c/abayas أو https://', 'e.g. /c/abayas or https://')} error={err === 'link' ? issue('link') : null}>
+          {(p) => <Input {...p} dir="ltr" value={s.link ?? ''} placeholder="/c/…" onChange={(e) => set({ link: e.target.value.trim() || undefined })} />}
+        </Field>}
+        {(f.has('start') || f.has('end')) && <div className="grid gap-3 sm:grid-cols-2">
+          {f.has('start') && <Field label={tx('يبدأ (توقيت الرياض)', 'Starts (Riyadh)')} optional>{(p) => <Input {...p} type="date" dir="ltr" value={s.start ?? ''} onChange={(e) => set({ start: e.target.value || undefined })} />}</Field>}
+          {f.has('end') && <Field label={tx('ينتهي (توقيت الرياض)', 'Ends (Riyadh)')} optional>{(p) => <Input {...p} type="date" dir="ltr" value={s.end ?? ''} onChange={(e) => set({ end: e.target.value || undefined })} />}</Field>}
+        </div>}
+      </div>
+    );
   }
   if (s.kind === 'video') return <Alert tone="info">{tx('رفع الفيديو غير متاح بعد. يرى العملاء العنوان ونصًا عن متجرك بدل مشغّل.', 'Video upload is not available yet. Shoppers see the heading and a text about your store instead of a player.')}</Alert>;
   return (

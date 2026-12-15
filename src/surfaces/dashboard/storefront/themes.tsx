@@ -1,33 +1,76 @@
-// Theme store (`#/dashboard/storefront/themes`): LAK's own original themes, built from the identity editor (layout of
-// the homepage, header, typeface, colour, buttons). Preview on phone/desktop, then apply as a DRAFT: nothing reaches
-// shoppers until the merchant publishes through the existing review-and-publish flow. Third-party themes and prices
-// wait on a LAK decision. `?preview=<id>` opens a preview; `?apply=<id>` opens the apply confirmation.
-import { useState } from 'react';
-import { ArrowLeftRight, Brush, Check, Eye, Palette, Upload, Users } from 'lucide-react';
+// Theme store (`#/dashboard/storefront/themes`): LAK's own original themes, all free. Every preview is the merchant's
+// real store (their products, sections and texts) rendered in an iframe at true phone/tablet/desktop widths, with the
+// theme tried on the DRAFT in memory only. «جرّب على متجري» applies the theme to the draft; nothing reaches shoppers
+// until the merchant publishes through the existing review-and-publish flow (with rollback to any version).
+// URL: `?q=` search, `?sector=` filter, `?preview=<id>&device=&page=&mode=` full preview, `?compare=a,b`, `?apply=<id>`.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeftRight, ArrowRight, Brush, Check, Columns2, Eye, Moon, Palette, Sun, Upload, Users, X } from 'lucide-react';
 import { useLang } from '../../../core/lang';
 import { replace, type Route } from '../../../core/router';
 import { canSee } from '../../merchant/perms';
-import { logAction, settingsStore, themeStore } from '../../merchant/stores';
-import type { ThemeState } from '../../merchant/workspace';
-import { THEME_PRESETS, matchingPreset, orderSections, presetById, presetIdentity, type ThemePreset } from '../../merchant/commercial';
+import { logAction, themeStore } from '../../merchant/stores';
 import { liveIdentity } from '../../storefront/theme';
-import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, LinkButton, Segmented, Skeleton, useTx } from '../../../ds/ui';
-import { Alert, Modal, PageHeader, Simulated, useToast } from '../../../ds/kit';
+import { useCatalog } from '../../storefront/data';
+import { SECTOR_NAMES, type Sector, type ThemeMeta } from '../../storefront/themes/contract';
+import { FONTS } from '../../storefront/themes/fonts';
+import { metaById, themeIdOf, themeMetas, themeName } from '../../storefront/themes/registry';
+import { applyTheme, planApply } from '../../storefront/themes/apply';
+import { previewHref, type PreviewPage } from '../../storefront/themes/preview';
+import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, LinkButton, Segmented, Skeleton, cn, useTx } from '../../../ds/ui';
+import { Alert, Checkbox, FilterChip, Modal, PageHeader, SearchInput, Simulated, useToast } from '../../../ds/kit';
 import { useDashState, setDashState } from '../review';
 import { NoAccess, ReviewRole, useRole } from '../marketing/access';
-import { DecisionMarker, Pending } from '../settings/decision-marker';
+import { DecisionMarker } from '../settings/decision-marker';
 import { StoreTabs, storeHref } from './nav';
-import { StorePreview } from './preview';
-import { draftIdentity, identityChanges, setIdentity } from './identity';
+import { draftIdentity, identityChanges } from './identity';
 import { pendingChanges } from './model';
 import { useIdentityLabels } from './identity-panel';
 
-const href = (q?: Record<string, string | undefined>) => storeHref('themes', q);
+type Device = 'phone' | 'tablet' | 'desktop';
+type Mode = 'light' | 'dark';
+const DEVICES: Record<Device, { w: number; h: number }> = { phone: { w: 390, h: 800 }, tablet: { w: 820, h: 1100 }, desktop: { w: 1280, h: 820 } };
+const PAGES: PreviewPage[] = ['home', 'listing', 'product'];
 
-/** The draft a preset produces: identity from the preset (logo and favicon kept) and sections in its order. */
-function applied(t: ThemeState, p: ThemePreset): ThemeState {
-  const withId = setIdentity(t, presetIdentity(p, draftIdentity(t)));
-  return { ...withId, draft: orderSections(t.draft, p.order) };
+/** Keep the current query and change some keys ('' or undefined removes a key). */
+function go(route: Route, q: Record<string, string | undefined>, keep = true) {
+  const next: Record<string, string | undefined> = {};
+  if (keep) route.query.forEach((v, k) => { if (k !== 'apply') next[k] = v; });
+  for (const [k, v] of Object.entries(q)) next[k] = v || undefined;
+  replace(storeHref('themes', next));
+}
+const one = <T extends string>(v: string | null, all: readonly T[], d: T): T => (all.includes(v as T) ? (v as T) : d);
+
+/** A product that shows the product page well: in stock, with several variants when there is one. */
+function useSampleProduct(): string | undefined {
+  const cat = useCatalog();
+  return useMemo(() => (cat.find((p) => p.variants.length > 1 && p.variants.some((v) => v.stock > 0)) ?? cat[0])?.id, [cat]);
+}
+
+/** The real storefront in an iframe at a true device width, scaled down to fit its box. */
+function Frame({ theme, device, page, mode, title, mini, height }: { theme: string; device: Device; page: PreviewPage; mode: Mode; title: string; mini?: boolean; height?: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(0);
+  const productId = useSampleProduct();
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setW(e.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const d = DEVICES[device];
+  const vh = height ?? d.h;
+  const scale = w ? Math.min(1, w / d.w) : 0;
+  const src = `${location.pathname}${location.search}${previewHref({ theme, source: 'theme', dark: mode === 'dark', page, productId })}`;
+  return (
+    <div ref={box} className={cn('relative w-full overflow-hidden bg-surface-2/50', !mini && 'rounded-xl border border-border')} style={{ height: scale ? vh * scale : mini ? 300 : 480 }}>
+      {scale > 0 ? (
+        <iframe key={src} src={src} title={title} loading="lazy" width={d.w} height={vh} tabIndex={mini ? -1 : undefined} aria-hidden={mini || undefined}
+          className={cn('absolute top-0 border-0 bg-surface', mini && 'pointer-events-none')}
+          style={{ left: Math.max(0, (w - d.w * scale) / 2), transform: `scale(${scale})`, transformOrigin: 'top left' }} />
+      ) : <Skeleton className="size-full" />}
+    </div>
+  );
 }
 
 export default function ThemesPage({ route }: { route: Route }) {
@@ -36,16 +79,20 @@ export default function ThemesPage({ route }: { route: Route }) {
   const role = useRole();
   const state = useDashState();
   const theme = themeStore.use();
-  const store = settingsStore.use().store.name;
-  const preview = presetById(route.query.get('preview'));
-  const apply = presetById(route.query.get('apply'));
-  const live = matchingPreset(liveIdentity(theme));
-  const inDraft = matchingPreset(draftIdentity(theme));
+  const metas = themeMetas();
+  const live = themeIdOf(liveIdentity(theme));
+  const inDraft = themeIdOf(draftIdentity(theme));
+  const q = route.query;
+  const preview = metaById(q.get('preview'));
+  const compare = (q.get('compare') ?? '').split(',').map((id) => metaById(id)).filter((m): m is ThemeMeta => !!m).slice(0, 2);
+  const apply = metaById(q.get('apply'));
+  const status = { live, inDraft };
 
   const header = (
     <>
-      <PageHeader title={tx('متجر الثيمات', 'Theme store')} description={tx('ثيمات «لك» الأصلية · تُطبّق كمسودة ثم تنشرها أنت', 'LAK’s original themes · applied as a draft, then you publish')}
-        meta={<Badge tone="green">{tx(`المنشور: الإصدار ${theme.published.version}`, `Live: version ${theme.published.version}`)}</Badge>}
+      <PageHeader title={tx('متجر الثيمات', 'Theme store')}
+        description={tx(`${metas.length} ثيمات أصلية من «لك»، كلها مجانية · جرّبها على متجرك كمسودة ثم انشر`, `${metas.length} original LAK themes, all free · try one on your store as a draft, then publish`)}
+        meta={<Badge tone="green">{tx(`الحالي: ${themeName(live, 'ar')}`, `Current: ${themeName(live, 'en')}`)}</Badge>}
         actions={<LinkButton variant="secondary" href={storeHref('theme', { edit: 'identity' })}><Brush className="size-4" aria-hidden="true" />{tx('محرر الهوية', 'Identity editor')}</LinkButton>} />
       <StoreTabs current="themes" />
       <ReviewRole />
@@ -63,91 +110,222 @@ export default function ThemesPage({ route }: { route: Route }) {
     </div>
   );
 
+  const draftBanner = inDraft !== live && (
+    <Alert tone="info" title={tx(`ثيم «${themeName(inDraft, 'ar')}» في المسودة`, `“${themeName(inDraft, 'en')}” is in your draft`)}
+      action={<LinkButton size="sm" href={storeHref('theme', { edit: 'identity' })}><Upload className="size-4" aria-hidden="true" />{tx('راجع وانشر', 'Review and publish')}</LinkButton>}>
+      {tx(`العملاء يرون «${themeName(live, 'ar')}» حتى تنشر المسودة.`, `Shoppers see “${themeName(live, 'en')}” until you publish the draft.`)}
+    </Alert>
+  );
+
   return (
     <div className="space-y-6">
       {header}
-      {inDraft && inDraft !== live && (
-        <Alert tone="info" title={tx(`ثيم «${presetById(inDraft)!.name.ar}» في المسودة`, `“${presetById(inDraft)!.name.en}” is in your draft`)}
-          action={<LinkButton size="sm" href={storeHref('theme', { edit: 'identity' })}><Upload className="size-4" aria-hidden="true" />{tx('راجع وانشر', 'Review and publish')}</LinkButton>}>
-          {tx('العملاء يرون الإصدار المنشور حتى تنشر المسودة.', 'Shoppers see the live version until you publish the draft.')}
-        </Alert>
+      {draftBanner}
+      {preview ? <PreviewView route={route} meta={preview} status={status} />
+        : compare.length === 2 ? <CompareView route={route} a={compare[0]} b={compare[1]} status={status} />
+        : <Gallery route={route} metas={metas} status={status} lang={lang} />}
+      {apply && <ApplyModal meta={apply} onClose={() => go(route, {})} />}
+    </div>
+  );
+}
+
+interface Status { live: string; inDraft: string }
+
+function StatusBadges({ id, status }: { id: string; status: Status }) {
+  const tx = useTx();
+  return (
+    <>
+      {status.live === id && <Badge tone="green">{tx('الحالي', 'Current')}</Badge>}
+      {status.inDraft === id && status.live !== id && <Badge tone="brand">{tx('في المسودة', 'In draft')}</Badge>}
+    </>
+  );
+}
+
+function TryButton({ route, meta, status, size = 'sm' }: { route: Route; meta: ThemeMeta; status: Status; size?: 'sm' }) {
+  const tx = useTx();
+  const done = status.inDraft === meta.id;
+  return (
+    <Button size={size} disabled={done} onClick={() => go(route, { apply: meta.id })}>
+      {done ? <><Check className="size-4" aria-hidden="true" />{tx('في مسودتك', 'In your draft')}</> : tx('جرّب على متجري', 'Try on my store')}
+    </Button>
+  );
+}
+
+function Gallery({ route, metas, status, lang }: { route: Route; metas: ThemeMeta[]; status: Status; lang: 'ar' | 'en' }) {
+  const tx = useTx();
+  const search = route.query.get('q') ?? '';
+  const sector = route.query.get('sector') ?? '';
+  const [picked, setPicked] = useState<string[]>([]);
+  const used = useMemo(() => [...new Set(metas.flatMap((m) => m.sectors))] as Sector[], [metas]);
+  const needle = search.trim().toLowerCase();
+  const shown = metas.filter((m) => (!sector || m.sectors.includes(sector as Sector))
+    && (!needle || [m.name.ar, m.name.en, m.tagline.ar, m.tagline.en, ...m.features.flatMap((f) => [f.ar, f.en]), ...m.sectors.flatMap((s) => [SECTOR_NAMES[s].ar, SECTOR_NAMES[s].en])].some((x) => x.toLowerCase().includes(needle))));
+  const toggle = (id: string, on: boolean) => setPicked((p) => (on ? [...p.filter((x) => x !== id), id].slice(-2) : p.filter((x) => x !== id)));
+
+  return (
+    <section aria-labelledby="h-lak-themes" className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 id="h-lak-themes" className="me-auto flex items-center gap-1.5 text-[15px] font-semibold text-fg"><Palette className="size-4 text-muted" aria-hidden="true" />{tx('ثيمات لك', 'LAK themes')}<Badge>{shown.length}</Badge><Badge tone="green">{tx('مجانية', 'Free')}</Badge></h2>
+        <SearchInput value={search} onChange={(v) => go(route, { q: v })} placeholder={tx('ابحث في الثيمات', 'Search themes')} />
+        <FilterChip label={tx('القطاع', 'Sector')} value={sector} onChange={(v) => go(route, { sector: v })} options={used.map((s) => ({ value: s, label: SECTOR_NAMES[s][lang] }))} />
+      </div>
+      {picked.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface p-3 text-sm" role="status">
+          <Columns2 className="size-4 text-muted" aria-hidden="true" />
+          <span className="me-auto">{picked.length === 2 ? tx(`قارن «${themeName(picked[0], 'ar')}» و«${themeName(picked[1], 'ar')}»`, `Compare “${themeName(picked[0], 'en')}” and “${themeName(picked[1], 'en')}”`) : tx('اختر ثيمًا ثانيًا للمقارنة', 'Pick a second theme to compare')}</span>
+          <Button size="sm" variant="secondary" onClick={() => setPicked([])}><X className="size-4" aria-hidden="true" />{tx('إلغاء', 'Clear')}</Button>
+          <Button size="sm" disabled={picked.length < 2} onClick={() => go(route, { compare: picked.join(',') }, false)}>{tx('قارن', 'Compare')}</Button>
+        </div>
       )}
-      <section aria-labelledby="h-lak-themes" className="space-y-3">
-        <h2 id="h-lak-themes" className="flex items-center gap-1.5 text-[15px] font-semibold text-fg"><Palette className="size-4 text-muted" aria-hidden="true" />{tx('ثيمات لك', 'LAK themes')}<Badge>{THEME_PRESETS.length}</Badge></h2>
-        <ul className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          {THEME_PRESETS.map((p) => (
-            <li key={p.id}>
+      {shown.length === 0 ? (
+        <Card><EmptyState icon={<Palette className="size-6" aria-hidden="true" />} title={tx('لا ثيمات تطابق البحث', 'No themes match')}
+          action={<Button variant="secondary" onClick={() => go(route, { q: '', sector: '' })}>{tx('مسح البحث والقطاع', 'Clear search and sector')}</Button>}>{tx('جرّب كلمة أخرى أو قطاعًا آخر.', 'Try another word or sector.')}</EmptyState></Card>
+      ) : (
+        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {shown.map((m) => (
+            <li key={m.id}>
               <Card className="flex h-full flex-col overflow-hidden">
-                <div className="pointer-events-none h-72 overflow-hidden border-b border-border bg-surface-2/50 px-4 pt-4" aria-hidden="true">
-                  <StorePreview sections={orderSections(theme.draft, p.order)} identity={presetIdentity(p, draftIdentity(theme))} device="mobile" store={store} lang={lang} label={p.name[lang]} />
-                </div>
+                <div className="border-b border-border"><Frame theme={m.id} device="phone" page="home" mode="light" mini height={760} title={m.name[lang]} /></div>
                 <div className="flex flex-1 flex-col p-4">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="min-w-0 flex-1 text-[15px] font-semibold text-fg">{p.name[lang]}</h3>
-                    {live === p.id && <Badge tone="green">{tx('منشور', 'Live')}</Badge>}
-                    {inDraft === p.id && live !== p.id && <Badge tone="brand">{tx('في المسودة', 'In draft')}</Badge>}
+                    <h3 className="min-w-0 flex-1 text-[15px] font-semibold text-fg">{m.name[lang]}</h3>
+                    <StatusBadges id={m.id} status={status} />
                   </div>
-                  <p className="mt-0.5 text-[13px] text-muted">{p.tagline[lang]}</p>
-                  <ul className="mt-3 flex-1 space-y-1 text-xs text-muted">{p.traits.map((t) => <li key={t.en} className="flex gap-1.5"><Check className="mt-0.5 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />{t[lang]}</li>)}</ul>
-                  <p className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-3 text-xs"><span className="text-muted">{tx('السعر', 'Price')}</span><Pending /></p>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <Button size="sm" variant="secondary" onClick={() => replace(href({ preview: p.id }))}><Eye className="size-4" aria-hidden="true" />{tx('معاينة', 'Preview')}</Button>
-                    <Button size="sm" disabled={inDraft === p.id} onClick={() => replace(href({ apply: p.id }))}>{inDraft === p.id ? tx('مطبّق في المسودة', 'Applied to draft') : tx('طبّق كمسودة', 'Apply as draft')}</Button>
+                  <p className="mt-0.5 text-[13px] text-muted">{m.tagline[lang]}</p>
+                  <p className="mt-2 flex flex-wrap gap-1">{m.sectors.slice(0, 4).map((s) => <Badge key={s}>{SECTOR_NAMES[s][lang]}</Badge>)}</p>
+                  <ul className="mt-3 flex-1 space-y-1 text-xs text-muted">{m.features.slice(0, 3).map((f) => <li key={f.en} className="flex gap-1.5"><Check className="mt-0.5 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />{f[lang]}</li>)}</ul>
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <Button size="sm" variant="secondary" onClick={() => go(route, { preview: m.id }, false)}><Eye className="size-4" aria-hidden="true" />{tx('معاينة', 'Preview')}</Button>
+                    <TryButton route={route} meta={m} status={status} />
+                    <label className="ms-auto inline-flex cursor-pointer items-center gap-1.5 text-xs text-muted">
+                      <Checkbox checked={picked.includes(m.id)} onChange={(on) => toggle(m.id, on)} label={tx(`قارن ${m.name.ar}`, `Compare ${m.name.en}`)} />{tx('قارن', 'Compare')}
+                    </label>
                   </div>
                 </div>
               </Card>
             </li>
           ))}
         </ul>
-      </section>
-
+      )}
       <Card>
         <CardHeader title={<span className="flex items-center gap-1.5"><Users className="size-4 text-muted" aria-hidden="true" />{tx('ثيمات المصممين', 'Designer themes')}</span>} action={<DecisionMarker id="themeRevenue" />} />
         <EmptyState icon={<Palette className="size-6" aria-hidden="true" />} title={tx('ثيمات المصممين الخارجيين بانتظار الاعتماد', 'Third-party designer themes are pending approval')}>
-          {tx('لا نعرض ثيمات أو مصممين قبل اعتماد شروط المراجعة وحصة الإيراد.', 'No themes or designers are listed before review terms and revenue share are approved.')}
+          {tx('لا نعرض ثيمات أو مصممين قبل اعتماد شروط المراجعة.', 'No themes or designers are listed before review terms are approved.')}
         </EmptyState>
       </Card>
+    </section>
+  );
+}
 
-      {preview && <PreviewModal p={preview} onClose={() => replace(href())} onApply={() => replace(href({ apply: preview.id }))} applied={inDraft === preview.id} />}
-      {apply && <ApplyModal p={apply} onClose={() => replace(href())} />}
+function usePreviewControls(route: Route, devices: Device[]) {
+  const tx = useTx();
+  const device = one(route.query.get('device'), devices, devices[0]);
+  const page = one(route.query.get('page'), PAGES, 'home');
+  const mode = one(route.query.get('mode'), ['light', 'dark'] as const, 'light');
+  const L: Record<Device | PreviewPage, string> = { phone: tx('جوال', 'Phone'), tablet: tx('جهاز لوحي', 'Tablet'), desktop: tx('كمبيوتر', 'Desktop'), home: tx('الرئيسية', 'Home'), listing: tx('المنتجات', 'Products'), product: tx('صفحة منتج', 'Product page'), cart: tx('السلة', 'Bag') };
+  const controls = (
+    <div className="flex flex-wrap items-center gap-3">
+      <Segmented label={tx('الجهاز', 'Device')} value={device} onChange={(v) => go(route, { device: v })} options={devices.map((d) => ({ value: d, label: L[d] }))} />
+      <Segmented label={tx('الصفحة', 'Page')} value={page} onChange={(v) => go(route, { page: v })} options={PAGES.map((p) => ({ value: p, label: L[p] }))} />
+      <Button size="sm" variant="secondary" aria-pressed={mode === 'dark'} onClick={() => go(route, { mode: mode === 'dark' ? 'light' : 'dark' })}>
+        {mode === 'dark' ? <Sun className="size-4" aria-hidden="true" /> : <Moon className="size-4" aria-hidden="true" />}{mode === 'dark' ? tx('الوضع الفاتح', 'Light mode') : tx('الوضع الداكن', 'Dark mode')}
+      </Button>
     </div>
   );
+  return { device, page, mode, controls };
 }
 
-function PreviewModal({ p, onClose, onApply, applied: done }: { p: ThemePreset; onClose: () => void; onApply: () => void; applied: boolean }) {
+const Back = ({ route }: { route: Route }) => {
+  const tx = useTx();
+  return <Button size="sm" variant="secondary" onClick={() => go(route, { preview: '', compare: '', device: '', page: '', mode: '' })}><ArrowRight className="size-4 ltr:rotate-180" aria-hidden="true" />{tx('كل الثيمات', 'All themes')}</Button>;
+};
+
+function PreviewView({ route, meta, status }: { route: Route; meta: ThemeMeta; status: Status }) {
   const tx = useTx();
   const { lang } = useLang();
-  const theme = themeStore.use();
-  const store = settingsStore.use().store.name;
-  const [device, setDevice] = useState<'mobile' | 'desktop'>('mobile');
+  const { device, page, mode, controls } = usePreviewControls(route, ['phone', 'tablet', 'desktop']);
+  const fonts = meta.tokens.fonts ? [...new Set([meta.tokens.fonts.heading, meta.tokens.fonts.body])].map((f) => FONTS[f].name[lang]) : [tx('خط المتجر الحالي', 'Your current store font')];
   return (
-    <Modal size="lg" title={tx(`معاينة «${p.name.ar}»`, `Preview “${p.name.en}”`)} description={tx('بمنتجاتك وأقسامك الحالية', 'With your current products and sections')} onClose={onClose}
-      footer={<><Button variant="secondary" onClick={onClose}>{tx('إغلاق', 'Close')}</Button><Button disabled={done} onClick={onApply}>{done ? tx('مطبّق في المسودة', 'Applied to draft') : tx('طبّق كمسودة', 'Apply as draft')}</Button></>}>
-      <Segmented label={tx('الجهاز', 'Device')} value={device} onChange={setDevice} options={[{ value: 'mobile', label: tx('جوال', 'Phone') }, { value: 'desktop', label: tx('كمبيوتر', 'Desktop') }]} />
-      <StorePreview sections={orderSections(theme.draft, p.order)} identity={presetIdentity(p, draftIdentity(theme))} device={device} store={store} lang={lang} label={tx(`معاينة ${p.name.ar}`, `${p.name.en} preview`)} />
-    </Modal>
+    <section aria-labelledby="h-theme-preview" className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Back route={route} />
+        <h2 id="h-theme-preview" className="me-auto text-[17px] font-semibold text-fg">{tx(`معاينة «${meta.name.ar}»`, `Preview “${meta.name.en}”`)}</h2>
+        <StatusBadges id={meta.id} status={status} />
+        <TryButton route={route} meta={meta} status={status} />
+      </div>
+      {controls}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <div className={cn('mx-auto w-full', device === 'phone' ? 'max-w-[390px]' : device === 'tablet' ? 'max-w-[820px]' : '')}>
+          <Frame theme={meta.id} device={device} page={page} mode={mode} title={tx(`معاينة ${meta.name.ar} بمنتجاتك`, `${meta.name.en} preview with your products`)} />
+          <p className="mt-2 text-xs text-muted">{tx('معاينة بمنتجاتك وأقسامك الحالية؛ لا يراها العملاء ولا تُحفظ.', 'With your current products and sections; shoppers do not see it and nothing is saved.')}</p>
+        </div>
+        <Card className="h-fit space-y-3 p-4 text-sm">
+          <p className="text-muted">{meta.tagline[lang]}</p>
+          <ul className="space-y-1.5">{meta.features.map((f) => <li key={f.en} className="flex gap-1.5"><Check className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />{f[lang]}</li>)}</ul>
+          <dl className="space-y-1.5 border-t border-border pt-3 text-xs">
+            <div className="flex justify-between gap-3"><dt className="text-muted">{tx('القطاعات', 'Sectors')}</dt><dd className="text-end">{meta.sectors.map((s) => SECTOR_NAMES[s][lang]).join(tx('، ', ', '))}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="text-muted">{tx('الخطوط', 'Fonts')}</dt><dd className="text-end">{fonts.join(tx('، ', ', '))}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="text-muted">{tx('السعر', 'Price')}</dt><dd>{tx('مجاني', 'Free')}</dd></div>
+          </dl>
+        </Card>
+      </div>
+    </section>
   );
 }
 
-function ApplyModal({ p, onClose }: { p: ThemePreset; onClose: () => void }) {
+function CompareView({ route, a, b, status }: { route: Route; a: ThemeMeta; b: ThemeMeta; status: Status }) {
   const tx = useTx();
+  const { lang } = useLang();
+  const { device, page, mode, controls } = usePreviewControls(route, ['phone', 'desktop']);
+  return (
+    <section aria-labelledby="h-theme-compare" className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Back route={route} />
+        <h2 id="h-theme-compare" className="me-auto text-[17px] font-semibold text-fg">{tx(`مقارنة «${a.name.ar}» و«${b.name.ar}»`, `Compare “${a.name.en}” and “${b.name.en}”`)}</h2>
+      </div>
+      {controls}
+      <div className="grid gap-4 md:grid-cols-2">
+        {[a, b].map((m) => (
+          <div key={m.id} className="min-w-0 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="me-auto text-[15px] font-semibold text-fg">{m.name[lang]}</h3>
+              <StatusBadges id={m.id} status={status} />
+              <Button size="sm" variant="secondary" onClick={() => go(route, { compare: '', preview: m.id })}><Eye className="size-4" aria-hidden="true" />{tx('معاينة كاملة', 'Full preview')}</Button>
+              <TryButton route={route} meta={m} status={status} />
+            </div>
+            <div className={cn('mx-auto w-full', device === 'phone' && 'max-w-[390px]')}>
+              <Frame theme={m.id} device={device} page={page} mode={mode} title={tx(`معاينة ${m.name.ar}`, `${m.name.en} preview`)} />
+            </div>
+            <ul className="space-y-1 text-xs text-muted">{m.features.map((f) => <li key={f.en} className="flex gap-1.5"><Check className="mt-0.5 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />{f[lang]}</li>)}</ul>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function ApplyModal({ meta, onClose }: { meta: ThemeMeta; onClose: () => void }) {
+  const tx = useTx();
+  const { lang } = useLang();
   const toast = useToast();
   const L = useIdentityLabels();
   const theme = themeStore.use();
-  const next = applied(theme, p);
-  const idCh = identityChanges(draftIdentity(theme), draftIdentity(next));
-  const moved = next.draft.filter((s, i) => theme.draft[i]?.id !== s.id).length;
+  const plan = planApply(theme, meta);
+  // A theme with its own fonts ignores the identity typeface, so show the theme's fonts instead of that change.
+  const themeFonts = meta.tokens.fonts && [...new Set([meta.tokens.fonts.heading, meta.tokens.fonts.body])].map((f) => FONTS[f].name[lang]).join(tx('، ', ', '));
+  const idCh = identityChanges(draftIdentity(theme), draftIdentity(plan.next)).filter((c) => !(themeFonts && c.key === 'font'));
   const hadDraft = pendingChanges(theme).length > 0 || identityChanges(liveIdentity(theme), draftIdentity(theme)).length > 0;
-  const value = (k: string, v: string | null) => (k === 'font' ? L.font(v as never) : k === 'button' ? L.button(v as never) : k === 'header' ? L.header(v as never) : v ?? '—');
+  const value = (k: string, v: string | null) => (k === 'theme' ? themeName(v, lang) : k === 'font' ? L.font(v as never) : k === 'button' ? L.button(v as never) : k === 'header' ? L.header(v as never) : v ?? '—');
   const run = () => {
     const before = themeStore.get();
-    themeStore.set((t) => applied(t, p));
-    logAction('store', { ar: `طبّق ثيم «${p.name.ar}» على مسودة المتجر (لم يُنشر)`, en: `Applied the “${p.name.en}” theme to the store draft (not published)` }, { target: p.id });
-    toast({ tone: 'ok', text: tx(`طُبّق «${p.name.ar}» على المسودة`, `“${p.name.en}” applied to the draft`), action: { label: tx('تراجع', 'Undo'), run: () => { themeStore.set(before); logAction('store', { ar: `تراجع عن تطبيق ثيم «${p.name.ar}» على المسودة`, en: `Undid applying the “${p.name.en}” theme to the draft` }, { target: p.id }); } } });
+    themeStore.set((t) => applyTheme(t, meta));
+    logAction('store', { ar: `جرّب ثيم «${meta.name.ar}» على مسودة المتجر (لم يُنشر)`, en: `Tried the “${meta.name.en}” theme on the store draft (not published)` }, { target: meta.id });
+    toast({ tone: 'ok', text: tx(`طُبّق «${meta.name.ar}» على المسودة`, `“${meta.name.en}” applied to the draft`), action: { label: tx('تراجع', 'Undo'), run: () => { themeStore.set(before); logAction('store', { ar: `تراجع عن تجربة ثيم «${meta.name.ar}» على المسودة`, en: `Undid trying the “${meta.name.en}” theme on the draft` }, { target: meta.id }); } } });
     onClose();
   };
+  const secName = (themeKind?: string) => { const k = themeKind?.split(':')[1] ?? ''; return metaById(themeKind?.split(':')[0])?.sections?.[k]?.name[lang] ?? k; };
   return (
-    <Modal title={tx(`تطبيق «${p.name.ar}» على المسودة`, `Apply “${p.name.en}” to the draft`)} onClose={onClose}
+    <Modal title={tx(`تجربة «${meta.name.ar}» على متجرك`, `Try “${meta.name.en}” on your store`)} onClose={onClose}
       footer={<><Button variant="secondary" onClick={onClose}>{tx('إلغاء', 'Cancel')}</Button><Button onClick={run}>{tx('طبّق على المسودة', 'Apply to draft')}</Button></>}>
       <div className="rounded-xl border border-border p-4">
         <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-fg"><ArrowLeftRight className="size-3.5" aria-hidden="true" />{tx('ما يتغير في المسودة', 'What changes in the draft')}</p>
@@ -158,16 +336,19 @@ function ApplyModal({ p, onClose }: { p: ThemePreset; onClose: () => void }) {
                 : <span>{value(c.key, c.before)} {tx('←', '→')} {value(c.key, c.after)}</span>}
             </li>
           ))}
-          <li className="text-muted">{moved ? tx(`ترتيب ${moved} أقسام في الصفحة الرئيسية`, `Order of ${moved} homepage sections`) : tx('ترتيب الأقسام كما هو', 'Section order unchanged')}</li>
-          {idCh.length === 0 && moved === 0 && <li className="text-muted">{tx('لا تغيير؛ المسودة تطابق هذا الثيم', 'No change; the draft already matches')}</li>}
+          {themeFonts && <li><span className="text-muted">{tx('الخطوط', 'Fonts')}:</span> {themeFonts}</li>}
+          {plan.added.map((s) => <li key={s.id}>{tx(`قسم جديد: «${secName(s.themeKind)}» بنص افتراضي تعدّله أنت`, `New section: “${secName(s.themeKind)}” with default text you can edit`)}</li>)}
+          <li className="text-muted">{plan.moved ? tx(`ترتيب ${plan.moved} أقسام في الصفحة الرئيسية`, `Order of ${plan.moved} homepage sections`) : tx('ترتيب الأقسام كما هو', 'Section order unchanged')}</li>
+          {plan.dormant.length > 0 && <li className="text-muted">{tx(`${plan.dormant.length} أقسام من ثيم آخر تبقى محفوظة ولا تظهر مع هذا الثيم`, `${plan.dormant.length} sections from another theme stay saved but do not show with this theme`)}</li>}
+          {idCh.length === 0 && plan.moved === 0 && plan.added.length === 0 && <li className="text-muted">{tx('لا تغيير؛ المسودة تطابق هذا الثيم', 'No change; the draft already matches')}</li>}
         </ul>
       </div>
       <dl className="space-y-1.5 text-sm">
-        <div className="flex justify-between gap-3"><dt className="text-muted">{tx('يبقى كما هو', 'Kept')}</dt><dd className="text-end">{tx('الشعار والأيقونة ونصوص الأقسام', 'Logo, favicon and section texts')}</dd></div>
+        <div className="flex justify-between gap-3"><dt className="text-muted">{tx('يبقى كما هو', 'Kept')}</dt><dd className="text-end">{tx('الشعار والأيقونة والمنتجات ونصوص أقسامك', 'Logo, favicon, products and your section texts')}</dd></div>
         <div className="flex justify-between gap-3"><dt className="text-muted">{tx('ما يراه العملاء', 'What shoppers see')}</dt><dd className="text-end">{tx('لا شيء حتى تنشر', 'Nothing until you publish')}</dd></div>
-        <div className="flex justify-between gap-3"><dt className="text-muted">{tx('السعر', 'Price')}</dt><dd><Pending /></dd></div>
+        <div className="flex justify-between gap-3"><dt className="text-muted">{tx('السعر', 'Price')}</dt><dd>{tx('مجاني', 'Free')}</dd></div>
       </dl>
-      {hadDraft && <Alert tone="warn">{tx('لديك تعديلات غير منشورة؛ يستبدل الثيم اللون والخط والأزرار والرأس ويعيد ترتيب الأقسام فقط.', 'You have unpublished edits; the theme replaces colour, type, buttons and header and reorders sections only.')}</Alert>}
+      {hadDraft && <Alert tone="warn">{tx('لديك تعديلات غير منشورة؛ يستبدل الثيم اللون والخط والأزرار والرأس ويعيد ترتيب الأقسام، ولا يحذف شيئًا.', 'You have unpublished edits; the theme replaces colour, type, buttons and header and reorders sections, and deletes nothing.')}</Alert>}
       <p className="flex items-center gap-2 text-xs text-muted"><Simulated />{tx('النشر من «راجع وانشر» في الصفحة الرئيسية، مع رجوع لأي إصدار.', 'Publish from “Review and publish” on Homepage, with rollback to any version.')}</p>
     </Modal>
   );

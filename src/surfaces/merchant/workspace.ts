@@ -196,7 +196,9 @@ export const seatsUsed = (m: Member[]) => m.filter((x) => x.status !== 'expired'
 /* ---------- Themes ---------- */
 
 export type SectionKind = 'announcement' | 'hero' | 'featured' | 'categories' | 'offers' | 'video' | 'newsletter'
-  | 'grid' | 'banner' | 'testimonials' | 'richtext';
+  | 'grid' | 'banner' | 'testimonials' | 'richtext'
+  /** A section a storefront theme brings (lookbook, countdown…); `themeKind` says which ("<themeId>:<kind>"). */
+  | 'theme';
 export interface Section {
   id: string; kind: SectionKind; visible: boolean; heading: string;
   /* Additive, per kind (store identity, BP-P03-STP-004/005/006). Absent on sections saved earlier. */
@@ -210,6 +212,8 @@ export interface Section {
   source?: string;
   /** Announcement bar colours (#rrggbb) and schedule (yyyy-mm-dd, Riyadh day, inclusive). */
   bg?: string; fg?: string; start?: string; end?: string;
+  /** Theme sections only (kind "theme"): "<themeId>:<kind>", e.g. "majalla:story". Shown only while that theme is live. */
+  themeKind?: string;
 }
 /** The store's look (BP-P03-STP-004/005): logo, favicon, brand colour, button shape, typeface and header layout. */
 export type ButtonStyle = 'soft' | 'pill' | 'square';
@@ -221,6 +225,8 @@ export interface StoreIdentity {
   accent: string; button: ButtonStyle; font: StoreFont; header: HeaderLayout;
   /** Additive: share image (Open Graph) for links in WhatsApp, X and others — "m:<mediaId>"; absent/null = fallback. */
   og?: string | null;
+  /** Additive: storefront theme id (src/surfaces/storefront/themes/<id>). Absent = "base", today's look. */
+  theme?: string;
 }
 export const identityFixture = (): StoreIdentity => ({ logo: null, favicon: null, accent: '#84603d', button: 'soft', font: 'plex', header: 'classic' });
 /** `identity` and `draftIdentity` are optional so sessions saved before identity existed keep working (fixture look). */

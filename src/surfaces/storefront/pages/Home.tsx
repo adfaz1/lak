@@ -1,10 +1,10 @@
 // Storefront home: the merchant's published homepage sections, in the merchant's order, with the merchant's headings.
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, BadgeCheck, Check, CreditCard, Quote, Receipt, RotateCcw, Star, Tag, Truck } from 'lucide-react';
 import { useLang } from '../../../core/lang';
 import { Button, EmptyState, InfoHint, LinkButton, cn } from '../../../ds/ui';
 import { Field, Input } from '../../../ds/kit';
-import { collectionsStore, levelsStore, productsStore, reviewSettingsStore, reviewsStore, themeStore } from '../../merchant/stores';
+import { collectionsStore, levelsStore, productsStore, reviewSettingsStore, reviewsStore } from '../../merchant/stores';
 import { mediaStore } from '../../dashboard/storefront/state';
 import type { Section } from '../../merchant/workspace';
 import { EMAIL_RE, inStock, productById, type Product } from '../domain';
@@ -17,6 +17,13 @@ import { newsletterStore } from '../state';
 import { useCatalog, useCategories, useConfig, useCoupons } from '../data';
 import { gridProducts, headingText, liveSections, mediaSrc, productRef, testimonials } from '../theme';
 import { ProductCard, ProductGrid } from './Listing';
+import { useSfTheme, useThemeKit } from '../themes/kit';
+import { sectionShowsIn, themeSectionText } from '../themes/apply';
+import { splitThemeKind, type HomeData, type SectionProps } from '../themes/contract';
+import type { ComponentType } from 'react';
+
+/** Space above each homepage section: the theme's rhythm (themes/tokens.ts), today's 64/80px without one. */
+export const SEC = 'pt-[var(--sf-section,4rem)] sm:pt-[var(--sf-section-sm,5rem)]';
 import { StoreRecentRow } from '../../dashboard/apps/free/recent-store';
 import { StoreStories } from '../../dashboard/apps/free/videoshop-store';
 
@@ -38,9 +45,10 @@ function offerTerms(c: MCoupon, s: ReturnType<typeof useS>) {
 export default function Home() {
   const { t, l } = useS();
   const cfg = useConfig();
-  const theme = themeStore.use();
+  const { state: theme, design } = useSfTheme();
   const products = useCatalog();
-  const sections = liveSections(theme).filter((s) => s.kind !== 'announcement');
+  // Theme sections show only under their own theme (others stay in the merchant's list, dormant).
+  const sections = liveSections(theme).filter((s) => s.kind !== 'announcement' && sectionShowsIn(s, design.id));
 
   if (!products.length) {
     return (
@@ -54,11 +62,55 @@ export default function Home() {
     <>
       {!sections.some((s) => s.kind === 'hero') && <h1 className="sr-only">{l(cfg.name)}</h1>}
       <StoreStories where="home" />
-      {sections.map((s) => <HomeSection key={s.id} s={s} products={products} />)}
+      {sections.map((s) => <ThemedSection key={s.id} s={s} products={products} />)}
       <StoreRecentRow where="home" />
       <Promises />
     </>
   );
+}
+
+/** What a theme's section components get besides the section itself (contract.ts → HomeData). Real data only. */
+function useHomeData(products: Product[]): HomeData {
+  const s2 = useS();
+  const cfg = useConfig();
+  const offer = liveOffer(useCoupons(), Date.now());
+  const media = mediaStore.use();
+  const mProducts = productsStore.use();
+  const levels = levelsStore.use();
+  const collections = collectionsStore.use();
+  const reviews = reviewsStore.use();
+  const reviewSettings = reviewSettingsStore.use();
+  const { t, m } = s2;
+  return {
+    storeName: s2.l(cfg.name), about: t.aboutBody(s2.l(cfg.name)),
+    featured: (n) => showcase(featured(products), n, hasPhoto).shown,
+    sale: (n) => showcase(products.filter((p) => p.compareAt && inStock(p)), n, hasPhoto).shown,
+    productsFor: (source) => gridProducts(source, products, mProducts, levels, collections),
+    image: (ref) => ({ src: mediaSrc(ref, media), product: productById(products, productRef(ref) ?? '') }),
+    offer: offer ? {
+      code: offer.code,
+      text: t.offerBody(offer.type === 'percent' ? t.offerPct(String(offer.value)) : offer.type === 'fixed' ? t.offerFixed(m(offer.value)) : t.offerShip, offer.minSpend ? m(offer.minSpend) : ''),
+      terms: offerTerms(offer, s2),
+    } : null,
+    reviews: testimonials(reviews, reviewSettings),
+  };
+}
+
+/** A section drawn by the active theme when it has a component for it; the built-in rendering otherwise. */
+function ThemedSection({ s, products }: { s: Section; products: Product[] }) {
+  const { lang } = useLang();
+  const { design } = useSfTheme();
+  const kit = useThemeKit();
+  const home = useHomeData(products);
+  const cats = useCategories();
+  const own = s.kind === 'theme' ? splitThemeKind(s.themeKind) : null;
+  const Slot: ComponentType<SectionProps> | undefined = own ? design.slots.sections?.[own.kind]
+    : (s.kind === 'hero' ? design.slots.Hero : undefined) ?? design.slots.sections?.[s.kind];
+  // Stable per section, so wrapping the base rendering never remounts it (the newsletter form keeps what was typed).
+  const Base = useMemo(() => function BaseSection() { return s.kind === 'theme' ? null : <HomeSection s={s} products={products} />; }, [s, products]);
+  if (!Slot) return s.kind === 'theme' ? null : <HomeSection s={s} products={products} />;
+  const text = own ? themeSectionText(s, design, lang) : { heading: headingText(s.heading, lang), body: s.body };
+  return <Slot kit={kit} section={{ ...s, body: text.body }} title={text.heading} headingId={`sf-h-${s.id}`} products={products} categories={cats} home={home} Base={Base} />;
 }
 
 function SectionHead({ id, title, href }: { id: string; title: string; href?: string }) {
@@ -132,13 +184,13 @@ function HomeSection({ s, products }: { s: Section; products: Product[] }) {
       return (
         <section aria-labelledby={hid} className={cn(WRAP, 'pt-6 sm:pt-14')} data-row="featured">
           <SectionHead id={hid} title={title} href={to('/c/all')} />
-          <ProductGrid products={list} className="xl:grid-cols-4" />
+          <ProductGrid products={list} className="xl:grid-cols-4" context="home" />
         </section>
       );
     }
     case 'categories':
       return (
-        <section aria-labelledby={hid} className={cn(WRAP, 'pt-16 sm:pt-20')}>
+        <section aria-labelledby={hid} className={cn(WRAP, SEC)}>
           <SectionHead id={hid} title={title} href={to('/c/all')} />
           <ul className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-5">
             {cats.map((c, i) => {
@@ -162,7 +214,7 @@ function HomeSection({ s, products }: { s: Section; products: Product[] }) {
     case 'offers': {
       const sale = showcase(products.filter((p) => p.compareAt && inStock(p)), 4, hasPhoto).shown;
       return (
-        <section aria-labelledby={hid} className={cn(WRAP, 'pt-16 sm:pt-20')}>
+        <section aria-labelledby={hid} className={cn(WRAP, SEC)}>
           <SectionHead id={hid} title={title} />
           <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
             <div className={cn(PANEL, 'flex flex-col justify-between gap-4 p-6')}>
@@ -177,7 +229,7 @@ function HomeSection({ s, products }: { s: Section; products: Product[] }) {
     case 'video':
       // No video has been uploaded for this store; the section tells the same story in words, never a fake player.
       return (
-        <section aria-labelledby={hid} className={cn(WRAP, 'pt-16 sm:pt-20')}>
+        <section aria-labelledby={hid} className={cn(WRAP, SEC)}>
           <div className={cn(PANEL, 'grid gap-6 p-6 sm:p-10 lg:grid-cols-2')}>
             <div><h2 id={hid} className={H2}>{title}</h2><p className="mt-3 leading-relaxed text-muted">{t.aboutBody(l(cfg.name))}</p></div>
             <ul className="space-y-3 text-sm">{t.craft.map((c) => <li key={c} className="flex gap-3"><Check className="mt-0.5 size-4 shrink-0 text-brand-700 dark:text-brand-300" aria-hidden="true" />{c}</li>)}</ul>
@@ -191,9 +243,9 @@ function HomeSection({ s, products }: { s: Section; products: Product[] }) {
       if (!list.length) return null;
       const more = s.source?.startsWith('cat:') ? to(`/c/${s.source.slice(4)}`) : undefined;
       return (
-        <section aria-labelledby={hid} className={cn(WRAP, 'pt-16 sm:pt-20')}>
+        <section aria-labelledby={hid} className={cn(WRAP, SEC)}>
           <SectionHead id={hid} title={title} href={more} />
-          <ProductGrid products={list} className="xl:grid-cols-4" />
+          <ProductGrid products={list} className="xl:grid-cols-4" context="home" />
         </section>
       );
     }
@@ -202,7 +254,7 @@ function HomeSection({ s, products }: { s: Section; products: Product[] }) {
       const prod = productById(products, productRef(s.image) ?? '');
       if (!pic && !prod) return null;
       return (
-        <section aria-labelledby={hid} className={cn(WRAP, 'pt-16 sm:pt-20')}>
+        <section aria-labelledby={hid} className={cn(WRAP, SEC)}>
           <div className="grid items-center overflow-hidden rounded-3xl bg-surface-2 md:grid-cols-2">
             {pic ? <img src={pic} alt="" className="aspect-[16/10] w-full object-cover md:aspect-auto md:h-full" loading="lazy" /> : <ProductPhoto p={prod!} className="rounded-none md:aspect-[5/4]" />}
             <div className="p-6 sm:p-10">
@@ -219,7 +271,7 @@ function HomeSection({ s, products }: { s: Section; products: Product[] }) {
       const list = testimonials(reviews, reviewSettings);
       if (!list.length) return null;
       return (
-        <section aria-labelledby={hid} className={cn(WRAP, 'pt-16 sm:pt-20')}>
+        <section aria-labelledby={hid} className={cn(WRAP, SEC)}>
           <SectionHead id={hid} title={title} />
           <ul className="grid gap-4 md:grid-cols-3">
             {list.map((r) => {
@@ -246,7 +298,7 @@ function HomeSection({ s, products }: { s: Section; products: Product[] }) {
     case 'richtext':
       if (!s.body?.trim()) return null;
       return (
-        <section aria-labelledby={hid} className={cn(WRAP, 'pt-16 sm:pt-20')}>
+        <section aria-labelledby={hid} className={cn(WRAP, SEC)}>
           <div className="mx-auto max-w-3xl text-center">
             <h2 id={hid} className={H2} dir="auto">{title}</h2>
             <div className="mt-4 space-y-3 text-[15px] leading-relaxed text-muted" dir="auto">{s.body.split(/\n{2,}/).map((para, i) => <p key={i} className="whitespace-pre-line">{para}</p>)}</div>
@@ -271,7 +323,7 @@ function Newsletter({ id, title }: { id: string; title: string }) {
     setErr(null); setDone(e); setEmail('');
   };
   return (
-    <section aria-labelledby={id} className={cn(WRAP, 'pt-16 sm:pt-20')}>
+    <section aria-labelledby={id} className={cn(WRAP, SEC)}>
       <div className="rounded-3xl border border-border bg-surface-2 px-6 py-10 sm:px-12 sm:py-14">
         <div className="mx-auto max-w-xl text-center">
           <h2 id={id} className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h2>
@@ -305,7 +357,7 @@ function Promises() {
     { icon: Receipt, h: t.vVat, d: t.vVatD, href: to('/page/terms') },
   ];
   return (
-    <section aria-label={t.beforeBuy} className={cn(WRAP, 'pt-16 sm:pt-20')}>
+    <section aria-label={t.beforeBuy} className={cn(WRAP, SEC)}>
       <ul className="grid grid-cols-1 divide-y divide-border rounded-2xl border border-border bg-surface sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4">
         {items.map((x) => (
           <li key={x.h}>

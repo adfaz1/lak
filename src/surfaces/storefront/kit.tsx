@@ -34,8 +34,11 @@ export function useS(): Ctx {
   };
 }
 
+/** Dashboard preview parameters (themes/preview.ts), kept on every store link while a preview iframe browses. */
+let previewParams: Record<string, string | undefined> | null = null;
+export const setPreviewParams = (p: Record<string, string | undefined> | null) => { previewParams = p; };
 /** Storefront link: every route lives below #/store. */
-export const to = (path = '', query?: Record<string, string | undefined>) => link(`/store${path}`, query);
+export const to = (path = '', query?: Record<string, string | undefined>) => link(`/store${path}`, previewParams ? { ...query, ...previewParams } : query);
 
 export const sizeLabel = (s: string, lang: Lang) => (s.endsWith('ml') ? `${s.replace('ml', '')} ${lang === 'ar' ? 'مل' : 'ml'}` : s);
 
@@ -52,8 +55,9 @@ export function variantLabel(p: Product, color: ColorId | undefined, size: strin
 /* ───────────── Layout ───────────── */
 
 export const WRAP = 'mx-auto w-full max-w-[1320px] px-4 sm:px-6 lg:px-8';
-export const H1 = 'text-[26px] font-semibold leading-tight tracking-tight text-fg sm:text-[32px]';
-export const H2 = 'text-xl font-semibold tracking-tight text-fg sm:text-2xl';
+/* Heading sizes read the theme's type scale (themes/tokens.ts → --sf-h1…); without a theme they are today's sizes. */
+export const H1 = 'text-[length:var(--sf-h1-sm,26px)] font-semibold leading-tight tracking-tight text-fg sm:text-[length:var(--sf-h1,32px)]';
+export const H2 = 'text-[length:var(--sf-h2-sm,20px)] font-semibold leading-snug tracking-tight text-fg sm:text-[length:var(--sf-h2,24px)]';
 export const H3 = 'text-[15px] font-semibold text-fg';
 export const PANEL = 'rounded-2xl border border-border bg-surface';
 export const LINK = 'font-semibold text-brand-700 underline-offset-4 hover:underline dark:text-brand-300';
@@ -92,7 +96,7 @@ export function ProductPhoto({ p, color, variant = 'card', className, eager }: {
   const Icon = KIND_ICON[p.kind] ?? Package;
   const alt = color ? `${l(p.name)} – ${l(colorInfo(color).name)}` : l(p.name);
   return (
-    <span className={cn('relative block overflow-hidden bg-surface-2', variant === 'thumb' ? 'aspect-square rounded-xl' : 'aspect-[4/5] rounded-2xl', className)}>
+    <span data-sf-photo={variant === 'thumb' ? undefined : ''} className={cn('relative block overflow-hidden bg-surface-2', variant === 'thumb' ? 'aspect-square rounded-xl' : 'aspect-[4/5] rounded-2xl', className)}>
       {ph && !broken ? (
         <img src={ph.src} alt={alt} loading={eager ? 'eager' : 'lazy'} decoding="async" onError={() => setBroken(true)}
           className="absolute inset-0 size-full object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none" />

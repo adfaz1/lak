@@ -55,7 +55,7 @@ export const draftIdentity = (t: ThemeState): StoreIdentity => t.draftIdentity ?
 export const setIdentity = (t: ThemeState, patch: Partial<StoreIdentity>): ThemeState => ({ ...t, draftIdentity: { ...draftIdentity(t), ...patch } });
 
 export type IdentityKey = keyof StoreIdentity;
-export const IDENTITY_KEYS: IdentityKey[] = ['logo', 'favicon', 'accent', 'font', 'button', 'header', 'og'];
+export const IDENTITY_KEYS: IdentityKey[] = ['logo', 'favicon', 'accent', 'font', 'button', 'header', 'og', 'theme'];
 export interface IdentityChange { key: IdentityKey; before: string | null; after: string | null }
 export function identityChanges(live: StoreIdentity, draft: StoreIdentity): IdentityChange[] {
   return IDENTITY_KEYS.filter((k) => (live[k] ?? null) !== (draft[k] ?? null)).map((k) => ({ key: k, before: live[k] ?? null, after: draft[k] ?? null }));

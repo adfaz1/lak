@@ -22,6 +22,9 @@ import { useWishIds } from '../../dashboard/apps/free/wishlist-hooks';
 import { SmartSearchNote, useSmartQuery, useSmartSuggest } from '../../dashboard/apps/free/smartsearch-store';
 import { StoreCardSwatches } from '../../dashboard/apps/free/swatches-store';
 import { StoreStories } from '../../dashboard/apps/free/videoshop-store';
+import { useSfTheme, useThemeKit } from '../themes/kit';
+import { listingOf, type CardLayout, type ProductCardProps } from '../themes/contract';
+import { columnVars } from '../themes/tokens';
 
 const csv = (s: string | null) => (s ? s.split(',').filter(Boolean) : []);
 
@@ -96,6 +99,10 @@ export default function Listing({ route, cat, search }: { route: Route; cat?: st
   const nActive = q.sizes.length + q.colors.length + (q.inStockOnly ? 1 : 0) + (q.price ? 1 : 0) + xq.brands.length + xq.attrs.length;
   const clear = () => set({ sizes: [], colors: [], inStockOnly: false, price: undefined }, { brands: [], attrs: [] });
   const isPerfume = category?.id === 'fragrance';
+  // Where the theme puts the filters: a side column (start or end), a panel above the results, or a drawer.
+  const place = listingOf(useSfTheme().design).filters;
+  const side = place === 'sidebar-start' || place === 'sidebar-end';
+  const [topOpen, setTopOpen] = useState(false);
 
   if (!validCat) {
     return (
@@ -190,17 +197,21 @@ export default function Listing({ route, cat, search }: { route: Route; cat?: st
       ) : search && !q.q ? (
         <div className="mt-8"><p className="text-muted">{t.searchEmpty}</p><CatLinks /></div>
       ) : (
-        <div className="mt-6 lg:grid lg:grid-cols-[230px_minmax(0,1fr)] lg:gap-10">
-          <aside aria-label={t.filters} className="hidden lg:block">
+        <div className={cn('mt-6', side && 'lg:grid lg:gap-10', place === 'sidebar-start' && 'lg:grid-cols-[230px_minmax(0,1fr)]', place === 'sidebar-end' && 'lg:grid-cols-[minmax(0,1fr)_230px]')} data-filters={place}>
+          {side && <aside aria-label={t.filters} className={cn('hidden lg:block', place === 'sidebar-end' && 'lg:order-2')}>
             <div className="sticky top-24 space-y-6">
               <div className="flex items-center justify-between"><h2 className="text-[15px] font-semibold">{t.filters}</h2>
                 {nActive > 0 && <button type="button" onClick={clear} className="text-[13px] font-medium text-muted underline-offset-4 hover:text-fg hover:underline">{t.clear}</button>}</div>
               {filters}
             </div>
-          </aside>
+          </aside>}
           <div className="min-w-0">
             <div className="flex items-center justify-between gap-3">
-              <Button variant="secondary" className="lg:hidden" onClick={() => setDrawer(true)}>
+              {place === 'top' && <Button variant="secondary" className="max-lg:hidden" aria-expanded={topOpen} aria-controls="sf-top-filters" onClick={() => setTopOpen((o) => !o)}>
+                <SlidersHorizontal className="size-4" aria-hidden="true" />{t.filters}
+                {nActive > 0 && <span className="grid min-w-5 place-items-center rounded-full bg-fg px-1.5 text-[11px] font-bold text-bg tabular-nums">{nActive}</span>}
+              </Button>}
+              <Button variant="secondary" className={cn(place !== 'drawer' && 'lg:hidden')} onClick={() => setDrawer(true)}>
                 <SlidersHorizontal className="size-4" aria-hidden="true" />{t.filters}
                 {nActive > 0 && <span className="grid min-w-5 place-items-center rounded-full bg-fg px-1.5 text-[11px] font-bold text-bg tabular-nums">{nActive}</span>}
               </Button>
@@ -211,6 +222,11 @@ export default function Listing({ route, cat, search }: { route: Route; cat?: st
                 </Select>
               </label>
             </div>
+            {place === 'top' && topOpen && (
+              <div id="sf-top-filters" className="mt-4 hidden rounded-2xl border border-border bg-surface p-5 lg:block">
+                <div className="grid grid-cols-2 gap-6 xl:grid-cols-4 [&_.space-y-7]:contents">{filters}</div>
+              </div>
+            )}
             {chips.length > 0 && (
               <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label={t.active}>
                 {chips.map((c) => (
@@ -258,24 +274,55 @@ function CatLinks({ center }: { center?: boolean }) {
   );
 }
 
-export function ProductGrid({ products, className }: { products: Product[]; className?: string }) {
-  return (
+export function ProductGrid({ products, className, context = 'listing' }: { products: Product[]; className?: string; context?: 'listing' | 'home' | 'related' }) {
+  const { design } = useSfTheme();
+  const kit = useThemeKit();
+  // Base theme: today's grid, untouched.
+  if (design.id === 'base' && !design.slots.ProductGrid && !design.slots.ProductCard) return (
     <ul className={cn('grid grid-cols-2 gap-x-3 gap-y-9 sm:gap-x-5 md:grid-cols-3 xl:grid-cols-4', className)}>
       {products.map((p) => <li key={p.id} className="min-w-0"><ProductCard p={p} /></li>)}
     </ul>
   );
+  const listing = listingOf(design);
+  const Card = design.slots.ProductCard ?? BaseCardSlot;
+  if (design.slots.ProductGrid) { const G = design.slots.ProductGrid; return <G kit={kit} products={products} listing={listing} Card={Card} context={context} />; }
+  const layout: CardLayout = listing.layout;
+  // A short homepage row never leaves empty columns: at most as many columns as products.
+  const fit = (n?: number) => (n && context !== 'listing' ? Math.min(n, Math.max(products.length, 1)) : n);
+  const c = listing.columns;
+  const columns = layout === 'list' ? { base: 1 as const, lg: 2 } : { base: c.base, sm: fit(c.sm), md: fit(c.md), lg: fit(c.lg), xl: fit(c.xl) };
+  return (
+    <ul data-sf-grid={layout} style={columnVars(columns) as never}>
+      {products.map((p, i) => <li key={p.id} className="min-w-0"><Card kit={kit} product={p} layout={layout} index={i} eager={i < 2 && context === 'home'} /></li>)}
+    </ul>
+  );
 }
 
-export function ProductCard({ p, eager }: { p: Product; eager?: boolean }) {
+/** The built-in card as a theme slot (themes that change the grid but keep the card). */
+function BaseCardSlot({ product, layout, eager }: ProductCardProps) {
+  return <BaseProductCard p={product} eager={eager} layout={layout} />;
+}
+
+/** A product card: the theme's own card when it has one, else the built-in card. Free apps render inside either. */
+export function ProductCard({ p, eager, layout = 'grid' }: { p: Product; eager?: boolean; layout?: CardLayout }) {
+  const { design } = useSfTheme();
+  const kit = useThemeKit();
+  const Slot = design.slots.ProductCard;
+  if (Slot) return <Slot kit={kit} product={p} layout={layout} index={0} eager={eager} />;
+  return <BaseProductCard p={p} eager={eager} layout={layout} />;
+}
+
+function BaseProductCard({ p, eager, layout = 'grid' }: { p: Product; eager?: boolean; layout?: CardLayout }) {
   const { t, l } = useS();
   const wish = useWishIds().includes(p.id); // the guest's list when the «wishlist» free app is on
   const out = !inStock(p);
   const name = l(p.name);
   const badge = useProductBadge(p);
+  const list = layout === 'list';
   return (
-    <article className="group relative">
-      <a href={to(`/p/${p.id}`)} className="block focus-visible:outline-none">
-        <span className="relative block">
+    <article className={cn('group relative', list && 'flex gap-4')}>
+      <a href={to(`/p/${p.id}`)} className={cn('block focus-visible:outline-none', list && 'flex min-w-0 flex-1 gap-4')}>
+        <span className={cn('relative block', list && 'w-28 shrink-0 sm:w-36')}>
           <ProductPhoto p={p} eager={eager} className={cn(out && 'opacity-70')} />
           {/* Badges app on: its honest badge replaces the built-in «sale» label (sold out stays). */}
           {!out && badge !== undefined ? <BadgeChip kind={badge} className="absolute top-3 start-3" /> : (out || p.compareAt) && (
@@ -284,7 +331,7 @@ export function ProductCard({ p, eager }: { p: Product; eager?: boolean }) {
             </span>
           )}
         </span>
-        <span className="mt-3 block space-y-1 px-0.5">
+        <span className={cn('mt-3 block space-y-1 px-0.5', list && 'mt-1 min-w-0 flex-1')}>
           <span className="line-clamp-2 block text-[14px] font-medium leading-snug text-fg group-hover:underline group-hover:underline-offset-4 sm:text-[15px]">{name}</span>
           <Price v={fromPrice(p)} compareAt={p.compareAt} from={hasPriceRange(p)} className="text-[14px]" />
           {p.colors.length > 1 && (
@@ -293,6 +340,7 @@ export function ProductCard({ p, eager }: { p: Product; eager?: boolean }) {
               <span className="sr-only">{p.colors.map((c) => l(colorInfo(c).name)).join('، ')}</span>
             </span>
           )}
+          {list && <span className="line-clamp-2 block pt-1 text-[13px] text-muted">{l(p.blurb)}</span>}
         </span>
       </a>
       <StoreCardSwatches p={p} />
