@@ -1,0 +1,108 @@
+{
+  "crash": "page.click: Timeout 30000ms exceeded.\nCall log:\n  - waiting for locator('[data-m-choice=\"theme:dark\"]')\n    - locator resolved to <button role=\"radio\" type=\"button\" aria-checked=\"false\" data-m-choice=\"theme:dark\" class=\"min-h-11 rounded-xl text-[15px] font-semibold text-muted\">داكن</button>\n  - attempting click action\n    - waiting for element to be visible, enabled and stable\n\n    at /home/runner/work/lak/lak/mobile/e2e/android.cjs:123:14",
+  "results": [
+    {
+      "name": "starts on the merchant app (#/m) as native android",
+      "pass": true,
+      "info": {
+        "hash": "#/m",
+        "native": "android",
+        "isNative": true,
+        "sw": 412,
+        "vw": 412,
+        "dir": "rtl",
+        "insetTop": "",
+        "insetBottom": "",
+        "tabs": [
+          "home",
+          "orders",
+          "scan",
+          "chat",
+          "more"
+        ],
+        "sw_registered": false,
+        "startMs": 9656
+      }
+    },
+    {
+      "name": "five tabs, Arabic RTL, no horizontal scroll",
+      "pass": true,
+      "info": {
+        "hash": "#/m",
+        "native": "android",
+        "isNative": true,
+        "sw": 412,
+        "vw": 412,
+        "dir": "rtl",
+        "insetTop": "",
+        "insetBottom": "",
+        "tabs": [
+          "home",
+          "orders",
+          "scan",
+          "chat",
+          "more"
+        ],
+        "sw_registered": false
+      }
+    },
+    {
+      "name": "safe-area insets provided to the page",
+      "pass": false,
+      "info": {
+        "top": "",
+        "bottom": ""
+      }
+    },
+    {
+      "name": "tab bar fully on screen",
+      "pass": true,
+      "info": {
+        "x": 0,
+        "y": 826.2857055664062,
+        "width": 412.19049072265625,
+        "height": 64.76190185546875
+      }
+    },
+    {
+      "name": "back button closes the open sheet first",
+      "pass": true,
+      "info": {
+        "sheetOpened": true,
+        "hash": "#/m/orders/10480",
+        "sheet": false
+      }
+    },
+    {
+      "name": "back button returns to the list",
+      "pass": true,
+      "info": "#/m/orders"
+    },
+    {
+      "name": "notification permission granted in the app",
+      "pass": true,
+      "info": "granted"
+    },
+    {
+      "name": "demo order posts a system notification with Confirm/Open",
+      "pass": false,
+      "info": {
+        "count": 0
+      }
+    },
+    {
+      "name": "deep link opens the order (confirm sheet)",
+      "pass": false,
+      "info": "no demo order ref"
+    },
+    {
+      "name": "camera stream runs in the scanner",
+      "pass": false,
+      "info": {
+        "ready": 0,
+        "w": 0,
+        "h": 0
+      }
+    }
+  ]
+}
