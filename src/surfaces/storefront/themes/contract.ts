@@ -107,6 +107,10 @@ export type HomeOrderEntry = SectionKind | `theme:${string}`;
 
 /* ───────────────────────────── Meta (data) ───────────────────────────── */
 
+/** Free apps a theme can be built around. */
+export type ThemeApp = 'tryon';
+export const THEME_APPS: readonly ThemeApp[] = ['tryon'];
+
 export interface ThemeMeta {
   /** Folder name: lowercase letters, digits and dashes. */
   id: string;
@@ -124,6 +128,9 @@ export interface ThemeMeta {
   sections?: Record<string, ThemeSectionMeta>;
   /** Identity settings written into the draft on "try", so the identity editor shows what the theme uses. */
   identity?: { font?: StoreFont; button?: ButtonStyle; header?: HeaderLayout };
+  /** Free apps the theme is built around: installed with «Apply and publish», and on in previews and on the store
+   *  while the merchant has never installed them (an app the merchant paused stays off). */
+  apps?: ThemeApp[];
 }
 
 /* ───────────────────────────── ThemeKit: the only door to the store ───────────────────────────── */
@@ -335,6 +342,7 @@ export function metaProblems(m: ThemeMeta, folder?: string): string[] {
   if (!both(m.name)) out.push('name: Arabic and English');
   if (!both(m.tagline)) out.push('tagline: Arabic and English');
   if (!m.sectors.length || m.sectors.some((s) => !SECTORS.includes(s))) out.push('sectors: at least one known sector');
+  if (m.apps && m.apps.some((a) => !THEME_APPS.includes(a))) out.push('apps: only known free apps');
   if (m.features.length < 3 || m.features.length > 8 || !m.features.every(both)) out.push('features: 3–8, Arabic and English');
   if (!HEX.test(m.tokens.accent)) out.push('tokens.accent: #rrggbb');
   for (const mode of ['light', 'dark'] as const) for (const [k, v] of Object.entries(m.tokens[mode] ?? {})) if (!HEX.test(v as string)) out.push(`tokens.${mode}.${k}: #rrggbb`);

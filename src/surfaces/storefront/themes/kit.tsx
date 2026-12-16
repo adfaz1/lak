@@ -2,6 +2,7 @@
 // and the free apps, so a theme never imports stores, the router or app code. Also the active-theme context the
 // storefront provides (published theme for shoppers, the requested theme inside a dashboard preview).
 import { createContext, useContext, type ReactNode } from 'react';
+import { ThemeAppsCtx } from './theme-apps';
 import { Heart, Star } from 'lucide-react';
 import { navigate } from '../../../core/router';
 import { cn, useTx } from '../../../ds/ui';
@@ -21,7 +22,7 @@ import { StoreCardSwatches } from '../../dashboard/apps/free/swatches-store';
 import { CompareToggle } from '../../dashboard/apps/free/compare-store';
 import { StoreTryOnButton, StoreTryOnCard, openTryOn, setupOf, useTryOnSettings } from '../../dashboard/apps/free/tryon-store';
 import { KIND_CTA, TRYON_KINDS } from '../tryon/config';
-import type { AddResult, ThemeDesign, ThemeKit, ThemeLinks } from './contract';
+import type { AddResult, ThemeApp, ThemeDesign, ThemeKit, ThemeLinks } from './contract';
 import { BASE_DESIGN, loadedTheme, themeIdOf } from './registry';
 
 /* ───────────── Active theme ───────────── */
@@ -36,7 +37,10 @@ export interface SfTheme {
   preview: PreviewInfo | null;
 }
 const SfThemeCtx = createContext<SfTheme | null>(null);
-export const SfThemeProvider = ({ value, children }: { value: SfTheme; children: ReactNode }) => <SfThemeCtx.Provider value={value}>{children}</SfThemeCtx.Provider>;
+const NO_APPS: readonly ThemeApp[] = [];
+export const SfThemeProvider = ({ value, children }: { value: SfTheme; children: ReactNode }) => (
+  <SfThemeCtx.Provider value={value}><ThemeAppsCtx.Provider value={value.design.apps ?? NO_APPS}>{children}</ThemeAppsCtx.Provider></SfThemeCtx.Provider>
+);
 /** The theme the storefront is wearing. Outside the storefront provider: the published theme if loaded, else base. */
 export function useSfTheme(): SfTheme {
   const ctx = useContext(SfThemeCtx);

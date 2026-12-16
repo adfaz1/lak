@@ -25,6 +25,7 @@ import { DecisionMarker } from '../settings/decision-marker';
 import { StoreTabs, storeHref } from './nav';
 import { draftIdentity, identityChanges } from './identity';
 import { pendingChanges } from './model';
+import { freeAppsStore } from '../apps/free/registry';
 import { useIdentityLabels } from './identity-panel';
 
 type Device = 'phone' | 'tablet' | 'desktop';
@@ -346,6 +347,14 @@ function CompareView({ route, a, b, status }: { route: Route; a: ThemeMeta; b: T
   );
 }
 
+/** Installs the free apps a theme is built around that the merchant doesn't have yet; returns the ones installed.
+ *  An app the merchant has (on or paused) is left exactly as it is. */
+function installThemeApps(meta: ThemeMeta): string[] {
+  const want = (meta.apps ?? []).filter((a) => !freeAppsStore.get()[a]);
+  if (want.length) freeAppsStore.set((s) => ({ ...s, ...Object.fromEntries(want.map((a) => [a, { on: true, installedAt: new Date().toISOString(), settings: {} }])) }));
+  return want;
+}
+
 function ApplyModal({ meta, onClose }: { meta: ThemeMeta; onClose: () => void }) {
   const tx = useTx();
   const { lang } = useLang();
@@ -364,6 +373,9 @@ function ApplyModal({ meta, onClose }: { meta: ThemeMeta; onClose: () => void })
     const before = themeStore.get();
     const prev = before.published.version;
     themeStore.set((t) => publishTheme(applyTheme(t, meta), `Theme: ${meta.name.en}`));
+    // The free apps the theme is built around come with it (an app the merchant already has keeps its settings).
+    const added = installThemeApps(meta);
+    if (added.length) logAction('store', { ar: `ثبّت تطبيق «التجربة الافتراضية» مع ثيم «${meta.name.ar}»`, en: `Installed the Virtual try-on app with the “${meta.name.en}” theme` }, { target: 'tryon' });
     logAction('store', { ar: `طبّق ثيم «${meta.name.ar}» ونشره على المتجر`, en: `Applied and published the “${meta.name.en}” theme` }, { target: meta.id });
     toast({ tone: 'ok', text: tx(`«${meta.name.ar}» صار على متجرك. افتح المتجر لتراه`, `“${meta.name.en}” is now live on your store. Open the store to see it`),
       action: { label: tx('رجوع للسابق', 'Roll back'), run: () => { themeStore.set((t) => rollbackTheme(t, prev)); logAction('store', { ar: `رجع المتجر للإصدار ${prev} بعد تجربة «${meta.name.ar}»`, en: `Rolled the store back to v${prev} after “${meta.name.en}”` }, { target: meta.id }); } } });
@@ -393,6 +405,7 @@ function ApplyModal({ meta, onClose }: { meta: ThemeMeta; onClose: () => void })
             </li>
           ))}
           {themeFonts && <li><span className="text-muted">{tx('الخطوط', 'Fonts')}:</span> {themeFonts}</li>}
+          {meta.apps?.includes('tryon') && <li>{tx('مع النشر يُثبَّت تطبيق «التجربة الافتراضية» المجاني: عملاؤك يجرّبون المنتج على وجوههم بكاميرا الجوال أو الكمبيوتر', 'Publishing also installs the free Virtual try-on app: shoppers try products on their own face with their phone or computer camera')}</li>}
           {plan.added.map((s) => <li key={s.id}>{tx(`قسم جديد: «${secName(s.themeKind)}» بنص افتراضي تعدّله أنت`, `New section: “${secName(s.themeKind)}” with default text you can edit`)}</li>)}
           <li className="text-muted">{plan.moved ? tx(`ترتيب ${plan.moved} أقسام في الصفحة الرئيسية`, `Order of ${plan.moved} homepage sections`) : tx('ترتيب الأقسام كما هو', 'Section order unchanged')}</li>
           {plan.dormant.length > 0 && <li className="text-muted">{tx(`${plan.dormant.length} أقسام من ثيم آخر تبقى محفوظة ولا تظهر مع هذا الثيم`, `${plan.dormant.length} sections from another theme stay saved but do not show with this theme`)}</li>}

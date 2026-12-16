@@ -16,13 +16,17 @@ import { bump } from './product-runtime';
 import { TRYON_APP_DEFAULTS } from './tryon-model';
 import { tryOnFramesStore } from './tryon-frames';
 import { useCompare } from './compare-store';
+import { useThemeApps } from '../../../storefront/themes/theme-apps';
 
 const Panel = lazy(() => import('../../../storefront/tryon/Panel'));
 
-/** The app's settings when installed and on; else null. */
+/** The app's settings when installed and on; with a theme built around try-on (ThemeMeta.apps), its ready setup
+ *  while the merchant has never installed it (a paused app stays off). Else null. */
 export function useTryOnSettings(): TryOnSettings | null {
   const apps = freeAppsStore.use();
-  return isOn(apps, 'tryon') ? settingsOf(apps, 'tryon', TRYON_APP_DEFAULTS) : null;
+  const themeWants = useThemeApps().includes('tryon');
+  if (isOn(apps, 'tryon')) return settingsOf(apps, 'tryon', TRYON_APP_DEFAULTS);
+  return themeWants && !apps.tryon ? TRYON_APP_DEFAULTS : null;
 }
 /** A product's try-on setup in these settings, or null (not set up, digital, or an unknown kind). */
 export function setupOf(s: TryOnSettings | null, p: Pick<Product, 'id' | 'digital'>): ProductTryOn | null {

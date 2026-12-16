@@ -4,9 +4,10 @@ export default defineMeta({
   id: 'mirat',
   name: { ar: 'مرآة', en: 'Mirror' },
   tagline: { ar: 'مكياج تختارينه بالدرجة وتجرّبينه على وجهك', en: 'Make-up chosen by shade and tried on your own face' },
+  apps: ['tryon'],
   sectors: ['beauty', 'health'],
   features: [
-    { ar: 'واجهة «مرآة التسريحة» بأضوائها وزر «جرّبي على وجهك» ودرجات المنتج تحتها (حين يكون تطبيق التجربة الافتراضية مفعّلًا)', en: 'A «vanity mirror» hero with its lights, a «Try it on» button and the product’s shades beneath (when the Virtual try-on app is on)' },
+    { ar: 'واجهة «مرآة التسريحة» بأضوائها وزر «جرّبي على وجهك» ودرجات المنتج تحتها تفتح كاميرا الجوال أو الكمبيوتر، ويأتي معه تطبيق التجربة الافتراضية المجاني', en: 'A «vanity mirror» hero with its lights, a «Try it on» button and the product’s shades beneath that opens the phone or computer camera; the free Virtual try-on app comes with it' },
     { ar: 'شريط درجات كبير على كل بطاقة من ألوان الخيارات الحقيقية، يظهر اسم الدرجة عند المرور أو اللمس', en: 'A big shade strip on every card from the real option colours, naming the shade on hover or tap' },
     { ar: 'قسم «اختاري درجتك» يجمع كل درجات متجرك في عائلات (أحمر، نود، وردي، توتي…) محسوبة من لون كل درجة', en: 'A «Find your shade» section grouping every shade in your store into families (reds, nudes, pinks, berries…) worked out from each shade’s colour' },
     { ar: 'قسم «إطلالة كاملة» يجمع منتجات الشفاه والعيون والخدود بمجموعها الحقيقي وزر «أضيفي الإطلالة»', en: 'A «Complete look» section bundling lips, eyes and cheeks with their real total and an «Add the look» button' },

@@ -4,9 +4,10 @@ export default defineMeta({
   id: 'itar',
   name: { ar: 'إطار', en: 'Frame' },
   tagline: { ar: 'متجر نظارات وعدسات يجرّب فيه العميل الإطار على وجهه قبل ما يختار', en: 'An eyewear and lens store where shoppers see the frame on their face before they choose' },
+  apps: ['tryon'],
   sectors: ['fashion', 'health', 'beauty'],
   features: [
-    { ar: 'زر «جرّب النظارة على وجهك» في الواجهة وعلى كل بطاقة وبجانب اختيار اللون في صفحة المنتج، حين يكون تطبيق التجربة الافتراضية مفعّلًا', en: 'A «Try the frame on your face» button in the hero, on every card and beside the colour choice on the product page, when the Virtual try-on app is on' },
+    { ar: 'زر «جرّب النظارة على وجهك» في الواجهة وعلى كل بطاقة وبجانب اختيار اللون في صفحة المنتج، يفتح كاميرا الجوال أو الكمبيوتر، ويأتي معه تطبيق التجربة الافتراضية المجاني', en: 'A «Try the frame on your face» button in the hero, on every card and beside the colour choice on the product page, opening the phone or computer camera; the free Virtual try-on app comes with it' },
     { ar: '«قارن على وجهك»: يختار العميل حتى 4 إطارات ويتنقّل بينها داخل نافذة التجربة بضغطة', en: '«Compare on your face»: shoppers pick up to 4 frames and step through them inside the try-on window with one tap' },
     { ar: 'باحث الإطار: تصفية حسب النوع والشكل والعرض (ضيّق/متوسط/عريض بالمليمتر) واللون من بيانات منتجاتك', en: 'Frame finder: filter by type, shape, width (narrow/medium/wide in mm) and colour from your product data' },
     { ar: 'مقاسات الإطار في صفحة المنتج (العرض، العدسة، الجسر، الذراع) بمسطرة توضح العرض، من حقولك أو وصفك فقط', en: 'Frame measurements on the product page (width, lens, bridge, temple) with a width ruler, only from your fields or description' },
