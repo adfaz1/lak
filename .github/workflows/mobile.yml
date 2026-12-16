@@ -30,6 +30,11 @@ jobs:
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 35]
+    name: android-${{ matrix.api }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -43,7 +48,8 @@ jobs:
         working-directory: android
         run: ./gradlew --no-daemon assembleDebug
       - run: cp android/app/build/outputs/apk/debug/app-debug.apk lak-merchant-debug.apk && ls -la lak-merchant-debug.apk
-      - uses: actions/upload-artifact@v4
+      - if: matrix.api == 34
+        uses: actions/upload-artifact@v4
         with: { name: lak-merchant-android-apk, path: lak-merchant-debug.apk, retention-days: 30 }
       - name: Enable KVM
         run: |
@@ -55,7 +61,7 @@ jobs:
       - name: Emulator journey
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
@@ -64,10 +70,10 @@ jobs:
           script: |
             adb install -r lak-merchant-debug.apk
             adb shell settings put system system_locales ar-SA || true
-            OUT=mobile-evidence/android node mobile/e2e/android.cjs
+            OUT=mobile-evidence/android-${{ matrix.api }} node mobile/e2e/android.cjs
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: evidence-android, path: mobile-evidence/android, if-no-files-found: ignore }
+        with: { name: 'evidence-android-${{ matrix.api }}', path: 'mobile-evidence/android-${{ matrix.api }}', if-no-files-found: ignore }
 
   ios:
     runs-on: macos-15

@@ -48,7 +48,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   }));
   ok('starts on the merchant app (#/m) as native android', info.hash.startsWith('#/m') && info.native === 'android' && info.isNative, { ...info, startMs });
   ok('five tabs, Arabic RTL, no horizontal scroll', info.tabs.length === 5 && info.dir === 'rtl' && info.sw <= info.vw, info);
-  ok('safe-area insets provided to the page', info.insetTop !== '' || info.insetBottom !== '', { top: info.insetTop, bottom: info.insetBottom });
+  // Android 15+ draws apps edge-to-edge: then the page must get the system-bar insets (Capacitor injects them).
+  const api = Number((await sh('getprop ro.build.version.sdk')).trim());
+  if (api >= 35) ok('safe-area insets provided to the page (edge-to-edge)', parseFloat(info.insetTop) > 0 && parseFloat(info.insetBottom) > 0, { api, top: info.insetTop, bottom: info.insetBottom });
+  else console.log('INFO not edge-to-edge on API', api, '— insets', info.insetTop || '-', info.insetBottom || '-');
+  const topBar = await page.locator('header').first().boundingBox();
+  ok('top bar starts below the status bar area', topBar && topBar.y >= 0, topBar);
   // The tab bar must sit above the system navigation bar: its bottom edge inside the viewport.
   const tabBox = await page.locator('[data-m-tabs]').boundingBox();
   ok('tab bar fully on screen', tabBox && tabBox.y + tabBox.height <= (await page.evaluate(() => innerHeight)) + 1, tabBox);

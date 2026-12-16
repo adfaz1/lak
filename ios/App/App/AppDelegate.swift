@@ -7,7 +7,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        #if DEBUG
+        // Test hook for the simulator journey (mobile/e2e/ios.sh): `SIMCTL_CHILD_LAK_START=m/orders` opens that screen
+        // through the same deep-link path a real link uses, without the system's «Open in…» prompt. Debug builds only.
+        if let start = ProcessInfo.processInfo.environment["LAK_START"], let url = URL(string: "sa.lak.merchant://" + start) {
+            _ = ApplicationDelegateProxy.shared.application(application, open: url, options: [:])
+        }
+        #endif
         return true
     }
 

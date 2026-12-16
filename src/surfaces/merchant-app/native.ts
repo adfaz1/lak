@@ -83,6 +83,8 @@ export async function showNative(n: NativeNotice): Promise<void> {
   await LocalNotifications.schedule({
     notifications: [{
       id: notificationId(n.id), title: n.title, body: n.body, channelId: CHANNEL, actionTypeId,
+      // Shown now, not at a time: no exact-alarm permission needed (Android would otherwise open «Alarms & reminders»).
+      isExactNotification: false,
       extra: { href: n.href, actions: Object.fromEntries(n.actions.map((a) => [a.id, a.href])) },
     }],
   });
