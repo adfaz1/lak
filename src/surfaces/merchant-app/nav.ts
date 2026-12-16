@@ -16,7 +16,7 @@ export const TABS: { id: TabId; label: L }[] = [
 /** Which tab a path belongs to (catalog screens live under «المزيد» and the scanner). */
 export function tabOf(path: string[]): TabId {
   const k = path[0] ?? '';
-  if (k === '' || k === 'home' || k === 'alerts') return 'home';
+  if (k === '' || k === 'home' || k === 'alerts' || k === 'live') return 'home';
   if (k === 'orders') return 'orders';
   if (k === 'scan') return 'scan';
   if (k === 'chat') return 'chat';

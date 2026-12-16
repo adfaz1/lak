@@ -25,7 +25,9 @@ const SECTIONS: Record<string, ComponentType<{ route: Route }>> = {
   more: lazy(() => import('./more')),
 };
 /** Top-level path → section (unknown paths fall back to home). */
-const sectionOf = (k: string) => (k === '' || k === 'alerts' ? 'home' : k === 'products' || k === 'stock' ? 'catalog' : SECTIONS[k] ? k : 'home');
+const HOME = new Set(['', 'home', 'alerts', 'live']);
+const CATALOG = new Set(['catalog', 'products', 'stock']);
+const sectionOf = (k: string) => (HOME.has(k) ? 'home' : CATALOG.has(k) ? 'catalog' : SECTIONS[k] ? k : 'more');
 
 const ICONS: Record<TabId, ComponentType<{ className?: string }>> = { home: Home, orders: ShoppingBag, scan: ScanLine, chat: MessageCircle, more: MoreHorizontal };
 
