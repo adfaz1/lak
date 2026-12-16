@@ -51,7 +51,7 @@ export function CodSheet({ o, info, onClose, onMessage }: { o: Order; info: CodI
   if (mode === 'cancel') return <CancelSheet o={o} cod={info} onClose={(m) => (m ? onClose(m) : setMode('confirm'))} />;
   return (
     <Sheet title={tx(`تأكيد الطلب #${o.ref}`, `Confirm order #${o.ref}`)} onClose={() => onClose()}
-      footer={fulfil ? <><BigButton tone="secondary" onClick={() => setMode('cancel')} data-m-cod-cancel><Ban className="size-5" aria-hidden="true" />{tx('ألغِ', 'Cancel')}</BigButton><BigButton onClick={confirm} data-m-cod-confirm><CheckCircle2 className="size-5" aria-hidden="true" />{tx('أكّد الطلب', 'Confirm order')}</BigButton></> : undefined}>
+      footer={fulfil ? <><BigButton tone="secondary" onClick={() => setMode('cancel')} data-m-cod-cancel><Ban className="size-5" aria-hidden="true" />{tx('ألغِ', 'Cancel')}</BigButton><BigButton onClick={confirm} data-m-cod-confirm><CheckCircle2 className="size-5" aria-hidden="true" />{tx('أكّد الطلب', 'Confirm')}</BigButton></> : undefined}>
       <div className="space-y-4">
         <p className="text-sm text-muted">{tx('تواصل مع العميل وتأكد أنه يريد الطلب ويستلمه نقدًا، ثم أكّده هنا. لا يُرسل شيء للعميل من هذه الخطوة.', 'Reach the customer and check they want the order and will pay cash on delivery, then confirm it here. Nothing is sent to the customer from this step.')}</p>
         <dl className="divide-y divide-border rounded-2xl border border-border px-4">

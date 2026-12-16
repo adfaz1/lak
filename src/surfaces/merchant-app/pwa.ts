@@ -63,7 +63,7 @@ export async function pushNotice(n: Omit<MNotice, 'id' | 'at' | 'read'>, lang: '
   const full: MNotice = { ...n, id: `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: Date.now(), read: false };
   noticesLog.set((l) => [full, ...l].slice(0, 200));
   const prefs = notifPrefs.get();
-  if (prefs[n.kind] && notifPermission() === 'granted') {
+  if (prefs.system && prefs[n.kind] && notifPermission() === 'granted') {
     const r = await registerWorker();
     const base = `${location.origin}${location.pathname}`;
     const url = base + n.href;

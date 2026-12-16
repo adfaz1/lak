@@ -64,6 +64,8 @@ export default function OrderDetail({ refId, route }: { refId: string; route: Ro
   const cod = codOf(o);
   const next = mNext(o, cod, hold);
   const m = moneyBreakdown(o);
+  // Same rule as the dashboard: cancelling a paid order refunds it, so it also needs the refund permission.
+  const canCancel = access.fulfil && (m.refundable === 0 || access.refund);
   const close = (msg?: string) => { setSheet(null); if (actQ) clearAct(o.ref); if (msg) toast({ tone: 'ok', text: msg }); };
   const open = (s: SheetId) => setSheet(s);
   const labelRef = o.fulfilments.filter((f) => f.ship !== 'none').at(-1)?.ref ?? (o.ship !== 'none' ? `SIM-${o.ref}-1` : null);
@@ -76,7 +78,7 @@ export default function OrderDetail({ refId, route }: { refId: string; route: Ro
     deliver: { label: tx('سُلّم للعميل', 'Mark delivered'), icon: <CheckCircle2 className="size-5" aria-hidden="true" />, run: () => open('deliver'), allowed: access.fulfil },
     contact: { label: tx('راسل العميل', 'Message customer'), icon: <MessageCircle className="size-5" aria-hidden="true" />, run: () => open('wa'), allowed: access.contact },
     transfer: { label: tx('أكّد استلام التحويل', 'Confirm transfer'), icon: <CreditCard className="size-5" aria-hidden="true" />, run: () => open('transfer'), allowed: access.refund || access.fulfil },
-    cancelRequest: { label: tx('راجع طلب الإلغاء', 'Review cancel request'), icon: <Ban className="size-5" aria-hidden="true" />, run: () => open('cancel'), allowed: access.fulfil },
+    cancelRequest: { label: tx('راجع طلب الإلغاء', 'Review cancel request'), icon: <Ban className="size-5" aria-hidden="true" />, run: () => open('cancel'), allowed: canCancel },
     returns: { label: tx('تابع المرتجع في لوحة التحكم', 'Handle the return in the dashboard'), icon: <RotateCcw className="size-5" aria-hidden="true" />, run: () => navigate(link(`/dashboard/orders/${o.ref}`)), allowed: access.fulfil || access.refund },
     held: { label: tx('راجع الطلب في لوحة التحكم', 'Review in the dashboard'), icon: <ShieldAlert className="size-5" aria-hidden="true" />, run: () => navigate(link(`/dashboard/orders/${o.ref}`)), allowed: access.fulfil },
   };
@@ -94,7 +96,7 @@ export default function OrderDetail({ refId, route }: { refId: string; route: Ro
     access.contact && o.pay !== 'failed' && { key: 'wa', icon: ICONS.MessageCircle, label: tx('رسالة للعميل (واتساب)', 'Message the customer (WhatsApp)'), hint: tx('تُجهّز هنا · الإرسال محاكاة', 'Prepared here · sending simulated'), onClick: () => open('wa') },
     { key: 'copy', icon: Copy, label: tx('انسخ رقم الطلب', 'Copy order number'), onClick: () => { void navigator.clipboard?.writeText(`#${o.ref}`).catch(() => undefined); toast({ tone: 'info', text: tx(`نُسخ #${o.ref}`, `Copied #${o.ref}`) }); } },
     { key: 'dash', icon: ExternalLink, label: tx('افتحه في لوحة التحكم', 'Open in the dashboard'), href: link(`/dashboard/orders/${o.ref}`) },
-    !o.cancelled && access.fulfil && { key: 'cancel', icon: ICONS.Ban, label: tx('ألغِ الطلب', 'Cancel order'), tone: 'danger' as const, onClick: () => open('cancel') },
+    !o.cancelled && canCancel && { key: 'cancel', icon: ICONS.Ban, label: tx('ألغِ الطلب', 'Cancel order'), tone: 'danger' as const, onClick: () => open('cancel') },
   ].filter(Boolean) as Parameters<typeof MoreSheet>[0]['items'];
 
   return (
@@ -173,7 +175,7 @@ export default function OrderDetail({ refId, route }: { refId: string; route: Ro
 
       {sheet === 'cod' && <CodSheet o={o} info={info} onClose={close} onMessage={() => setSheet('wa')} />}
       {sheet === 'wa' && <WaSheet o={o} onClose={close} />}
-      {sheet === 'cancel' && <CancelSheet o={o} cod={info} onClose={close} />}
+      {sheet === 'cancel' && canCancel && <CancelSheet o={o} cod={info} onClose={close} />}
       {sheet === 'ship' && <ShipSheet o={o} to="transit" onClose={close} />}
       {sheet === 'deliver' && <ShipSheet o={o} to="delivered" onClose={close} />}
       {sheet === 'refund' && <RefundSheet o={o} onClose={close} />}

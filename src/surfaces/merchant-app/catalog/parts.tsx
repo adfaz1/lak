@@ -106,8 +106,8 @@ export function StockSheet({ product, sku: initialSku, delta: initialDelta, loc:
   const [loc, setLoc] = useState<LocId>(startLoc);
   const [mode, setMode] = useState<'delta' | 'exact'>('delta');
   const [input, setInput] = useState(String(initialDelta ?? 1));
-  const up = (parseDelta(input) ?? 0) >= 0;
-  const [reason, setReason] = useState<AdjReason | ''>((initialDelta ?? 1) < 0 ? prefs.reasonDown : prefs.reasonUp);
+  const remembered = (initialDelta ?? 1) < 0 ? prefs.reasonDown : prefs.reasonUp;
+  const [reason, setReason] = useState<AdjReason | ''>(remembered);
   const [note, setNote] = useState('');
   const [tried, setTried] = useState(false);
   const cur = levelOf(levels, sku, loc);
@@ -177,7 +177,7 @@ export function StockSheet({ product, sku: initialSku, delta: initialDelta, loc:
           <legend className="mb-1.5 text-[13px] font-semibold text-fg">{tx('السبب', 'Reason')} <span className="font-normal text-muted">{tx('(مطلوب، يظهر في سجل الحركة)', '(required, shown in the stock log)')}</span></legend>
           <div className="flex flex-wrap gap-2">{ADJ_REASONS.map((r) => <Chip key={r} on={reason === r} onClick={() => setReason(r)} data-m-reason={r}>{names.reason(r)}</Chip>)}</div>
           {tried && !reason && <p className="mt-1.5 text-sm font-medium text-red-600 dark:text-red-400">{tx('اختر سببًا', 'Choose a reason')}</p>}
-          {!tried && reason && <p className="mt-1.5 text-xs text-muted">{up ? tx('اخترناه لأنه سببك الأخير للإضافة. غيّره إن لزم.', 'Picked because it’s your last reason for adding. Change it if needed.') : tx('اخترناه لأنه سببك الأخير للخصم. غيّره إن لزم.', 'Picked because it’s your last reason for removing. Change it if needed.')}</p>}
+          {!tried && reason && reason === remembered && <p className="mt-1.5 text-xs text-muted">{(initialDelta ?? 1) >= 0 ? tx('اخترناه لأنه سببك الأخير للإضافة. غيّره إن لزم.', 'Picked because it’s your last reason for adding. Change it if needed.') : tx('اخترناه لأنه سببك الأخير للخصم. غيّره إن لزم.', 'Picked because it’s your last reason for removing. Change it if needed.')}</p>}
         </fieldset>
         <div>
           <label htmlFor="m-adj-note" className="mb-1.5 block text-[13px] font-semibold text-fg">{tx('ملاحظة', 'Note')} <span className="font-normal text-muted">{tx('(اختياري)', '(optional)')}</span></label>

@@ -46,6 +46,8 @@ export default function MerchantApp({ route: full }: { route: Route }) {
   useAppTheme();
   const dark = themePref.use() === 'dark';
   useEffect(() => mountHead(), []);
+  // Design-system toasts sit above this app's tab bar (the DS reads --lak-bb).
+  useEffect(() => { const r = document.documentElement.style; r.setProperty('--lak-bb', 'calc(72px + env(safe-area-inset-bottom))'); return () => { r.removeProperty('--lak-bb'); }; }, []);
   useEffect(() => { document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'; }, [lang]);
   // A tap on a system notification (or one of its buttons) opens the right screen in this window.
   useEffect(() => {
@@ -65,8 +67,8 @@ export default function MerchantApp({ route: full }: { route: Route }) {
   const counts: Partial<Record<TabId, number>> = { home: alerts, orders: needs, chat: unread };
 
   return (
-    <ToastProvider>
-      <div className={cn('lak min-h-dvh bg-surface-2 text-fg', dark && 'dark')} dir={lang === 'ar' ? 'rtl' : 'ltr'} data-m-app>
+    <div className={cn('lak min-h-dvh bg-surface-2 text-fg', dark && 'dark')} dir={lang === 'ar' ? 'rtl' : 'ltr'} data-m-app>
+      <ToastProvider>
         <div className="mx-auto flex min-h-dvh max-w-[480px] flex-col bg-bg md:border-x md:border-border md:shadow-xl">
           <main id="main" className="flex-1" style={{ paddingBottom: 'calc(72px + env(safe-area-inset-bottom))' }}>
             <Suspense fallback={<div className="space-y-4 p-4" aria-busy="true"><Skeleton className="h-10 w-40" /><Skeleton className="h-28 w-full rounded-2xl" /><Skeleton className="h-28 w-full rounded-2xl" /></div>}>
@@ -98,7 +100,7 @@ export default function MerchantApp({ route: full }: { route: Route }) {
             </ul>
           </nav>
         </div>
-      </div>
-    </ToastProvider>
+      </ToastProvider>
+    </div>
   );
 }
