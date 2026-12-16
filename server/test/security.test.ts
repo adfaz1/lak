@@ -103,6 +103,11 @@ describe('limits', () => {
     expect(codes.slice(0, 20).every((s) => s === 200)).toBe(true);
     expect(codes[20]).toBe(429);
   });
+  it('a forged X-Forwarded-For does not dodge the limit (the proxy’s last entry counts)', async () => {
+    const st = [];
+    for (let i = 0; i < 21; i++) st.push((await call('POST', '/auth/otp', { ip: `${i}.${i}.${i}.${i}, 7.7.7.7`, body: { phone: `05680000${String(i).padStart(2, '0')}` } })).status);
+    expect(st[20]).toBe(429);
+  });
   it('code checks: 60 per hour from one address', async () => {
     const st = [];
     for (let i = 0; i < 61; i++) st.push((await call('POST', '/auth/verify', { ip: '8.8.8.8', body: { phone: '0563000000', code: '000000' } })).status);

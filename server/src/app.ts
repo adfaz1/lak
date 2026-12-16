@@ -46,7 +46,9 @@ export function createApp(deps: Deps) {
     origin: (o) => (!o ? o : origins.includes(o) || /^http:\/\/localhost(:\d+)?$/.test(o) || o === 'capacitor://localhost' || o === 'https://localhost' ? o : null),
     allowHeaders: ['Authorization', 'Content-Type'], allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], maxAge: 600,
   }));
-  app.use('*', async (c, next) => { c.set('ip', (c.req.header('x-forwarded-for') ?? '').split(',')[0].trim() || 'local'); await next(); });
+  // The client's address for limits: the LAST X-Forwarded-For entry is the one the host's proxy added; earlier entries
+  // come from the client and can be forged to dodge the limits.
+  app.use('*', async (c, next) => { c.set('ip', (c.req.header('x-forwarded-for') ?? '').split(',').map((s) => s.trim()).filter(Boolean).at(-1) || 'local'); await next(); });
   app.onError((e, c) => { console.error(e); return c.json({ error: 'server' }, 500); });
 
   /* ───────────── helpers ───────────── */
@@ -283,10 +285,13 @@ export function createApp(deps: Deps) {
     const done = await db.tx(async (q) => {
       const [{ n }] = await q.query<{ n: string }>('select count(*)::text as n from docs where store_id = $1 and coll = $2', [x.storeId, coll]);
       if (Number(n) > 0) return false;
-      for (const [k, v] of items) {
-        if (typeof k !== 'string' || !k || k.length > 80 || v === null || typeof v !== 'object') continue;
-        await q.query('insert into docs (store_id, coll, key, data, version, updated_at, updated_by, device_id) values ($1,$2,$3,$4::jsonb,1,$5,$6,$7)',
-          [x.storeId, coll, k, JSON.stringify(v), iso(), x.userId, x.deviceId]);
+      // 200 rows per statement (a single insert per order took seconds for a full book).
+      const rows = items.filter(([k, v]) => typeof k === 'string' && k && k.length <= 80 && v !== null && typeof v === 'object' && !Array.isArray(v));
+      for (let i = 0; i < rows.length; i += 200) {
+        const part = rows.slice(i, i + 200);
+        const params: unknown[] = [x.storeId, coll, iso(), x.userId, x.deviceId];
+        const values = part.map(([k, v]) => { params.push(k, JSON.stringify(v)); const n = params.length; return `($1,$2,$${n - 1},$${n}::jsonb,1,$3,$4,$5)`; });
+        await q.query(`insert into docs (store_id, coll, key, data, version, updated_at, updated_by, device_id) values ${values.join(',')}`, params);
       }
       await logEvent(q, x.storeId, 'sync.bootstrap', { coll, actor: x.userId, device: x.deviceId, info: { count: items.length } });
       return true;
