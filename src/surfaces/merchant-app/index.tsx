@@ -5,7 +5,7 @@
 import { Suspense, lazy, useEffect, type ComponentType } from 'react';
 import { Home, MessageCircle, MoreHorizontal, ScanLine, ShoppingBag } from 'lucide-react';
 import { useLang } from '../../core/lang';
-import { navigate, sub, type Route } from '../../core/router';
+import { navigate, type Route } from '../../core/router';
 import { cn, Skeleton, useTx } from '../../ds/ui';
 import { ToastProvider } from '../../ds/kit';
 import { ordersStore, inboxStore } from '../merchant/stores';
@@ -13,6 +13,7 @@ import { VIEWS } from '../merchant/domain';
 import { Count } from './kit';
 import { mhref, TABS, tabOf, type TabId } from './nav';
 import { mountHead, noticesLog, registerWorker } from './pwa';
+import { themePref, useAppTheme } from './more/theme';
 import '../dashboard/apps/free/webhooks-runtime';
 import '../../ds/lak.css';
 
@@ -34,11 +35,14 @@ const ICONS: Record<TabId, ComponentType<{ className?: string }>> = { home: Home
 export default function MerchantApp({ route: full }: { route: Route }) {
   const { lang } = useLang();
   const tx = useTx();
-  const route = sub(full, 1);
+  // App.tsx already passes the path after `m`.
+  const route = full;
   const key = sectionOf(route.path[0] ?? '');
   const Section = SECTIONS[key];
   const tab = tabOf(route.path);
 
+  useAppTheme();
+  const dark = themePref.use() === 'dark';
   useEffect(() => mountHead(), []);
   useEffect(() => { document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'; }, [lang]);
   // A tap on a system notification (or one of its buttons) opens the right screen in this window.
@@ -59,7 +63,7 @@ export default function MerchantApp({ route: full }: { route: Route }) {
 
   return (
     <ToastProvider>
-      <div className="min-h-dvh bg-surface2/60 text-fg" data-m-app>
+      <div className={cn('lak min-h-dvh bg-surface-2 text-fg', dark && 'dark')} dir={lang === 'ar' ? 'rtl' : 'ltr'} data-m-app>
         <div className="mx-auto flex min-h-dvh max-w-[480px] flex-col bg-bg md:border-x md:border-border md:shadow-xl">
           <main id="main" className="flex-1" style={{ paddingBottom: 'calc(72px + env(safe-area-inset-bottom))' }}>
             <Suspense fallback={<div className="space-y-4 p-4" aria-busy="true"><Skeleton className="h-10 w-40" /><Skeleton className="h-28 w-full rounded-2xl" /><Skeleton className="h-28 w-full rounded-2xl" /></div>}>

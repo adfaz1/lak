@@ -1,4 +1,15 @@
-// Placeholder — built by the home agent.
+// Home section of the merchant app: `#/m` («يحتاجك الآن»), `#/m/alerts` (notification centre), `#/m/live` (campaign day).
 import type { Route } from '../../../core/router';
-import { TopBar, Page } from '../kit';
-export default function Section(_: { route: Route }) { return <><TopBar title="home" /><Page><p className="px-4 text-muted">…</p></Page></>; }
+import Home from './home';
+import Alerts from './alerts';
+import Live from './live';
+// The shell has no theme hook yet; the «more» section's helper applies the shared light/dark preference.
+import { useAppTheme } from '../more/theme';
+
+export default function Section({ route }: { route: Route }) {
+  useAppTheme();
+  const k = route.path[0] ?? '';
+  if (k === 'alerts') return <Alerts route={route} />;
+  if (k === 'live') return <Live />;
+  return <Home />;
+}

@@ -12,7 +12,7 @@ export function TopBar({ title, sub, back, actions }: { title: ReactNode; sub?: 
   return (
     <header className="sticky top-0 z-20 border-b border-border bg-surface/90 backdrop-blur supports-[backdrop-filter]:bg-surface/75" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
       <div className="flex min-h-14 items-center gap-2 px-3">
-        {back && <a href={back.href} className="-ms-1 grid size-11 shrink-0 place-items-center rounded-full text-fg hover:bg-surface2" aria-label={back.label}><Back className="size-6" aria-hidden="true" /></a>}
+        {back && <a href={back.href} className="-ms-1 grid size-11 shrink-0 place-items-center rounded-full text-fg hover:bg-surface-2" aria-label={back.label}><Back className="size-6" aria-hidden="true" /></a>}
         <div className={cn('min-w-0 flex-1', !back && 'ps-1')}>
           <h1 className="truncate text-lg font-bold leading-tight text-fg">{title}</h1>
           {sub && <p className="truncate text-xs text-muted">{sub}</p>}
@@ -25,7 +25,7 @@ export function TopBar({ title, sub, back, actions }: { title: ReactNode; sub?: 
 
 /** Round 44px icon button for the top bar. */
 export function BarButton({ label, className, children, ...p }: ComponentPropsWithoutRef<'button'> & { label: string }) {
-  return <button type="button" aria-label={label} title={label} className={cn('relative grid size-11 place-items-center rounded-full text-fg hover:bg-surface2', className)} {...p}>{children}</button>;
+  return <button type="button" aria-label={label} title={label} className={cn('relative grid size-11 place-items-center rounded-full text-fg hover:bg-surface-2', className)} {...p}>{children}</button>;
 }
 
 /** A titled group of rows/cards. */
@@ -47,7 +47,7 @@ export function Row({ href, onClick, lead, title, sub, trail, className, ...rest
       {trail && <span className="shrink-0 text-end">{trail}</span>}
     </>
   );
-  const cls = cn('flex min-h-14 w-full items-center gap-3 no-underline px-4 py-2.5 text-start active:bg-surface2', className);
+  const cls = cn('flex min-h-14 w-full items-center gap-3 no-underline px-4 py-2.5 text-start active:bg-surface-2', className);
   if (href) return <a href={href} className={cls} {...rest}>{body}</a>;
   if (onClick) return <button type="button" onClick={onClick} className={cls} {...rest}>{body}</button>;
   return <div className={cls} {...rest}>{body}</div>;
@@ -87,7 +87,7 @@ export function Sheet({ title, onClose, children, footer }: { title: string; onC
 /** Big full-width action button (thumb zone). */
 export function BigButton({ tone = 'primary', className, children, ...p }: ComponentPropsWithoutRef<'button'> & { tone?: 'primary' | 'secondary' | 'danger' }) {
   const t = tone === 'primary' ? 'bg-brand-600 text-white hover:bg-brand-700 disabled:bg-brand-600/50'
-    : tone === 'danger' ? 'bg-red-600 text-white hover:bg-red-700' : 'border border-border bg-surface text-fg hover:bg-surface2';
+    : tone === 'danger' ? 'bg-red-600 text-white hover:bg-red-700' : 'border border-border bg-surface text-fg hover:bg-surface-2';
   return <button type="button" className={cn('inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl px-4 text-[15px] font-bold transition-colors disabled:cursor-not-allowed', t, className)} {...p}>{children}</button>;
 }
 
