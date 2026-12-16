@@ -1,7 +1,7 @@
 {
  "base": "http://localhost:5300",
  "api": "http://localhost:8799",
- "at": "2026-12-16T14:45:45.823Z",
+ "at": "2026-12-16T15:03:46.701Z",
  "results": [
   {
    "name": "menu offers sign-in when signed out",
@@ -32,6 +32,11 @@
    "name": "account page: no horizontal scroll",
    "pass": true,
    "info": ""
+  },
+  {
+   "name": "account page stays quiet while open (no request loop)",
+   "pass": true,
+   "info": "/me +0, /team +0 in 6 s"
   },
   {
    "name": "owner invites fulfilment, finance and marketing",
@@ -71,7 +76,7 @@
   {
    "name": "it reached fulfilment and finance live",
    "pass": true,
-   "info": "80 ms"
+   "info": "52 ms"
   },
   {
    "name": "fulfilment notice has no amount; finance notice has it",
@@ -101,7 +106,7 @@
   {
    "name": "slow network (400 ms, ~1.6 Mbps): signs in and loads the whole book",
    "pass": true,
-   "info": "12.9 s"
+   "info": "12.6 s"
   },
   {
    "name": "360-dark: login and account fit the screen",
@@ -125,6 +130,11 @@
   },
   {
    "name": "signing in again re-creates the store from this phone",
+   "pass": true,
+   "info": ""
+  },
+  {
+   "name": "after sign-out the app stops calling the server with the old session",
    "pass": true,
    "info": ""
   },
