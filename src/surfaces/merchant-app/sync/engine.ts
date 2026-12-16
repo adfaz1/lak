@@ -239,7 +239,7 @@ function start(session: Session) {
   }
 
   let chain = Promise.resolve();
-  const enqueue = (ev: Ev) => { chain = chain.then(() => onEvent(ev)).catch(() => {}); };
+  const enqueue = (ev: Ev) => { chain = chain.then(() => onEvent(ev)).catch((e) => { console.warn('[lak sync] event not applied', ev.kind, ev.key, e); }); };
 
   async function openStream() {
     if (stopped) return;

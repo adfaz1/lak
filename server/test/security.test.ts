@@ -31,7 +31,8 @@ const signIn = async (phone: string) => {
   const v = await call('POST', '/auth/verify', { body: { phone, code: o.json.previewCode } });
   return v.json as { token: string; storeId: string; userId: string; deviceId: string };
 };
-const order = (ref: string) => ({ ref, customer: { ar: 'س', en: 'S' }, city: { ar: 'ج', en: 'J' }, fee: 0, items: [{ qty: 1, unit: 100, sku: 'X' }] });
+const order = (ref: string) => ({ ref, customer: { ar: 'س', en: 'S' }, city: { ar: 'ج', en: 'J' }, hoursAgo: 0, pay: 'paid', ful: 'unfulfilled', ship: 'none', channel: 'store', fee: 0,
+  items: [{ name: { ar: 'س', en: 'X' }, qty: 1, unit: 100, sku: 'X' }], log: [], fulfilments: [], refunds: [] });
 
 describe('store isolation', () => {
   it('another store cannot read, write, list or remove anything of this store', async () => {

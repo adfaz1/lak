@@ -188,7 +188,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const o = await call(null, 'POST', '/auth/otp', { phone: mate });
       const v = await call(null, 'POST', '/auth/verify', { phone: mate, code: o.json.previewCode, device: { platform: 'android', label: 'CI teammate' } });
       const ref = String(70000 + Math.floor(Math.random() * 9999));
-      const data = { ref, customer: { ar: 'عميل اختبار', en: 'Test customer' }, city: { ar: 'جدة', en: 'Jeddah' }, pay: 'paid', ful: 'unfulfilled', ship: 'none', fee: 2500,
+      const data = { ref, customer: { ar: 'عميل اختبار', en: 'Test customer' }, city: { ar: 'جدة', en: 'Jeddah' }, hoursAgo: 0, placedAt: Date.now(), pay: 'paid', ful: 'unfulfilled', ship: 'none', fee: 2500,
         items: [{ name: { ar: 'كوب', en: 'Mug' }, qty: 1, unit: 4500, sku: 'MUG-1' }], log: [], confirmed: false, channel: 'store', fulfilments: [], refunds: [], slips: [], settled: false, payment: { method: 'cod', state: 'pending' } };
       const apiErrors = []; page.on('response', (r) => { if (r.url().startsWith(API) && r.status() >= 400) apiErrors.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`); });
       const put = await call(v.json.token, 'PUT', `/sync/orders/${ref}`, { baseVersion: 0, data });

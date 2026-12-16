@@ -57,6 +57,27 @@ export function forbiddenOrderChanges(role: Role, before: J | null, after: J): s
   return out;
 }
 
+/**
+ * Fields every phone relies on to show an order. A copy without them would break the order book on every device
+ * of the store (a missing `hoursAgo` made an invalid date), so the server refuses it. Empty = fine.
+ */
+export function orderShapeErrors(o: J, key: string): string[] {
+  const bad: string[] = [];
+  const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+  const label = (v: unknown) => !!v && typeof v === 'object' && typeof (v as J).ar === 'string' && typeof (v as J).en === 'string';
+  if (o.ref !== key) bad.push('ref');
+  if (!label(o.customer)) bad.push('customer');
+  if (!label(o.city)) bad.push('city');
+  if (!num(o.hoursAgo)) bad.push('hoursAgo');
+  if (!num(o.fee)) bad.push('fee');
+  for (const f of ['pay', 'ful', 'ship', 'channel'] as const) if (typeof o[f] !== 'string') bad.push(f);
+  for (const f of ['log', 'fulfilments', 'refunds'] as const) if (!Array.isArray(o[f])) bad.push(f);
+  if (!Array.isArray(o.items) || !(o.items as unknown[]).every((i) => !!i && typeof i === 'object' && num((i as J).qty) && num((i as J).unit) && label((i as J).name))) bad.push('items');
+  if (o.placedAt !== undefined && !num(o.placedAt)) bad.push('placedAt');
+  if (o.discount !== undefined && !num(o.discount)) bad.push('discount');
+  return bad;
+}
+
 /** Amount of an order in riyals (data in halalas), as the app computes `total`. */
 export function orderTotal(o: J): number | null {
   if (!Array.isArray(o.items)) return null;

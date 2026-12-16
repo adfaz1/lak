@@ -22,7 +22,7 @@ async function call(dev, method, path, body) {
   return { status: res.status, json };
 }
 const phone = (s, d) => `05${String(70000000 + s * 100 + d).slice(-8)}`;
-const order = (ref, i) => ({ ref, customer: { ar: `عميل ${i}`, en: `Customer ${i}` }, city: { ar: 'الرياض', en: 'Riyadh' }, pay: 'paid', ful: 'unfulfilled', ship: 'none', fee: 2500,
+const order = (ref, i) => ({ ref, customer: { ar: `عميل ${i}`, en: `Customer ${i}` }, city: { ar: 'الرياض', en: 'Riyadh' }, hoursAgo: i % 48, pay: 'paid', ful: 'unfulfilled', ship: 'none', fee: 2500,
   items: [{ name: { ar: 'منتج', en: 'Item' }, qty: 1 + (i % 3), unit: 4500, sku: `SKU-${i % 50}` }], log: [{ at: Date.now(), t: 'x'.repeat(300) }], confirmed: i % 4 !== 0, channel: 'store', fulfilments: [], refunds: [], slips: [], settled: false, notes: '' });
 
 async function signIn(dev, storeName) {

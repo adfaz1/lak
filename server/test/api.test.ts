@@ -37,7 +37,7 @@ const signIn = async (phone: string, platform = 'web') => {
   return v.json as { token: string; storeId: string; role: string; deviceId: string; userId: string; created: boolean; empty: boolean; joined: boolean };
 };
 const order = (ref: string, extra: Record<string, unknown> = {}) => ({
-  ref, customer: { ar: 'نورة', en: 'Noura' }, city: { ar: 'الرياض', en: 'Riyadh' }, pay: 'paid', ful: 'unfulfilled', ship: 'none', fee: 2500,
+  ref, customer: { ar: 'نورة', en: 'Noura' }, city: { ar: 'الرياض', en: 'Riyadh' }, hoursAgo: 0, pay: 'paid', ful: 'unfulfilled', ship: 'none', fee: 2500,
   items: [{ name: { ar: 'كوب', en: 'Mug' }, qty: 2, unit: 4500, sku: 'MUG-1' }], log: [], confirmed: true, channel: 'store', fulfilments: [], refunds: [], slips: [], settled: false, ...extra,
 });
 
@@ -138,10 +138,15 @@ describe('team, sync and roles', () => {
   });
 
   it('only the owner seeds an empty store, once', async () => {
-    const items = { A1: order('A1'), A2: order('A2', { payment: { method: 'cod', state: 'pending' }, confirmed: false }) };
+    const items = { A1: order('A1'), A2: order('A2', { payment: { method: 'cod', state: 'pending' }, confirmed: false }), A3: order('A3', { hoursAgo: 'old' }) };
     expect((await call('POST', '/sync/orders/bootstrap', { token: packer.token, body: { items } })).status).toBe(403);
-    expect((await call('POST', '/sync/orders/bootstrap', { token: owner.token, body: { items } })).json).toMatchObject({ ok: true, count: 2 });
+    expect((await call('POST', '/sync/orders/bootstrap', { token: owner.token, body: { items } })).json).toMatchObject({ ok: true, count: 2, skipped: 1 });
     expect((await call('POST', '/sync/orders/bootstrap', { token: owner.token, body: { items } })).status).toBe(409);
+    // A copy a phone could not show is refused (it broke the order book on every device of the store).
+    const broken = { ...order('A9'), hoursAgo: undefined, items: [{ qty: 1 }] };
+    expect((await call('PUT', '/sync/orders/A9', { token: owner.token, body: { baseVersion: 0, data: broken } })).json).toEqual({ error: 'invalid_order', fields: ['hoursAgo', 'items'] });
+    expect((await call('GET', '/sync/orders/A9', { token: owner.token })).status).toBe(404);
+    expect((await call('GET', '/sync/orders/A3', { token: owner.token })).status).toBe(404);
     const got = await call('GET', '/sync/orders', { token: packer.token });
     expect(got.json.items.map((i: any) => i.key).sort()).toEqual(['A1', 'A2']);
     expect(got.json.items.every((i: any) => i.version === 1)).toBe(true);

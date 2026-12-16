@@ -6,7 +6,7 @@ import { cors } from 'hono/cors';
 import { streamSSE } from 'hono/streaming';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import type { Db } from './db';
-import { canRead, canWrite, displayPhone, forbiddenOrderChanges, isColl, isRole, newOrderNotice, normalizePhone, type Coll, type Role } from './rules';
+import { canRead, canWrite, displayPhone, forbiddenOrderChanges, isColl, orderShapeErrors, isRole, newOrderNotice, normalizePhone, type Coll, type Role } from './rules';
 import type { PushSender, WebPushSubscription } from './push';
 
 export interface Deps {
@@ -288,7 +288,7 @@ export function createApp(deps: Deps) {
       const [{ n }] = await q.query<{ n: string }>('select count(*)::text as n from docs where store_id = $1 and coll = $2', [x.storeId, coll]);
       if (Number(n) > 0) return false;
       // 200 rows per statement (a single insert per order took seconds for a full book).
-      const rows = items.filter(([k, v]) => typeof k === 'string' && k && k.length <= 80 && v !== null && typeof v === 'object' && !Array.isArray(v));
+      const rows = items.filter(([k, v]) => typeof k === 'string' && k && k.length <= 80 && v !== null && typeof v === 'object' && !Array.isArray(v) && (coll !== 'orders' || !orderShapeErrors(v as Record<string, unknown>, k).length));
       for (let i = 0; i < rows.length; i += 200) {
         const part = rows.slice(i, i + 200);
         const params: unknown[] = [x.storeId, coll, iso(), x.userId, x.deviceId];
@@ -296,9 +296,10 @@ export function createApp(deps: Deps) {
         await q.query(`insert into docs (store_id, coll, key, data, version, updated_at, updated_by, device_id) values ${values.join(',')}`, params);
       }
       await logEvent(q, x.storeId, 'sync.bootstrap', { coll, actor: x.userId, device: x.deviceId, info: { count: items.length } });
-      return true;
+      return rows.length;
     });
-    return done ? c.json({ ok: true, count: items.length }) : bad(c, 'not_empty', 409);
+    // Orders a phone could not show are left out (and counted) rather than failing the whole book.
+    return done !== false ? c.json({ ok: true, count: done, skipped: items.length - done }) : bad(c, 'not_empty', 409);
   });
 
   app.put('/sync/:coll/:key', auth, async (c) => {
@@ -311,6 +312,7 @@ export function createApp(deps: Deps) {
     let b: { baseVersion?: number; data?: Record<string, unknown> } | null = null; try { b = JSON.parse(raw); } catch { /* bad */ }
     if (!b || typeof b.baseVersion !== 'number' || !b.data || typeof b.data !== 'object' || Array.isArray(b.data)) return bad(c, 'invalid');
     if (coll === 'orders' && b.data.ref !== key) return bad(c, 'invalid_key');
+    if (coll === 'orders') { const f = orderShapeErrors(b.data, key); if (f.length) return c.json({ error: 'invalid_order', fields: f }, 400); }
     const data = b.data;
     const res = await db.tx(async (q) => {
       const [cur] = await q.query<{ version: number; data: Record<string, unknown> }>('select version, data from docs where store_id = $1 and coll = $2 and key = $3 for update', [x.storeId, coll, key]);
