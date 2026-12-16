@@ -1,12 +1,15 @@
-// Starts the API: Postgres when DATABASE_URL is set, else an embedded database (preview only: it resets when
-// the host restarts or redeploys).
+// Starts the API: Postgres when DATABASE_URL is set, else an in-process database (preview only: it resets when
+// the host restarts, sleeps or redeploys).
 import { serve } from '@hono/node-server';
 import { createApp } from './app';
-import { migrate, openEmbedded, openPostgres } from './db';
+import { migrate, openEmbedded, openPostgres, openSqlite } from './db';
 import { vapidKeys, webPushSender } from './push';
 
 const env = process.env;
-const db = env.DATABASE_URL ? await openPostgres(env.DATABASE_URL) : await openEmbedded(env.EMBEDDED_DIR || undefined);
+// No DATABASE_URL: SQLite in memory (default; fits a 512 MB host) or embedded Postgres with DB_ENGINE=pglite.
+const db = env.DATABASE_URL ? await openPostgres(env.DATABASE_URL)
+  : env.DB_ENGINE === 'pglite' ? await openEmbedded(env.EMBEDDED_DIR || undefined)
+  : await openSqlite(env.SQLITE_FILE || ':memory:');
 await migrate(db);
 const push = await webPushSender(await vapidKeys(db, env));
 const otpMode = env.OTP_MODE === 'sms' ? 'sms' : 'preview';

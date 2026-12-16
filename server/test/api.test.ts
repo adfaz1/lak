@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
-import { migrate, openEmbedded, type Db } from '../src/db';
+import { migrate, openEmbedded, openSqlite, type Db } from '../src/db';
 import type { Notice, PushSender, WebPushSubscription } from '../src/push';
 import { forbiddenOrderChanges, newOrderNotice, normalizePhone } from '../src/rules';
 
@@ -12,7 +12,7 @@ const push: PushSender = { publicKey: () => 'BTestKey', kinds: () => ['webpush']
 let app: ReturnType<typeof createApp>['app'];
 
 beforeAll(async () => {
-  db = await openEmbedded();
+  db = process.env.LAK_TEST_DB === 'sqlite' ? await openSqlite() : await openEmbedded();
   await migrate(db);
   app = createApp({ db, push, now: () => clock, otpMode: 'preview' }).app;
 }, 60_000);

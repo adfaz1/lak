@@ -180,7 +180,7 @@ export function createApp(deps: Deps) {
     const [s] = await db.query<{ id: string; name: string }>('select id, name from stores where id = $1', [x.storeId]);
     const devices = await db.query<{ id: string; platform: string; label: string; last_seen: string; push: unknown }>(
       'select id, platform, label, last_seen, (push is not null) as push from devices where user_id = $1 order by last_seen desc', [x.userId]);
-    return c.json({ user: { id: x.userId, name: u.name, phone: displayPhone(u.phone) }, store: s, role: x.role, deviceId: x.deviceId, devices });
+    return c.json({ user: { id: x.userId, name: u.name, phone: displayPhone(u.phone) }, store: s, role: x.role, deviceId: x.deviceId, devices: devices.map((d) => ({ ...d, push: !!d.push })) });
   });
   app.patch('/me', auth, async (c) => {
     const b = await body<{ name?: string }>(c);
