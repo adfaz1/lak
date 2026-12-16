@@ -19,6 +19,7 @@
 @source "../surfaces/admin";
 @source "../surfaces/storefront";
 @source "../surfaces/market";
+@source "../surfaces/merchant-app";
 @custom-variant dark (&:where(.dark, .dark *));
 
 @font-face { font-family: 'SaudiRiyal'; src: url('/fonts/saudi_riyal.ttf') format('truetype'); font-display: block; }
