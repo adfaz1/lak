@@ -16,7 +16,7 @@ import { Alert, useToast } from '../../../ds/kit';
 import { BigButton, List, Page, Row, Section, Sheet, TopBar } from '../kit';
 import { Scanner } from '../scanner';
 import { mhref } from '../nav';
-import { applyCount, bumpCount, countDiffs, emptyCount, keepsStock, lowRows, removeCount, resolveCode, setCount } from './model';
+import { arAdjustments, arItems, arUnits, applyCount, bumpCount, countDiffs, emptyCount, keepsStock, lowRows, removeCount, resolveCode, setCount } from './model';
 import { countStore } from './store';
 import { Chip, NoAccessCard, ProductThumb, commitStock, skuLabel, useAccess } from './parts';
 import type { Product } from '../../merchant/catalog';
@@ -47,7 +47,7 @@ export function StockHome({ route }: { route: Route }) {
             <a href={mhref('stock/count')} data-m-count-start className="flex min-h-16 items-center gap-3 rounded-2xl bg-brand-600 px-4 py-3 text-white no-underline">
               <ScanLine className="size-7 shrink-0" aria-hidden="true" />
               <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">{count.counts.length ? tx('أكمل الجرد', 'Continue the count') : tx('جرد بالمسح', 'Count by scanning')}</span>
-                <span className="block text-xs text-white/85">{count.counts.length && count.loc ? tx(`${LOCATIONS[count.loc].ar} · ${count.counts.length} أصناف معدودة`, `${LOCATIONS[count.loc].en} · ${count.counts.length} items counted`) : tx('امسح القطع على الرف وراجع الفروق قبل الكتابة', 'Scan what’s on the shelf, review differences before writing')}</span></span>
+                <span className="block text-xs text-white/85">{count.counts.length && count.loc ? tx(`${LOCATIONS[count.loc].ar} · المعدود ${arItems(count.counts.length)}`, `${LOCATIONS[count.loc].en} · ${count.counts.length} items counted`) : tx('امسح القطع على الرف وراجع الفروق قبل الكتابة', 'Scan what’s on the shelf, review differences before writing')}</span></span>
             </a>
           ) : <p className="rounded-2xl border border-border bg-surface p-4 text-sm text-muted">{tx('الجرد وتعديل الكميات ليسا ضمن دورك؛ يمكنك المتابعة فقط.', 'Counting and adjusting aren’t part of your role; you can view only.')}</p>}
         </Section>
@@ -110,7 +110,7 @@ function Counting() {
             {LOC_IDS.map((l) => (
               <Row key={l} onClick={() => countStore.set({ ...emptyCount(), loc: l })} data-m-countloc={l}
                 lead={<span className="grid size-10 place-items-center rounded-full bg-surface-2 text-muted"><Warehouse className="size-5" aria-hidden="true" /></span>}
-                title={LOCATIONS[l][lang]} sub={tx(`${levels.filter((x) => x.loc === l && x.onHand > 0).length} صنفًا موجودًا في النظام`, `${levels.filter((x) => x.loc === l && x.onHand > 0).length} items on hand in the system`)} />
+                title={LOCATIONS[l][lang]} sub={tx(`في النظام: ${arItems(levels.filter((x) => x.loc === l && x.onHand > 0).length)}`, `${levels.filter((x) => x.loc === l && x.onHand > 0).length} items on hand in the system`)} />
             ))}
           </List>
           <p className="mt-3 text-xs text-muted">{tx('لا يُكتب شيء قبل مراجعة الفروق. تُقارن الأصناف التي تمسحها فقط.', 'Nothing is written before you review the differences. Only the items you scan are compared.')}</p>
@@ -141,7 +141,7 @@ function Counting() {
       <Page>
         <Section><Scanner autoStart onCode={onCode} hint={tx('كل مسح يضيف قطعة واحدة', 'Each scan adds one unit')} />
           <p className="mt-2 text-xs text-muted">{tx('للقطعة التالية من الصنف نفسه أبعد الكاميرا ثم أعدها، أو اضغط +. لعدد كبير اضغط الرقم واكتبه.', 'For the next unit of the same item, move the camera away and back, or tap +. For many units, tap the number and type it.')}</p></Section>
-        <Section title={tx(`المعدود: ${s.counts.length} أصناف · ${total} قطعة`, `Counted: ${s.counts.length} items · ${total} units`)}>
+        <Section title={tx(`المعدود: ${arItems(s.counts.length)} · ${arUnits(total)}`, `Counted: ${s.counts.length} items · ${total} units`)}>
           {s.counts.length ? (
             <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface" data-m-counts>
               {[...s.counts].reverse().map((c) => {
@@ -215,8 +215,8 @@ function Review() {
       <TopBar title={tx('اكتمل الجرد', 'Count finished')} sub={tx('الخطوة 3 من 3', 'Step 3 of 3')} />
       <Page>
         <Section>
-          <Alert tone={done.conflicts.length ? 'warn' : 'ok'} title={tx(`${done.lines} تعديلًا · ${done.units} قطعة · ${LOCATIONS[done.loc].ar}`, `${done.lines} adjustments · ${done.units} units · ${LOCATIONS[done.loc].en}`)}>
-            {done.conflicts.length ? tx(`${done.conflicts.length} أصناف تغيّرت بعد المراجعة فلم نكتب فوقها: ${done.conflicts.join('، ')}`, `${done.conflicts.length} items changed after the review, so we didn’t overwrite them: ${done.conflicts.join(', ')}`) : tx('كل سطر في سجل الحركة بالسبب الذي اخترته.', 'Every line is in the stock log with the reason you chose.')}
+          <Alert tone={done.conflicts.length ? 'warn' : 'ok'} title={tx(`${arAdjustments(done.lines)} · ${arUnits(done.units)} · ${LOCATIONS[done.loc].ar}`, `${done.lines} adjustments · ${done.units} units · ${LOCATIONS[done.loc].en}`)}>
+            {done.conflicts.length ? tx(`${arItems(done.conflicts.length)} تغيّرت بعد المراجعة فلم نكتب فوقها: ${done.conflicts.join('، ')}`, `${done.conflicts.length} items changed after the review, so we didn’t overwrite them: ${done.conflicts.join(', ')}`) : tx('كل سطر في سجل الحركة بالسبب الذي اخترته.', 'Every line is in the stock log with the reason you chose.')}
           </Alert>
           <div className="mt-3 space-y-2">
             <a href="#/dashboard/inventory?tab=log" data-m-dashlog className="flex min-h-12 items-center justify-center rounded-2xl border border-border bg-surface text-[15px] font-semibold text-fg no-underline">{tx('افتح سجل الحركة في لوحة التحكم', 'Open the stock log in the dashboard')}</a>
@@ -239,10 +239,10 @@ function Review() {
   const apply = () => {
     if (!changes.length) return;
     const r = applyCount(levelsStore.get(), stockLogStore.get(), loc, diffs, reason, 'You', note.trim() || tx('جرد بالجوال', 'Phone count'));
-    if (r.lines) commitStock(r.levels, r.log, { ar: `جرد بالمسح في ${LOCATIONS[loc].ar}: ${r.lines} تعديلًا (${names.reason(reason)})`, en: `Scan count at ${LOCATIONS[loc].en}: ${r.lines} adjustments (${names.reason(reason)})` }, { target: LOCATIONS[loc].en, after: `${r.units} units` });
+    if (r.lines) commitStock(r.levels, r.log, { ar: `جرد بالمسح في ${LOCATIONS[loc].ar}: ${arAdjustments(r.lines)} (${names.reason(reason)})`, en: `Scan count at ${LOCATIONS[loc].en}: ${r.lines} adjustments (${names.reason(reason)})` }, { target: LOCATIONS[loc].en, after: `${r.units} units` });
     setDone({ lines: r.lines, units: r.units, conflicts: r.conflicts, loc });
     countStore.set(emptyCount());
-    toast({ tone: r.conflicts.length ? 'info' : 'ok', text: tx(`سُجّل ${r.lines} تعديل جرد`, `${r.lines} count adjustments logged`) });
+    toast({ tone: r.conflicts.length ? 'info' : 'ok', text: tx(`سُجّل في الجرد ${arAdjustments(r.lines)}`, `${r.lines} count adjustments logged`) });
   };
 
   return (
@@ -282,7 +282,7 @@ function Review() {
         </Section>
         <Section>
           <p className="mb-2 text-xs text-muted">{tx('يُعاد حساب كل فرق لحظة الكتابة؛ إن تغيّرت الكمية منذ المراجعة لا نكتب فوقها.', 'Each difference is re-checked when written; if a quantity changed since the review, we don’t overwrite it.')}</p>
-          <BigButton className={cn('w-full', !changes.length && 'opacity-50')} disabled={!changes.length} onClick={apply} data-m-apply>{changes.length ? tx(`سجّل ${changes.length} تعديلًا`, `Record ${changes.length} adjustments`) : tx('لا فروق لتسجيلها', 'No differences to record')}</BigButton>
+          <BigButton className={cn('w-full', !changes.length && 'opacity-50')} disabled={!changes.length} onClick={apply} data-m-apply>{changes.length ? tx(`سجّل ${arAdjustments(changes.length)}`, `Record ${changes.length} adjustments`) : tx('لا فروق لتسجيلها', 'No differences to record')}</BigButton>
           <a href={back} className={cn('mt-2 flex min-h-12 items-center justify-center text-sm font-semibold text-brand-700 no-underline dark:text-brand-300')}>{tx('رجوع للعد', 'Back to counting')}</a>
         </Section>
       </Page>

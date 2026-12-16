@@ -221,3 +221,14 @@ export interface ScanEntry { code: string; at: number; kind: Resolved['kind']; l
 export const pushScan = (list: ScanEntry[], e: ScanEntry, max = 12): ScanEntry[] => [e, ...list.filter((x) => x.code !== e.code)].slice(0, max);
 
 export const STATUS_ORDER: ProductStatus[] = ['active', 'draft', 'archived'];
+
+/** Arabic count phrase: 1 → one, 2 → dual, 3–10 → plural, 11+ → singular accusative (e.g. «3 تعديلات»، «12 تعديلًا»). */
+export function arCount(n: number, one: string, two: string, few: string, many: string): string {
+  if (n === 1) return one;
+  if (n === 2) return two;
+  const r = n % 100;
+  return r >= 3 && r <= 10 ? `${n} ${few}` : `${n} ${many}`;
+}
+export const arAdjustments = (n: number) => arCount(n, 'تعديل واحد', 'تعديلان', 'تعديلات', 'تعديلًا');
+export const arItems = (n: number) => arCount(n, 'صنف واحد', 'صنفان', 'أصناف', 'صنفًا');
+export const arUnits = (n: number) => arCount(n, 'قطعة واحدة', 'قطعتان', 'قطع', 'قطعة');

@@ -55,7 +55,7 @@ export function Scanner({ onCode, autoStart = false, hint, className }: { onCode
     const now = Date.now();
     if (last.current && last.current.code === code && now - last.current.at < 2000) return;
     last.current = { code, at: now };
-    try { navigator.vibrate?.(40); } catch { /* optional */ }
+    try { if ((navigator as unknown as { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive !== false) navigator.vibrate?.(40); } catch { /* optional */ }
     cb.current(code);
   };
   const stop = () => { stream.current?.getTracks().forEach((t) => t.stop()); stream.current = null; setTorch(null); };

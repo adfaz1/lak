@@ -14,7 +14,7 @@ import { EmptyState, Money, ProductImage, Ref, cn, useTx } from '../../../ds/ui'
 import { Alert, useToast } from '../../../ds/kit';
 import { BarButton, BigButton, List, Page, Row, Section, TopBar } from '../kit';
 import { mhref } from '../nav';
-import { PRODUCT_FILTERS, filterCounts, filterList, keepsStock, readFilter, type ProductFilter } from './model';
+import { arCount, PRODUCT_FILTERS, filterCounts, filterList, keepsStock, readFilter, type ProductFilter } from './model';
 import { LocRows, NoAccessCard, Price, ProductThumb, StockBadge, StockSheet, skuLabel, useAccess } from './parts';
 
 const PAGE = 30;
@@ -66,7 +66,7 @@ export function ProductList({ route }: { route: Route }) {
                 <Row key={p.id} href={mhref(`products/${p.id}`)} data-m-row={p.id}
                   lead={<ProductThumb p={p} />}
                   title={p.name[lang]}
-                  sub={<><Ref>{p.sku}</Ref>{p.variants.length > 0 && ` · ${tx(`${p.variants.length} متغيرات`, `${p.variants.length} variants`)}`}{p.status !== 'active' && ` · ${p.status === 'draft' ? tx('مسودة', 'Draft') : tx('مؤرشف', 'Archived')}`}</>}
+                  sub={<><Ref>{p.sku}</Ref>{p.variants.length > 0 && ` · ${tx(arCount(p.variants.length, 'متغير واحد', 'متغيران', 'متغيرات', 'متغيرًا'), `${p.variants.length} variants`)}`}{p.status !== 'active' && ` · ${p.status === 'draft' ? tx('مسودة', 'Draft') : tx('مؤرشف', 'Archived')}`}</>}
                   trail={<span className="flex flex-col items-end gap-1"><Price p={p} /><StockBadge p={p} levels={levels} /></span>} />
               ))}
             </List>
@@ -79,7 +79,7 @@ export function ProductList({ route }: { route: Route }) {
             </div>
           )}
           {rows.length > shown && <button type="button" onClick={() => setShown((n) => n + PAGE)} className="mt-3 min-h-12 w-full rounded-2xl border border-border bg-surface text-sm font-semibold text-fg">{tx(`اعرض المزيد (${rows.length - shown})`, `Show more (${rows.length - shown})`)}</button>}
-          <p className="mt-3 text-center text-xs text-muted">{tx(`${rows.length} من ${products.length} منتجًا · المؤرشف يظهر في لوحة التحكم`, `${rows.length} of ${products.length} products · archived ones are in the dashboard`)}</p>
+          <p className="mt-3 text-center text-xs text-muted">{tx(`المعروض ${rows.length} من ${products.length} · المؤرشف يظهر في لوحة التحكم`, `${rows.length} of ${products.length} products · archived ones are in the dashboard`)}</p>
         </Section>
       </Page>
     </>
