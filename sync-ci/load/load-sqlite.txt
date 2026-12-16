@@ -1,0 +1,9 @@
+API http://localhost:8799 · 20 stores × 5 devices · 1200 orders each · 20 edits per device
+requests 2840 in 2.7 s (1041/s) · errors 0 · conflicts (expected) 1200
+GET /:x                      n=  400  p50    21 ms  p95    98 ms  max   992 ms
+GET /sync/:x                 n=  120  p50    85 ms  p95  1046 ms  max  1122 ms
+POST /auth/:x                n=  200  p50    24 ms  p95   189 ms  max   840 ms
+POST /sync/orders/:x         n=   20  p50   137 ms  p95   215 ms  max   215 ms
+POST /team/:x                n=   80  p50    20 ms  p95   176 ms  max   874 ms
+PUT /sync/orders/:x          n= 2020  p50    19 ms  p95    72 ms  max  1134 ms
+stores complete 20/20; orders per store 1201 (expected 1201); accepted edits on hot orders 800

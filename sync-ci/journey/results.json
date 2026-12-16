@@ -1,0 +1,143 @@
+{
+ "base": "http://localhost:5300",
+ "api": "http://localhost:8799",
+ "at": "2026-12-16T14:45:45.823Z",
+ "results": [
+  {
+   "name": "menu offers sign-in when signed out",
+   "pass": true,
+   "info": ""
+  },
+  {
+   "name": "preview code is shown and labelled",
+   "pass": true,
+   "info": ""
+  },
+  {
+   "name": "owner session stored, role owner",
+   "pass": true,
+   "info": "owner"
+  },
+  {
+   "name": "owner sync goes live",
+   "pass": true,
+   "info": ""
+  },
+  {
+   "name": "owner orders uploaded to the server",
+   "pass": true,
+   "info": "1200/1200"
+  },
+  {
+   "name": "account page: no horizontal scroll",
+   "pass": true,
+   "info": ""
+  },
+  {
+   "name": "owner invites fulfilment, finance and marketing",
+   "pass": true,
+   "info": ""
+  },
+  {
+   "name": "each joins the same store with the invited role",
+   "pass": true,
+   "info": "fulfilment/finance/marketing"
+  },
+  {
+   "name": "fulfilment and finance sync go live",
+   "pass": true,
+   "info": ""
+  },
+  {
+   "name": "packer sees the same order book",
+   "pass": true,
+   "info": ""
+  },
+  {
+   "name": "team screen shows the server role, not the demo switch",
+   "pass": true,
+   "info": ""
+  },
+  {
+   "name": "marketing: orders say «no access», no order data loaded from the server",
+   "pass": true,
+   "info": ""
+  },
+  {
+   "name": "owner made a new order",
+   "pass": true,
+   "info": "10484"
+  },
+  {
+   "name": "it reached fulfilment and finance live",
+   "pass": true,
+   "info": "80 ms"
+  },
+  {
+   "name": "fulfilment notice has no amount; finance notice has it",
+   "pass": true,
+   "info": "لمى المطيري · المدينة المنورة، قباء — أكّده قبل التجهيز | لمى المطيري · المدينة المنورة، قباء · 184.00 ر.س — أكّده قبل التجهيز"
+  },
+  {
+   "name": "packer’s confirmation reached the owner",
+   "pass": true,
+   "info": ""
+  },
+  {
+   "name": "server refuses a refund written by fulfilment (403)",
+   "pass": true,
+   "info": "{\"error\":\"forbidden_fields\",\"fields\":[\"refunds\"]}"
+  },
+  {
+   "name": "stale offline edit: the packer is told and shows the server’s copy",
+   "pass": true,
+   "info": "تغيّر الطلب #10485 من جهاز آخر قبل حفظ تعديلك؛ يظهر الآن آخر نسخة. أعد التعديل إن لزم.حسنً"
+  },
+  {
+   "name": "order made offline is sent when the connection returns",
+   "pass": true,
+   "info": "10486"
+  },
+  {
+   "name": "slow network (400 ms, ~1.6 Mbps): signs in and loads the whole book",
+   "pass": true,
+   "info": "12.9 s"
+  },
+  {
+   "name": "360-dark: login and account fit the screen",
+   "pass": true,
+   "info": ""
+  },
+  {
+   "name": "768: login and account fit the screen",
+   "pass": true,
+   "info": ""
+  },
+  {
+   "name": "removed member: signed out with «أُزلت من المتجر»",
+   "pass": true,
+   "info": ""
+  },
+  {
+   "name": "after a server restart: «انتهت جلستك» instead of a silent sign-out",
+   "pass": true,
+   "info": ""
+  },
+  {
+   "name": "signing in again re-creates the store from this phone",
+   "pass": true,
+   "info": ""
+  },
+  {
+   "name": "owner signed out; token no longer valid",
+   "pass": true,
+   "info": ""
+  },
+  {
+   "name": "no JS errors",
+   "pass": true,
+   "info": ""
+  }
+ ],
+ "errors": []
+}
