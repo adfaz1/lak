@@ -1,5 +1,5 @@
 {
-  "when": "2026-12-16T10:34:15.187Z",
+  "when": "2026-12-16T10:48:00.490Z",
   "device": "sdk_gphone64_x86_64",
   "results": [
     {
@@ -22,7 +22,7 @@
           "more"
         ],
         "sw_registered": false,
-        "startMs": 13691
+        "startMs": 9890
       }
     },
     {
@@ -48,10 +48,11 @@
       }
     },
     {
-      "name": "edge-to-edge: page draws under the status bar and pads its top bar",
-      "pass": false,
+      "name": "Android 15 bars: page padded by its insets, or inset by the shell",
+      "pass": true,
       "info": {
         "api": 35,
+        "mode": "inset by shell",
         "top": 0,
         "bottom": 0,
         "headerPad": 0,
@@ -82,17 +83,17 @@
     },
     {
       "name": "back button closes the open sheet first",
-      "pass": false,
+      "pass": true,
       "info": {
         "sheetOpened": true,
         "hash": "#/m/orders/10480",
-        "sheet": true
+        "sheet": false
       }
     },
     {
       "name": "back button returns to the list",
-      "pass": false,
-      "info": "#/m/orders/10480"
+      "pass": true,
+      "info": "#/m/orders"
     },
     {
       "name": "notification permission granted in the app",
@@ -123,6 +124,13 @@
       }
     },
     {
+      "name": "dark theme: the strip behind the status bar is dark too",
+      "pass": true,
+      "info": {
+        "luma": 21
+      }
+    },
+    {
       "name": "restart keeps theme and the demo order",
       "pass": true,
       "info": {
@@ -139,8 +147,8 @@
     },
     {
       "name": "back on the first screen leaves the app",
-      "pass": false,
-      "info": "topResumedActivity=ActivityRecord{a2ce6e6 u0 sa.lak.merchant/.MainActivity t9}"
+      "pass": true,
+      "info": "topResumedActivity=ActivityRecord{7d333bf u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t7}"
     },
     {
       "name": "no crashes in logcat",
@@ -155,17 +163,19 @@
   ],
   "logcat": [
     "--------- beginning of main",
-    "12-16 10:34:01.222  4898  4955 E chromium: [1216/103401.214957:ERROR:variations_seed_loader.cc(37)] Seed missing signature.",
-    "12-16 10:34:02.614  4961  5022 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 10:34:02.615  4961  5022 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 10:34:02.741  4961  5022 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 10:34:02.747  4961  5022 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 10:34:02.762  4961  5022 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 10:34:02.763  4961  5022 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 10:34:03.111  4961  5022 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 10:34:03.112  4961  5022 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 10:34:03.153  4961  5022 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 10:34:03.154  4961  5022 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 10:46:50.531  2297  2376 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 10:46:50.531  2297  2376 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 10:46:50.708  2297  2376 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 10:46:50.709  2297  2376 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 10:46:51.288  2297  2376 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 10:46:51.290  2297  2376 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 10:47:42.050  4667  4714 E chromium: [1216/104742.050036:ERROR:variations_seed_loader.cc(37)] Seed missing signature.",
+    "12-16 10:47:44.755  4725  4813 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 10:47:44.755  4725  4813 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 10:47:44.785  4725  4813 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 10:47:44.788  4725  4813 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 10:47:44.863  4725  4813 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 10:47:44.864  4725  4813 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
     ""
   ]
 }
