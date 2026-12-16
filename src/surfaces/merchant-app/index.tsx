@@ -1,0 +1,95 @@
+// «لك · التاجر» — the merchant mobile app (`#/m`). Phase 0: an installable web app (PWA) on the same demo data as the
+// dashboard, built so the same screens can later be wrapped for the App Store and Google Play.
+// Sections: home (يحتاجك الآن), orders, scan, chat, more (catalog, stock, money, team, settings). Each section owns
+// its folder and reads its own sub-route.
+import { Suspense, lazy, useEffect, type ComponentType } from 'react';
+import { Home, MessageCircle, MoreHorizontal, ScanLine, ShoppingBag } from 'lucide-react';
+import { useLang } from '../../core/lang';
+import { navigate, sub, type Route } from '../../core/router';
+import { cn, Skeleton, useTx } from '../../ds/ui';
+import { ToastProvider } from '../../ds/kit';
+import { ordersStore, inboxStore } from '../merchant/stores';
+import { VIEWS } from '../merchant/domain';
+import { Count } from './kit';
+import { mhref, TABS, tabOf, type TabId } from './nav';
+import { mountHead, noticesLog, registerWorker } from './pwa';
+import '../dashboard/apps/free/webhooks-runtime';
+import '../../ds/lak.css';
+
+const SECTIONS: Record<string, ComponentType<{ route: Route }>> = {
+  home: lazy(() => import('./home')),
+  orders: lazy(() => import('./orders')),
+  scan: lazy(() => import('./catalog/scan')),
+  catalog: lazy(() => import('./catalog')),
+  chat: lazy(() => import('./chat')),
+  more: lazy(() => import('./more')),
+};
+/** Top-level path → section (unknown paths fall back to home). */
+const sectionOf = (k: string) => (k === '' || k === 'alerts' ? 'home' : k === 'products' || k === 'stock' ? 'catalog' : SECTIONS[k] ? k : 'home');
+
+const ICONS: Record<TabId, ComponentType<{ className?: string }>> = { home: Home, orders: ShoppingBag, scan: ScanLine, chat: MessageCircle, more: MoreHorizontal };
+
+export default function MerchantApp({ route: full }: { route: Route }) {
+  const { lang } = useLang();
+  const tx = useTx();
+  const route = sub(full, 1);
+  const key = sectionOf(route.path[0] ?? '');
+  const Section = SECTIONS[key];
+  const tab = tabOf(route.path);
+
+  useEffect(() => mountHead(), []);
+  useEffect(() => { document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'; }, [lang]);
+  // A tap on a system notification (or one of its buttons) opens the right screen in this window.
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    if (Notification?.permission === 'granted') registerWorker();
+    const on = (e: MessageEvent) => { if (e.data?.type === 'lak-m-open' && typeof e.data.url === 'string') { const h = new URL(e.data.url).hash; if (h) navigate(h); } };
+    navigator.serviceWorker.addEventListener('message', on);
+    return () => navigator.serviceWorker.removeEventListener('message', on);
+  }, []);
+  useEffect(() => { window.scrollTo(0, 0); }, [route.path.join('/')]);
+
+  const orders = ordersStore.use();
+  const needs = orders.filter(VIEWS.needs).length;
+  const unread = inboxStore.use().filter((c) => c.status === 'new' || c.status === 'us').length;
+  const alerts = noticesLog.use().filter((n) => !n.read).length;
+  const counts: Partial<Record<TabId, number>> = { home: alerts, orders: needs, chat: unread };
+
+  return (
+    <ToastProvider>
+      <div className="min-h-dvh bg-surface2/60 text-fg" data-m-app>
+        <div className="mx-auto flex min-h-dvh max-w-[480px] flex-col bg-bg md:border-x md:border-border md:shadow-xl">
+          <main id="main" className="flex-1" style={{ paddingBottom: 'calc(72px + env(safe-area-inset-bottom))' }}>
+            <Suspense fallback={<div className="space-y-4 p-4" aria-busy="true"><Skeleton className="h-10 w-40" /><Skeleton className="h-28 w-full rounded-2xl" /><Skeleton className="h-28 w-full rounded-2xl" /></div>}>
+              <Section route={route} />
+            </Suspense>
+          </main>
+          <nav aria-label={tx('أقسام التطبيق', 'App sections')} data-m-tabs
+            className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-[480px] border-t border-border bg-surface/95 backdrop-blur" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+            <ul className="grid grid-cols-5">
+              {TABS.map((t) => {
+                const Icon = ICONS[t.id]; const on = tab === t.id;
+                if (t.id === 'scan') return (
+                  <li key={t.id} className="grid place-items-center">
+                    <a href={mhref('scan')} aria-current={on ? 'page' : undefined} data-m-tab={t.id} className="-mt-5 grid size-14 no-underline place-items-center rounded-full bg-brand-600 text-white shadow-lg ring-4 ring-bg active:scale-95" aria-label={t.label[lang]}>
+                      <Icon className="size-6" aria-hidden="true" />
+                    </a>
+                  </li>
+                );
+                return (
+                  <li key={t.id}>
+                    <a href={mhref(t.id === 'home' ? '' : t.id)} aria-current={on ? 'page' : undefined} data-m-tab={t.id}
+                      className={cn('relative flex min-h-16 flex-col no-underline items-center justify-center gap-1 text-[11px] font-semibold', on ? 'text-brand-600 dark:text-brand-300' : 'text-muted')}>
+                      <span className="relative"><Icon className="size-6" aria-hidden="true" />{!!counts[t.id] && <Count n={counts[t.id]!} className="absolute -end-3 -top-1.5" />}</span>
+                      {t.label[lang]}
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+        </div>
+      </div>
+    </ToastProvider>
+  );
+}

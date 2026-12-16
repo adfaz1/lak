@@ -13,6 +13,7 @@ const AppMaker = lazy(() => import('./surfaces/appmaker'));
 const Market = lazy(() => import('./surfaces/market'));
 const V2 = lazy(() => import('./surfaces/v2'));
 const Dashboard = lazy(() => import('./surfaces/dashboard'));
+const MerchantApp = lazy(() => import('./surfaces/merchant-app'));
 
 /** The six surfaces of the platform blueprint, in dependency order. */
 const SURFACES: { id: string; name: L; who: L; C: ComponentType<{ route: Route }> }[] = [
@@ -23,6 +24,7 @@ const SURFACES: { id: string; name: L; who: L; C: ComponentType<{ route: Route }
   { id: 'appmaker', name: { ar: 'صانع التطبيقات', en: 'App Maker' }, who: { ar: 'تاجر يبني تطبيق متجره', en: 'A merchant building their app' }, C: AppMaker },
   { id: 'market', name: { ar: 'سوق لك', en: 'LAK marketplace' }, who: { ar: 'عميل يتسوق عبر المتاجر', en: 'A shopper across stores' }, C: Market },
   { id: 'dashboard', name: { ar: 'لوحة التاجر الجديدة · للاعتماد', en: 'New merchant dashboard · for approval' }, who: { ar: 'مرجع الجودة: رئيسية التاجر', en: 'Quality reference: merchant home' }, C: Dashboard },
+  { id: 'm', name: { ar: 'تطبيق التاجر (جوال)', en: 'Merchant mobile app' }, who: { ar: 'التاجر وفريقه من الجوال', en: 'The merchant and team on the phone' }, C: MerchantApp },
   { id: 'v2', name: { ar: 'التصميم الجديد · للاعتماد', en: 'New design · for approval' }, who: { ar: 'ثلاث شاشات لاعتماد المستوى البصري قبل تعميمه', en: 'Three screens to approve the visual standard before rollout' }, C: V2 },
 ];
 
@@ -51,7 +53,7 @@ export function App() {
   }, [route, current?.id]);
   // The redesign is shown as the product: no prototype chrome unless review mode is on.
   // Rebuilt surfaces are shown as the product: no prototype chrome unless review mode is on.
-  const bare = ['v2', 'dashboard', 'site', 'admin', 'store', 'market', 'appmaker'].includes(current?.id ?? '') && !review;
+  const bare = ['v2', 'dashboard', 'site', 'admin', 'store', 'market', 'appmaker', 'm'].includes(current?.id ?? '') && !review;
   useEffect(() => {
     document.documentElement.dataset.direction = direction;
     try { localStorage.setItem('lak.direction', direction); } catch { /* preference only */ }
