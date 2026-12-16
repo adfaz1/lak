@@ -1,4 +1,4 @@
-run=49831510289
-sha=02e74ca733597fee4a4d8e17a3713cea3d4712e0
-android=success
-ios=success
+run=49889758289
+sha=06b89767881278b4782d69b4040656634f25f438
+android=failure
+ios=cancelled
