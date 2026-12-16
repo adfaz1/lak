@@ -7,7 +7,6 @@ import type { Route } from '../../../core/router';
 import { EmptyState, Skeleton, useTx } from '../../../ds/ui';
 import { TopBar, Page } from '../kit';
 import { mhref } from '../nav';
-import { useAppTheme } from './theme';
 import Menu from './menu';
 
 const SCREENS = {
@@ -20,13 +19,7 @@ const SCREENS = {
 type Key = keyof typeof SCREENS;
 const isKey = (k: string): k is Key => k in SCREENS;
 
-/** The DS base styles (`.lak`: font, resets) scoped to these screens; the app shell root does not carry them yet. */
 export default function More({ route }: { route: Route }) {
-  useAppTheme();
-  return <div className="lak" style={{ minHeight: 0, background: 'transparent' }}><Body route={route} /></div>;
-}
-
-function Body({ route }: { route: Route }) {
   const tx = useTx();
   const k = route.path[0] ?? 'more';
   if (k === 'more' || k === '') return <Menu />;

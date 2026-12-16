@@ -1,6 +1,6 @@
 // Light / dark for the merchant app, on the same preference the dashboard, site and store use (`lak.theme` in
-// localStorage, read by dashboard/shell.tsx). The dashboard puts a `dark` class on its own root; the app shell has no
-// theme hook yet, so the screens of this folder (and chat) apply the class to the app root while they are open.
+// localStorage, read by dashboard/shell.tsx). The app shell calls `useAppTheme()` and puts `dark` on its root from
+// `themePref`; the settings screen changes it with `setThemePref`.
 import { useEffect } from 'react';
 import { createStore } from '../../../core/store';
 
