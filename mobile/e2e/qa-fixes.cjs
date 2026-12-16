@@ -69,8 +69,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // D10: a toast does not block the refund reason
   await step('D10', async () => {
     await go('/orders/10480?act=message');
-    const send = p.locator('[data-m-wa-send]');
-    if (await send.count()) await send.click();
+    await p.click('[data-m-wa-send]', { timeout: 15000 });
     await p.waitForSelector('[data-toast]', { timeout: 5000 });
     await go('/orders/10480?act=refund');
     await p.evaluate(() => window.dispatchEvent(new Event('noop')));
@@ -98,6 +97,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await go('');
     const sales = async () => (await p.locator('[data-m-today]').first().textContent());
     const amt = async () => { const t = await p.textContent('body'); return (t.match(/مبيعات مدفوعة\s*([\d,.]+)/) || [])[1]; };
+    await p.waitForFunction(() => /مبيعات مدفوعة\s*[\d,.]+/.test(document.body.textContent), null, { timeout: 15000 });
     const before = await amt();
     const n0 = await p.evaluate(() => JSON.parse(localStorage.getItem('lak.fx.merchant.ordersStore') || '[]').length);
     await p.click('[data-m-demo-run]');
