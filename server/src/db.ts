@@ -10,9 +10,11 @@ export interface Db {
   readonly kind: 'postgres' | 'embedded' | 'sqlite';
 }
 
+/** Render's internal address (`dpg-…-a`, no dots) has no TLS; its external address and other hosts need it. */
+export const wantsSsl = (url: string) => /sslmode=require/.test(url) || (/@[^/:]+\.[^/:]+/.test(url) && !/@(localhost|127\.0\.0\.1)[:/]/.test(url));
 export async function openPostgres(url: string): Promise<Db> {
   const { default: pg } = await import('pg');
-  const pool: Pool = new pg.Pool({ connectionString: url, max: 8, ssl: /localhost|127\.0\.0\.1/.test(url) ? undefined : { rejectUnauthorized: false } });
+  const pool: Pool = new pg.Pool({ connectionString: url, max: 8, ssl: wantsSsl(url) ? { rejectUnauthorized: false } : undefined });
   const wrap = (c: Pool | PoolClient): Db['query'] => async (sql, params) => (await c.query(sql, params as unknown[])).rows;
   return {
     kind: 'postgres',

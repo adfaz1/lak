@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
-import { migrate, openEmbedded, openSqlite, type Db } from '../src/db';
+import { migrate, openEmbedded, openPostgres, openSqlite, type Db } from '../src/db';
 import type { Notice, PushSender, WebPushSubscription } from '../src/push';
 import { forbiddenOrderChanges, newOrderNotice, normalizePhone } from '../src/rules';
 
@@ -12,7 +12,8 @@ const push: PushSender = { publicKey: () => 'BTestKey', kinds: () => ['webpush']
 let app: ReturnType<typeof createApp>['app'];
 
 beforeAll(async () => {
-  db = process.env.LAK_TEST_DB === 'sqlite' ? await openSqlite() : await openEmbedded();
+  // LAK_TEST_DB=pg with LAK_TEST_PG_URL (an empty database) runs the same tests on a real Postgres server.
+  db = process.env.LAK_TEST_DB === 'sqlite' ? await openSqlite() : process.env.LAK_TEST_DB === 'pg' ? await openPostgres(process.env.LAK_TEST_PG_URL!) : await openEmbedded();
   await migrate(db);
   app = createApp({ db, push, now: () => clock, otpMode: 'preview' }).app;
 }, 60_000);
