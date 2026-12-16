@@ -11,16 +11,19 @@ import { Avatar, Badge, cn, useTx } from '../../../ds/ui';
 import { useToast } from '../../../ds/kit';
 import { List, Page, Row, Section, TopBar } from '../kit';
 import { backToMore } from './ui';
+import { sessionStore } from '../sync/api';
+import { mhref } from '../nav';
 
 export default function Team(_: { route: Route }) {
   const tx = useTx();
   const { lang } = useLang();
   const toast = useToast();
   const role = useRole();
+  const session = sessionStore.use();
   const members = teamStore.use().members;
   const status = (s: string) => ({ active: tx('نشط', 'Active'), invited: tx('دعوة مرسلة', 'Invited'), expired: tx('دعوة منتهية', 'Invite expired') } as Record<string, string>)[s] ?? s;
   const pick = (r: Role) => {
-    if (r === role) return;
+    if (r === role || session) return;
     testStore.set((t) => ({ ...t, role: r }));
     toast({ tone: 'info', text: tx(`تعرض التطبيق الآن بدور ${roleName(r, tx)} (تجربة)`, `Now previewing the app as ${roleName(r, tx)} (demo)`) });
   };
@@ -36,6 +39,12 @@ export default function Team(_: { route: Route }) {
     <>
       <TopBar title={tx('الفريق والأدوار', 'Team & roles')} back={backToMore(tx)} />
       <Page>
+        {session ? (
+          <div className="mx-4 rounded-2xl border border-border bg-surface p-4" data-m-server-role={role}>
+            <p className="text-[15px] font-bold text-fg">{tx(`دورك في المتجر: ${roleName(role, tx)}`, `Your role in the store: ${roleName(role, tx)}`)}</p>
+            <p className="mt-1 text-xs text-muted">{tx('مسجّل الدخول: الدور يحدده المالك ويفرضه الخادم، فتجربة الأدوار متوقفة.', 'Signed in: the owner sets your role and the server enforces it, so role preview is off.')} <a className="font-semibold text-brand-700 dark:text-brand-300" href={mhref('account')}>{tx('الفريق الحقيقي في «حسابي»', 'The real team is in «My account»')}</a></p>
+          </div>
+        ) : (
         <section aria-labelledby="m-demo-role" className="mx-4 rounded-2xl border-2 border-dashed border-brand-300 bg-brand-500/5 p-4 dark:border-brand-500/40" data-m-demo-role>
           <h2 id="m-demo-role" className="flex items-center gap-2 text-[15px] font-bold text-fg"><FlaskConical className="size-4 text-brand-600" aria-hidden="true" />{tx('جرّب التطبيق بدور:', 'Try the app as:')}</h2>
           <p className="mt-1 text-xs text-muted">{tx('معاينة فقط: لا يغيّر صلاحيات أحد في فريقك. يتبعها أيضًا لوحة التحكم في هذا المتصفح.', 'Preview only: it changes nobody’s access in your team. The dashboard in this browser follows it too.')}</p>
@@ -55,6 +64,7 @@ export default function Team(_: { route: Route }) {
             })}
           </ul>
         </section>
+        )}
 
         <Section title={tx('أعضاء الفريق', 'Team members')}>
           {canSeeSettings(role, 'team') ? (

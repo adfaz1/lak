@@ -1,7 +1,7 @@
 // «المزيد» menu: grouped rows with live counts. Rows the current role may not open are left out and named once at the
 // bottom, so nobody wonders where money went (perms.ts canSee — the same table the dashboard uses).
 import type { ReactNode } from 'react';
-import { BarChart3, Boxes, ExternalLink, LayoutDashboard, Package, Settings, Star, Store, Users, Wallet } from 'lucide-react';
+import { BarChart3, Boxes, Cloud, CloudOff, ExternalLink, LayoutDashboard, Package, Settings, Star, Store, Users, Wallet } from 'lucide-react';
 import { formatInt } from '../../../core/format';
 import { canSee, type Page as PermPage } from '../../merchant/perms';
 import { levelsStore, productsStore, reviewsStore, teamStore } from '../../merchant/stores';
@@ -11,6 +11,8 @@ import { useSettlementIssues } from '../../dashboard/finance/stores';
 import { Badge, useTx } from '../../../ds/ui';
 import { Count, List, Page, Row, Section, TopBar } from '../kit';
 import { mhref } from '../nav';
+import { sessionStore } from '../sync/api';
+import { syncStatus } from '../sync/engine';
 
 interface Item { key: string; page?: PermPage; href: string; icon: ReactNode; title: string; sub?: string; count?: number; trail?: ReactNode }
 
@@ -28,6 +30,11 @@ export default function Menu() {
   const pending = reviews.filter((r) => r.status === 'pending').length;
   const active = members.filter((m) => m.status === 'active').length;
   const invited = members.filter((m) => m.status === 'invited').length;
+  const session = sessionStore.use();
+  const sync = syncStatus.use();
+  const syncSub = !session ? tx('سجّل الدخول ليعمل فريقك على نفس الطلبات', 'Sign in so your team works on the same orders')
+    : sync.state === 'live' || sync.state === 'polling' ? tx(`${session.storeName ?? 'متجرك'} · متزامن`, `${session.storeName ?? 'Your store'} · synced`)
+    : sync.state === 'offline' ? tx('بلا اتصال — تعديلاتك محفوظة وتُرسل لاحقًا', 'Offline — your changes are kept and sent later') : tx('جارٍ الاتصال بالخادم…', 'Connecting to the server…');
 
   const groups: { title: string; items: Item[] }[] = [
     { title: tx('المتجر', 'Store'), items: [
@@ -40,6 +47,7 @@ export default function Menu() {
       { key: 'reports', page: 'analytics', href: mhref('reports'), icon: ic(BarChart3), title: tx('التقارير', 'Reports'), sub: tx('اليوم و7 و30 يومًا مع المقارنة', 'Today, 7 and 30 days with comparison') },
     ] },
     { title: tx('الفريق والإعدادات', 'Team & settings'), items: [
+      { key: 'account', href: mhref(session ? 'account' : 'login'), icon: ic(session ? Cloud : CloudOff), title: session ? tx('حسابي والمزامنة', 'Account & sync') : tx('تسجيل الدخول والمزامنة', 'Sign in & sync'), sub: syncSub },
       { key: 'team', href: mhref('team'), icon: ic(Users), title: tx('الفريق والأدوار', 'Team & roles'), sub: tx(`${formatInt(active)} نشط${invited ? ` · ${formatInt(invited)} مدعو` : ''} · جرّب التطبيق بدور آخر`, `${formatInt(active)} active${invited ? ` · ${formatInt(invited)} invited` : ''} · try another role`) },
       { key: 'settings', href: mhref('settings'), icon: ic(Settings), title: tx('الإعدادات', 'Settings'), sub: tx('اللغة والمظهر والإشعارات والتثبيت', 'Language, look, notifications, install') },
     ] },

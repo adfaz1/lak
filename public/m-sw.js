@@ -13,3 +13,15 @@ self.addEventListener('notificationclick', (e) => {
     await self.clients.openWindow(url);
   })());
 });
+// A push from the LAK server (phase 2): { title, body, href, actions: [{ id, title, href }], tag }.
+self.addEventListener('push', (e) => {
+  let n = {};
+  try { n = e.data ? e.data.json() : {}; } catch { n = { title: 'لك التاجر', body: e.data ? e.data.text() : '' }; }
+  const base = self.registration.scope.replace(/\/$/, '') + '/';
+  const url = base + (n.href || '#/m');
+  const actions = Object.fromEntries((n.actions || []).map((a) => [a.id, base + a.href]));
+  e.waitUntil(self.registration.showNotification(n.title || 'لك التاجر', {
+    body: n.body || '', tag: n.tag, lang: 'ar', dir: 'rtl', icon: '/m/icon-192.png', badge: '/m/icon-192.png',
+    data: { url, actions }, actions: (n.actions || []).slice(0, 2).map((a) => ({ action: a.id, title: a.title })),
+  }));
+});

@@ -10,7 +10,10 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "native:sync": "vite build && cap sync",
-    "native:android": "vite build && cap sync android && cd android && ./gradlew assembleDebug"
+    "native:android": "vite build && cap sync android && cd android && ./gradlew assembleDebug",
+    "server:build": "esbuild server/src/index.ts --bundle --platform=node --format=esm --target=node20 --packages=external --outfile=server/dist/index.mjs",
+    "server:start": "node server/dist/index.mjs",
+    "server:typecheck": "tsc -p server/tsconfig.json"
   },
   "dependencies": {
     "@capacitor/android": "8.3.7",
@@ -21,6 +24,7 @@
     "@capacitor/local-notifications": "8.3.1",
     "@capacitor/splash-screen": "8.0.2",
     "@capacitor/status-bar": "8.0.4",
+    "@electric-sql/pglite": "0.6.1",
     "@fontsource/almarai": "^5.3.1",
     "@fontsource/amiri": "^5.3.1",
     "@fontsource/cairo": "^5.3.1",
@@ -36,20 +40,26 @@
     "@fontsource/rubik": "^5.3.1",
     "@fontsource/tajawal": "^5.3.1",
     "@fontsource/vazirmatn": "^5.3.1",
+    "@hono/node-server": "2.1.11",
     "@mediapipe/tasks-vision": "^1.4.0",
     "@tailwindcss/vite": "^4.3.5",
     "@zxing/library": "0.23.0",
     "clsx": "^2.1.1",
+    "hono": "4.13.23",
     "lucide-react": "^1.79.0",
     "motion": "^14.14.0",
+    "pg": "8.23.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "tailwindcss": "^4.3.5"
+    "tailwindcss": "^4.3.5",
+    "web-push": "3.6.7"
   },
   "devDependencies": {
     "@capacitor/cli": "8.3.7",
+    "@types/pg": "8.23.1",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
+    "@types/web-push": "3.6.4",
     "@vitejs/plugin-react": "^4.3.4",
     "typescript": "^5.6.3",
     "vite": "^5.4.11",

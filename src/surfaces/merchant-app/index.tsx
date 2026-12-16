@@ -17,6 +17,7 @@ import { mhref, TABS, tabOf, type TabId } from './nav';
 import { mountHead, noticesLog, registerWorker } from './pwa';
 import { themePref, useAppTheme } from './more/theme';
 import { isNative, mountNative, nativeTheme } from './native';
+import { mountSync } from './sync/engine';
 import '../dashboard/apps/free/webhooks-runtime';
 import '../../ds/lak.css';
 
@@ -48,6 +49,8 @@ export default function MerchantApp({ route: full }: { route: Route }) {
   const dark = themePref.use() === 'dark';
   useEffect(() => mountHead(), []);
   useEffect(() => mountNative(), []);
+  // Signed in: orders sync with the server (phase 2). Signed out: nothing runs and local demo data is used.
+  useEffect(() => mountSync(), []);
   useEffect(() => nativeTheme(dark), [dark]);
   // Design-system toasts sit above this app's tab bar (the DS reads --lak-bb).
   useEffect(() => { const r = document.documentElement.style; r.setProperty('--lak-bb', 'calc(72px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)))'); return () => { r.removeProperty('--lak-bb'); }; }, []);

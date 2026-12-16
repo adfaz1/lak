@@ -1,5 +1,5 @@
 // «المزيد» (`#/m/more`) and the screens it opens: money (`#/m/money`), reports (`#/m/reports`), reviews
-// (`#/m/reviews`), team (`#/m/team`) and settings (`#/m/settings`). Any other top-level path that reaches this section
+// (`#/m/reviews`), team (`#/m/team`), settings (`#/m/settings`), sign-in (`#/m/login`) and account (`#/m/account`). Any other top-level path that reaches this section
 // gets a «not found» with the way back. Every screen reads the same stores and models as the dashboard.
 import { Suspense, lazy } from 'react';
 import { SearchX } from 'lucide-react';
@@ -15,6 +15,8 @@ const SCREENS = {
   reviews: lazy(() => import('./reviews')),
   team: lazy(() => import('./team')),
   settings: lazy(() => import('./settings')),
+  login: lazy(() => import('./login')),
+  account: lazy(() => import('./account')),
 };
 type Key = keyof typeof SCREENS;
 const isKey = (k: string): k is Key => k in SCREENS;
