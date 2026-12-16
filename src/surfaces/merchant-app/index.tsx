@@ -8,7 +8,9 @@ import { useLang } from '../../core/lang';
 import { navigate, type Route } from '../../core/router';
 import { cn, Skeleton, useTx } from '../../ds/ui';
 import { ToastProvider } from '../../ds/kit';
-import { ordersStore, inboxStore } from '../merchant/stores';
+import { ordersStore } from '../merchant/stores';
+import { useCases } from '../dashboard/inbox/state';
+import { bucketCounts } from './chat/model';
 import { VIEWS } from '../merchant/domain';
 import { Count } from './kit';
 import { mhref, TABS, tabOf, type TabId } from './nav';
@@ -57,7 +59,8 @@ export default function MerchantApp({ route: full }: { route: Route }) {
 
   const orders = ordersStore.use();
   const needs = orders.filter(VIEWS.needs).length;
-  const unread = inboxStore.use().filter((c) => c.status === 'new' || c.status === 'us').length;
+  // Same count as the chats list «يحتاج رد» (stored and derived cases).
+  const unread = bucketCounts(useCases().all).reply;
   const alerts = noticesLog.use().filter((n) => !n.read).length;
   const counts: Partial<Record<TabId, number>> = { home: alerts, orders: needs, chat: unread };
 
