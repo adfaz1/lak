@@ -1,7 +1,7 @@
 {
  "base": "http://localhost:5300",
  "api": "http://localhost:8799",
- "at": "2026-12-16T19:54:26.382Z",
+ "at": "2026-12-16T20:38:50.560Z",
  "results": [
   {
    "name": "menu offers sign-in when signed out",
@@ -81,7 +81,7 @@
   {
    "name": "it reached fulfilment and finance live",
    "pass": true,
-   "info": "54 ms"
+   "info": "68 ms"
   },
   {
    "name": "fulfilment notice has no amount; finance notice has it",
