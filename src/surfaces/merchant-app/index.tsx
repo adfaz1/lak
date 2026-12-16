@@ -14,10 +14,11 @@ import { bucketCounts } from './chat/model';
 import { VIEWS } from '../merchant/domain';
 import { Count } from './kit';
 import { mhref, TABS, tabOf, type TabId } from './nav';
+import { useOrderAccess } from './orders/ui';
 import { mountHead, noticesLog, registerWorker } from './pwa';
 import { themePref, useAppTheme } from './more/theme';
 import { isNative, mountNative, nativeTheme } from './native';
-import { mountSync } from './sync/engine';
+import { mountSync, syncStatus } from './sync/engine';
 import '../dashboard/apps/free/webhooks-runtime';
 import '../../ds/lak.css';
 
@@ -66,7 +67,9 @@ export default function MerchantApp({ route: full }: { route: Route }) {
   useEffect(() => { window.scrollTo(0, 0); }, [route.path.join('/')]);
 
   const orders = ordersStore.use();
-  const needs = orders.filter(VIEWS.needs).length;
+  // A role without order access sees no order count either.
+  const { see: seeOrders } = useOrderAccess();
+  const needs = seeOrders ? orders.filter(VIEWS.needs).length : 0;
   // Same count as the chats list «يحتاج رد» (stored and derived cases).
   const unread = bucketCounts(useCases().all).reply;
   const alerts = noticesLog.use().filter((n) => !n.read).length;
@@ -76,6 +79,7 @@ export default function MerchantApp({ route: full }: { route: Route }) {
     <div className={cn('lak min-h-dvh bg-surface-2 text-fg', dark && 'dark')} dir={lang === 'ar' ? 'rtl' : 'ltr'} data-m-app>
       <ToastProvider>
         <div className="mx-auto flex min-h-dvh max-w-[480px] flex-col bg-bg md:border-x md:border-border md:shadow-xl">
+          <SyncNote />
           <main id="main" className="flex-1" style={{ paddingBottom: 'calc(72px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)))' }}>
             <Suspense fallback={<div className="space-y-4 p-4" aria-busy="true"><Skeleton className="h-10 w-40" /><Skeleton className="h-28 w-full rounded-2xl" /><Skeleton className="h-28 w-full rounded-2xl" /></div>}>
               <Section route={route} />
@@ -107,6 +111,22 @@ export default function MerchantApp({ route: full }: { route: Route }) {
           </nav>
         </div>
       </ToastProvider>
+    </div>
+  );
+}
+
+/** A sync event the merchant must know about (their edit lost to a newer copy, a field their role can't change, a
+ * renumbered order). Shown over every screen until dismissed, since it can happen on any of them. */
+function SyncNote() {
+  const tx = useTx();
+  const note = syncStatus.use().note;
+  if (!note) return null;
+  return (
+    <div role="alert" data-m-sync-note className="fixed inset-x-0 z-40 mx-auto max-w-[480px] px-3" style={{ top: 'calc(64px + var(--safe-area-inset-top, env(safe-area-inset-top)))' }}>
+      <div className="flex items-start gap-3 rounded-2xl border border-amber-500/40 bg-amber-50 p-3 text-sm text-amber-950 shadow-lg dark:bg-amber-950 dark:text-amber-100">
+        <p className="min-w-0 flex-1">{tx(note.ar, note.en)}</p>
+        <button type="button" className="shrink-0 rounded-lg px-2 py-1 font-semibold" onClick={() => syncStatus.set((s) => ({ ...s, note: null }))}>{tx('حسنًا', 'OK')}</button>
+      </div>
     </div>
   );
 }

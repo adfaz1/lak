@@ -30,6 +30,10 @@ sessionStore.set = ((orig) => (next) => {
 // Another tab signed in or out.
 if (typeof window !== 'undefined') window.addEventListener('storage', (e) => { if (e.key === SESSION_KEY) sessionStore.set(readSession()); });
 
+/** Why the last session ended without the merchant signing out (shown once on the account screen). */
+export type EndedReason = 'removed' | 'expired';
+export const sessionEnded = createStore<EndedReason | null>(() => null);
+
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, readonly body: Record<string, unknown> = {}) { super(code); }
 }
@@ -53,7 +57,7 @@ export async function api<T = Record<string, unknown>>(method: string, path: str
   try { json = await res.json(); } catch { /* empty body */ }
   if (!res.ok) {
     // The session ended on the server (signed out elsewhere, removed from the store, expired).
-    if (res.status === 401 && s && path !== '/auth/verify') sessionStore.set(null);
+    if (res.status === 401 && s && path !== '/auth/verify' && sessionStore.get()?.token === s.token) { sessionEnded.set(json.error === 'removed_from_store' ? 'removed' : 'expired'); sessionStore.set(null); }
     throw new ApiError(res.status, String(json.error ?? res.status), json);
   }
   return json as T;

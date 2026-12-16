@@ -51,6 +51,24 @@ describe('store isolation', () => {
   });
 });
 
+describe('removal', () => {
+  it('a removed member is told why, and their open live stream closes at once', async () => {
+    const o = await signIn('0569000001');
+    await call('POST', '/team/invites', { token: o.token, body: { phone: '0569000002', role: 'fulfilment' } });
+    const m = await signIn('0569000002');
+    const tk = (await call('POST', '/events/ticket', { token: m.token })).json.ticket;
+    const res = await app.request(`/events/stream?ticket=${tk}`);
+    const reader = res.body!.getReader(); const dec = new TextDecoder(); let buf = '';
+    while (!buf.includes('event: ready')) buf += dec.decode((await reader.read()).value);
+    expect((await call('DELETE', `/team/members/${m.userId}`, { token: o.token })).status).toBe(200);
+    const end = await Promise.race([(async () => { for (;;) { const r = await reader.read(); if (r.done) return 'closed'; } })(), new Promise((r) => setTimeout(() => r('still open'), 2000))]);
+    expect(end).toBe('closed');
+    const me = await call('GET', '/me', { token: m.token });
+    expect(me.status).toBe(401); expect(me.json.error).toBe('removed_from_store');
+    expect((await call('GET', '/me', { token: m.token })).json.error).toBe('unauthenticated'); // the session is gone now
+  });
+});
+
 describe('tokens and tickets', () => {
   it('rejects forged, malformed and signed-out tokens', async () => {
     const a = await signIn('0561000003');

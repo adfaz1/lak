@@ -11,7 +11,7 @@ import { Badge, cn, useTx } from '../../../ds/ui';
 import { Alert, Field, Input, Select, useToast } from '../../../ds/kit';
 import { BigButton, List, Page, Row, Section, TopBar } from '../kit';
 import { mhref } from '../nav';
-import { api, errorText, sessionStore } from '../sync/api';
+import { api, errorText, sessionEnded, sessionStore } from '../sync/api';
 import { syncStatus } from '../sync/engine';
 import { disableServerPush, enableServerPush, pushSupport, testServerPush } from '../sync/push';
 import { backToMore } from './ui';
@@ -37,7 +37,6 @@ export default function Account(_: { route: Route }) {
   const tx = useTx();
   const toast = useToast();
   const session = sessionStore.use();
-  const status = syncStatus.use();
   const [me, setMe] = useState<Me | null>(null);
   const [team, setTeam] = useState<Team | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -46,6 +45,7 @@ export default function Account(_: { route: Route }) {
   const [invErr, setInvErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [pushOn, setPushOn] = useState(false);
+  const ended = sessionEnded.use();
 
   const load = useCallback(async () => {
     setErr(null);
@@ -60,6 +60,10 @@ export default function Account(_: { route: Route }) {
     <>
       <TopBar title={tx('حسابي', 'My account')} back={backToMore(tx)} />
       <Page>
+        {ended && <div className="px-4" data-m-session-ended={ended}><Alert tone="warn" title={ended === 'removed' ? tx('أُزلت من المتجر', 'You were removed from the store') : tx('انتهت جلستك', 'Your session ended')}>
+          {ended === 'removed' ? tx('أزالك مالك المتجر من الفريق، فتوقفت المزامنة على هذا الجهاز. تعديلاتك المحلية باقية هنا.', 'The store owner removed you from the team, so sync stopped on this device. Your local edits stay here.')
+            : tx('أُخرج هذا الجهاز (من جهاز آخر، أو انتهت المدة، أو أُعيد تشغيل خادم المعاينة). سجّل الدخول مرة ثانية لتكمل المزامنة.', 'This device was signed out (from another device, by expiry, or because the preview server restarted). Sign in again to keep syncing.')}
+        </Alert></div>}
         <Section>
           <div className="rounded-2xl border border-border bg-surface p-4" data-m-account="signed-out">
             <h2 className="flex items-center gap-2 text-[15px] font-bold text-fg"><CloudOff className="size-5 text-muted" aria-hidden="true" />{tx('تعمل الآن على بيانات هذا الجهاز فقط', 'You are working on this device’s data only')}</h2>
@@ -119,7 +123,6 @@ export default function Account(_: { route: Route }) {
         actions={<button type="button" onClick={() => void load()} aria-label={tx('تحديث', 'Refresh')} className="grid size-11 place-items-center rounded-full hover:bg-surface-2"><RefreshCw className="size-5" aria-hidden="true" /></button>} />
       <Page>
         {err && <div className="px-4"><Alert tone="bad" action={<button type="button" className="font-semibold" onClick={() => void load()}>{tx('أعد المحاولة', 'Retry')}</button>}>{err}</Alert></div>}
-        {status.note && <div className="px-4"><Alert tone="warn" action={<button type="button" className="font-semibold" onClick={() => syncStatus.set((s) => ({ ...s, note: null }))}>{tx('حسنًا', 'OK')}</button>}>{tx(status.note.ar, status.note.en)}</Alert></div>}
 
         <Section title={tx('المتجر', 'Store')}>
           <List>

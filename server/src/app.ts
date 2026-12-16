@@ -30,7 +30,7 @@ const MAX_DOC = 512 * 1024;
 const OTP_TTL = 5 * 60_000;
 const SESSION_TTL = 30 * 24 * 3600_000;
 
-type Listener = (ev: { id: number; kind: string; coll?: string; key?: string; version?: number; device?: string | null }) => void;
+type Listener = ((ev: { id: number; kind: string; coll?: string; key?: string; version?: number; device?: string | null }) => void) & { userId?: string; kick?: () => void };
 
 export function createApp(deps: Deps) {
   const { db } = deps;
@@ -250,7 +250,9 @@ export function createApp(deps: Deps) {
     const r = await db.query('delete from members where store_id = $1 and user_id = $2 returning user_id', [x.storeId, uid]);
     if (!r.length) return bad(c, 'not_found', 404);
     // Their sessions in this store end at once (the auth check also refuses them from the next request).
-    await db.query('delete from sessions where store_id = $1 and user_id = $2', [x.storeId, uid]);
+    // Their sessions stay until their next request, which is refused as «removed_from_store» (so their app can say why)
+    // and deletes the session. Their open live streams close now.
+    hub.get(x.storeId)?.forEach((l) => { if (l.userId === uid) l.kick?.(); });
     await logEvent(db, x.storeId, 'team.removed', { actor: x.userId, info: { userId: uid } });
     return c.json({ ok: true });
   });
@@ -352,23 +354,24 @@ export function createApp(deps: Deps) {
     const t = c.req.query('ticket') ?? '';
     const [tk] = await db.query<{ session_hash: string; expires_at: string | Date }>('delete from tickets where id = $1 returning session_hash, expires_at', [t]);
     if (!tk || new Date(tk.expires_at) < now()) return bad(c, 'unauthenticated', 401);
-    const [s] = await db.query<{ store_id: string; role: string | null }>('select s.store_id, m.role from sessions s left join members m on m.store_id = s.store_id and m.user_id = s.user_id where s.token_hash = $1', [tk.session_hash]);
+    const [s] = await db.query<{ store_id: string; user_id: string; role: string | null }>('select s.store_id, s.user_id, m.role from sessions s left join members m on m.store_id = s.store_id and m.user_id = s.user_id where s.token_hash = $1', [tk.session_hash]);
     if (!s?.role) return bad(c, 'unauthenticated', 401);
     const storeId = s.store_id;
     const after = Number(c.req.query('after') ?? c.req.header('last-event-id') ?? 0) || 0;
     return streamSSE(c, async (stream) => {
       const queue: Parameters<Listener>[0][] = [];
       let wake: (() => void) | null = null;
-      const l: Listener = (ev) => { queue.push(ev); wake?.(); };
+      let kicked = false;
+      const l: Listener = Object.assign((ev: Parameters<Listener>[0]) => { queue.push(ev); wake?.(); }, { userId: s.user_id, kick: () => { kicked = true; wake?.(); } });
       if (!hub.has(storeId)) hub.set(storeId, new Set());
       hub.get(storeId)!.add(l);
       stream.onAbort(() => { hub.get(storeId)?.delete(l); wake?.(); });
       for (const ev of await eventsAfter(storeId, after)) await stream.writeSSE({ id: String(ev.id), event: 'change', data: JSON.stringify(ev) });
       await stream.writeSSE({ event: 'ready', data: '{}' });
-      while (!stream.aborted) {
+      while (!stream.aborted && !kicked) {
         if (!queue.length) await Promise.race([new Promise<void>((r) => { wake = r; }), stream.sleep(25_000)]);
         wake = null;
-        if (stream.aborted) break;
+        if (stream.aborted || kicked) break;
         if (!queue.length) { await stream.writeSSE({ event: 'ping', data: '{}' }); continue; }
         while (queue.length) { const ev = queue.shift()!; await stream.writeSSE({ id: String(ev.id), event: 'change', data: JSON.stringify(ev) }); }
       }

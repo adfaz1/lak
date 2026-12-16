@@ -161,6 +161,52 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await shot('11-after-restart');
   ok('restart keeps theme and the demo order', before.dark && after.dark && after.hasDemo, { before, after });
 
+  // Phase 3: the native app signs in on the live API (its own origin passes CORS) and gets an order made by a
+  // teammate's device as a system notification (no FCM yet: the app shows it itself while it runs).
+  {
+    const API = process.env.LAK_API || 'https://lak-merchant-api.onrender.com';
+    const call = async (token, method, p, body) => { const r = await fetch(API + p, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, json: await r.json().catch(() => null) }; };
+    try {
+      for (let i = 0; i < 12; i++) { try { if ((await fetch(API + '/health')).ok) break; } catch { /* waking */ } await sleep(10000); }
+      const ph = '0558' + String(Date.now()).slice(-6);
+      const t = Date.now();
+      await page.evaluate(() => { location.hash = '#/m/login'; });
+      await page.waitForSelector('[data-m-login="phone"]', { timeout: 20000 });
+      await page.fill('input[type=tel]', ph);
+      await page.click('[data-m-login="phone"] button[type=submit]');
+      const code = await page.getAttribute('[data-m-preview-code]', 'data-m-preview-code', { timeout: 90000 });
+      await page.fill('input[autocomplete="one-time-code"]', code);
+      await page.click('[data-m-login="code"] button[type=submit]');
+      await page.waitForSelector('[data-m-account-role]', { timeout: 60000 });
+      let live = false;
+      for (let i = 0; i < 60 && !live; i++) { live = (await page.getAttribute('[data-m-sync]', 'data-m-sync').catch(() => null)) === 'live'; if (!live) await sleep(1000); }
+      await shot('12-native-signed-in');
+      ok('native app signs in on the live API and syncs live', live, { ms: Date.now() - t });
+      const s = await page.evaluate(() => JSON.parse(localStorage.getItem('lak.m.session') || 'null'));
+      const mate = '0559' + String(Date.now()).slice(-6);
+      await call(s.token, 'POST', '/team/invites', { phone: mate, role: 'fulfilment' });
+      const o = await call(null, 'POST', '/auth/otp', { phone: mate });
+      const v = await call(null, 'POST', '/auth/verify', { phone: mate, code: o.json.previewCode, device: { platform: 'android', label: 'CI teammate' } });
+      const ref = String(70000 + Math.floor(Math.random() * 9999));
+      const data = { ref, customer: { ar: 'عميل اختبار', en: 'Test customer' }, city: { ar: 'جدة', en: 'Jeddah' }, pay: 'paid', ful: 'unfulfilled', ship: 'none', fee: 2500,
+        items: [{ name: { ar: 'كوب', en: 'Mug' }, qty: 1, unit: 4500, sku: 'MUG-1' }], log: [], confirmed: false, channel: 'store', fulfilments: [], refunds: [], slips: [], settled: false, payment: { method: 'cod', state: 'pending' } };
+      const put = await call(v.json.token, 'PUT', `/sync/orders/${ref}`, { baseVersion: 0, data });
+      let got = null;
+      for (let i = 0; i < 20 && !got; i++) {
+        await sleep(1000);
+        const d = await sh('dumpsys notification --noredact');
+        got = d.split('NotificationRecord').filter((b) => b.includes(`pkg=${PKG}`)).map((b) => (b.match(/android\.title=String \(([^)]*)\)/) || [])[1]).find((x) => x && x.includes(`#${ref}`)) || null;
+      }
+      await sh('cmd statusbar expand-notifications').catch(() => {});
+      await sleep(1200); await shot('13-native-remote-order'); await sh('cmd statusbar collapse').catch(() => {});
+      ok('an order from a teammate’s device arrives as a system notification', put.status === 200 && !!got, { put: put.status, title: got });
+      await page.evaluate(() => { location.hash = '#/m/account'; });
+      await page.click('[data-m-signout]', { timeout: 20000 });
+      await sleep(1500);
+      ok('native app signs out; its token stops working', (await call(s.token, 'GET', '/me')).status === 401);
+    } catch (e) { ok('native app sync step ran', false, String(e && e.message).slice(0, 200)); }
+  }
+
   // Leaving from the first screen minimises the app.
   await page.evaluate(() => { location.hash = '#/m'; });
   await sleep(800);

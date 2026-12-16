@@ -9,7 +9,7 @@ import { useTx } from '../../../ds/ui';
 import { Alert, Field, Input, useToast } from '../../../ds/kit';
 import { BigButton, Page, Section, TopBar } from '../kit';
 import { mhref } from '../nav';
-import { api, deviceInfo, errorText, sessionStore, type Session } from '../sync/api';
+import { api, deviceInfo, errorText, sessionEnded, sessionStore, type Session } from '../sync/api';
 import { backToMore } from './ui';
 
 const digits = (s: string) => s.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/\D/g, '');
@@ -42,6 +42,7 @@ export default function Login(_: { route: Route }) {
     e.preventDefault(); setErr(null); setBusy(true);
     try {
       const r = await api<Omit<Session, 'storeName'> & { created: boolean; joined: boolean }>('POST', '/auth/verify', { phone, code: digits(code), device: deviceInfo(), storeName: storeName.trim() || undefined });
+      sessionEnded.set(null);
       sessionStore.set({ token: r.token, userId: r.userId, storeId: r.storeId, deviceId: r.deviceId, role: r.role });
       toast({ tone: 'ok', text: r.created ? tx('أُنشئ متجرك التجريبي على الخادم، وتُرفع طلبات هذا الجهاز إليه', 'Your demo store was created on the server; this device’s orders are being uploaded') : r.joined ? tx('انضممت إلى المتجر بالدور الذي دُعيت به', 'You joined the store with the role you were invited to') : tx('تم الدخول', 'Signed in') });
       navigate(mhref('account'));

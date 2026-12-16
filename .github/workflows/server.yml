@@ -1,0 +1,130 @@
+# «لك التاجر» API and team journey (phase 3 tests before launch).
+# - api: typecheck + API tests on SQLite (the preview host), embedded Postgres and a real Postgres 16, security
+#   tests and a load test (100 devices editing shared orders at once).
+# - journey: the built app + API with phones as separate browsers (roles, live sync, conflicts, offline, slow network,
+#   removal, server restart, screen sizes).
+# - live (daily and on demand): the same journey against the live preview and its API.
+# Screenshots and results go to the `mobile-evidence` branch (folders sync-ci/ and sync-live/).
+name: server
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 5 * * *'
+  push:
+    branches: [design-v2]
+    paths:
+      - 'server/**'
+      - 'src/surfaces/merchant-app/**'
+      - 'public/m-sw.js'
+      - 'mobile/e2e/sync.cjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/server.yml'
+
+concurrency:
+  group: server-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: lak, POSTGRES_PASSWORD: lak, POSTGRES_DB: laktest }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U lak" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run server:typecheck
+      - name: API + security tests (SQLite and embedded Postgres)
+        run: npx vitest run server
+      - name: API tests on Postgres 16
+        run: npx vitest run server/test/api.test.ts
+        env: { LAK_TEST_DB: pg, LAK_TEST_PG_URL: 'postgres://lak:lak@localhost:5432/laktest' }
+      - run: npm run server:build
+      - name: Load test (SQLite)
+        run: |
+          PORT=8799 node server/dist/index.mjs & sleep 2
+          STORES=20 DEVICES=5 WRITES=20 node server/load/load.mjs | tee load-sqlite.txt
+      - name: Load test (Postgres 16)
+        run: |
+          PORT=8798 DATABASE_URL=postgres://lak:lak@localhost:5432/postgres node server/dist/index.mjs & sleep 2
+          API=http://localhost:8798 STORES=20 DEVICES=5 WRITES=20 node server/load/load.mjs | tee load-postgres.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: sync-ci-load, path: 'load-*.txt', if-no-files-found: ignore }
+
+  journey:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx vite build
+      - run: npm run server:build
+      - run: npm i --no-save playwright@1.65.1 && npx playwright install --with-deps chromium
+      - name: Team journey (local API, restartable)
+        run: |
+          npx vite preview --port 5300 --strictPort & sleep 3
+          SPAWN=1 OUT=sync-evidence node mobile/e2e/sync.cjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: sync-ci-journey, path: sync-evidence, if-no-files-found: ignore }
+
+  live:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm i --no-save playwright@1.65.1 && npx playwright install --with-deps chromium
+      - name: Wake the free API (it sleeps after 15 minutes)
+        run: for i in $(seq 1 12); do curl -sf -m 20 https://lak-merchant-api.onrender.com/health && break; sleep 10; done
+      - name: Team journey on the live preview
+        run: BASE=https://lak-experience-preview.onrender.com API=https://lak-merchant-api.onrender.com OUT=sync-live node mobile/e2e/sync.cjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: sync-live-journey, path: sync-live, if-no-files-found: ignore }
+
+  evidence:
+    if: always()
+    needs: [api, journey, live]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: sync-*, path: ev }
+      - name: Push results to the mobile-evidence branch
+        env: { RUN: '${{ github.run_id }}', SHA: '${{ github.sha }}', API: '${{ needs.api.result }}', JOURNEY: '${{ needs.journey.result }}', LIVE: '${{ needs.live.result }}' }
+        run: |
+          ls ev 2>/dev/null || exit 0
+          for attempt in 1 2 3; do
+            rm -rf pub && git init -q pub && cd pub
+            git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+            git fetch -q --depth 1 origin mobile-evidence && git checkout -q -b mobile-evidence FETCH_HEAD || git checkout -q --orphan mobile-evidence
+            for d in ../ev/*; do
+              n=$(basename "$d"); case "$n" in sync-live-*) dest=sync-live;; *) dest=sync-ci;; esac
+              mkdir -p "$dest" && rm -rf "$dest/${n#sync-*-}" && cp -r "$d" "$dest/${n#sync-*-}"
+            done
+            printf 'run=%s\nsha=%s\napi=%s\njourney=%s\nlive=%s\n' "$RUN" "$SHA" "$API" "$JOURNEY" "$LIVE" > SYNC-RUN.txt
+            git add -A
+            git -c user.name='lak-ci' -c user.email='ci@users.noreply.github.com' commit -qm "sync evidence for $SHA (run $RUN)" || exit 0
+            git push -q origin HEAD:mobile-evidence && exit 0
+            cd .. && sleep $((attempt * 5))
+          done
+          exit 1
