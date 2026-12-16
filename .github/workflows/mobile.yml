@@ -1,0 +1,117 @@
+# «لك التاجر» native builds: Android APK (+ emulator journey) and iOS simulator app (+ launch screenshots).
+# Unsigned debug builds only — store builds need the Apple/Google accounts (owner decision). Evidence (screenshots and
+# results, no APK) is pushed to the `mobile-evidence` branch so it can be reviewed without downloading artifacts.
+name: mobile
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [design-v2]
+    paths:
+      - 'src/**'
+      - 'public/m/**'
+      - 'android/**'
+      - 'ios/**'
+      - 'mobile/**'
+      - 'assets/**'
+      - 'capacitor.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/mobile.yml'
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21', cache: gradle }
+      - run: npm ci
+      - run: npx vite build
+      - run: npx cap sync android
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew --no-daemon assembleDebug
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk lak-merchant-debug.apk && ls -la lak-merchant-debug.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: lak-merchant-android-apk, path: lak-merchant-debug.apk, retention-days: 30 }
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Playwright (Android driver only, no browsers)
+        run: npm i --no-save playwright@1.65.1
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - name: Emulator journey
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
+          script: |
+            adb install -r lak-merchant-debug.apk
+            adb shell settings put system system_locales ar-SA || true
+            OUT=mobile-evidence/android node mobile/e2e/android.cjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: evidence-android, path: mobile-evidence/android, if-no-files-found: ignore }
+
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx vite build
+      - run: npx cap sync ios
+      - name: Build for the simulator (unsigned)
+        run: |
+          xcodebuild -version
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -20
+          ls build/Build/Products/Debug-iphonesimulator/
+      - name: Launch on a simulator and capture screens
+        run: bash mobile/e2e/ios.sh build/Build/Products/Debug-iphonesimulator/App.app mobile-evidence/ios
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: evidence-ios, path: mobile-evidence/ios, if-no-files-found: ignore }
+
+  evidence:
+    if: always()
+    needs: [android, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: evidence-*, path: ev }
+      - name: Push screenshots and results to the mobile-evidence branch
+        env:
+          RUN: ${{ github.run_id }}
+          SHA: ${{ github.sha }}
+          ANDROID: ${{ needs.android.result }}
+          IOS: ${{ needs.ios.result }}
+        run: |
+          git init -q pub && cd pub
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin mobile-evidence && git checkout -q -b mobile-evidence FETCH_HEAD || git checkout -q --orphan mobile-evidence
+          rm -rf latest && mkdir -p latest && cp -r ../ev/* latest/ 2>/dev/null || true
+          printf 'run=%s\nsha=%s\nandroid=%s\nios=%s\n' "$RUN" "$SHA" "$ANDROID" "$IOS" > latest/RUN.txt
+          git add -A latest
+          git -c user.name='lak-ci' -c user.email='ci@users.noreply.github.com' commit -qm "mobile evidence for $SHA (run $RUN)" || exit 0
+          git push -q origin HEAD:mobile-evidence

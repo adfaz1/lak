@@ -8,9 +8,19 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "native:sync": "vite build && cap sync",
+    "native:android": "vite build && cap sync android && cd android && ./gradlew assembleDebug"
   },
   "dependencies": {
+    "@capacitor/android": "8.3.7",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.3.7",
+    "@capacitor/haptics": "8.0.2",
+    "@capacitor/ios": "8.3.7",
+    "@capacitor/local-notifications": "8.3.1",
+    "@capacitor/splash-screen": "8.0.2",
+    "@capacitor/status-bar": "8.0.4",
     "@fontsource/almarai": "^5.3.1",
     "@fontsource/amiri": "^5.3.1",
     "@fontsource/cairo": "^5.3.1",
@@ -37,6 +47,7 @@
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
+    "@capacitor/cli": "8.3.7",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",

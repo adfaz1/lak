@@ -17,12 +17,13 @@ import { Alert, Input, Simulated, Switch, useToast } from '../../../ds/kit';
 import { EmptyState, Money, ProductImage, Ref, cn, useTx } from '../../../ds/ui';
 import { BigButton, TopBar } from '../kit';
 import { Scanner } from '../scanner';
+import { haptic } from '../native';
 import { codOpen, codesFor, neededUnits, packedUnits, scanInto, tapLine, type PackLine } from './model';
 import { ActionBar, Chips, KV, ohrefM, useCod, useOrderAccess, useOrders } from './ui';
 import { PrinterSheet, printToPaired, printerStore } from './sheets';
 
 type Feedback = { tone: 'ok' | 'warn' | 'bad'; text: string; at: number } | null;
-const buzz = (p: number | number[]) => { try { navigator.vibrate?.(p); } catch { /* optional */ } };
+
 
 export default function PackScreen({ refId }: { refId: string; route: Route }) {
   const tx = useTx();
@@ -81,13 +82,13 @@ export default function PackScreen({ refId }: { refId: string; route: Route }) {
     const r = scanInto(lines, code);
     const now = Date.now();
     if (r.out.kind === 'ok') {
-      setLines(r.lines); buzz(40);
+      setLines(r.lines); haptic('ok');
       show({ tone: 'ok', at: now, text: r.out.complete ? tx('اكتملت كل القطع ✓', 'All items packed ✓') : tx(`✓ ${nameOf(r.out.idx)} (${r.out.packed} من ${r.out.need})`, `✓ ${nameOf(r.out.idx)} (${r.out.packed} of ${r.out.need})`) });
     } else if (r.out.kind === 'over') {
-      buzz([120, 60, 120]);
+      haptic('warn');
       show({ tone: 'warn', at: now, text: tx(`اكتمل «${nameOf(r.out.idx)}» (${r.out.need}). لا تضع قطعة زائدة في الطرد.`, `“${nameOf(r.out.idx)}” is complete (${r.out.need}). Don’t put an extra one in the parcel.`) });
     } else if (r.out.kind === 'wrong') {
-      buzz([200, 80, 200]);
+      haptic('bad');
       show({ tone: 'bad', at: now, text: tx(`ليس في هذا الطلب: ${r.out.code}. أعده للرف.`, `Not in this order: ${r.out.code}. Put it back.`) });
     }
   };
@@ -192,7 +193,7 @@ export default function PackScreen({ refId }: { refId: string; route: Route }) {
                       {l.need > 0 && (
                         <div className="flex shrink-0 items-center gap-1">
                           <button type="button" className="grid size-11 place-items-center rounded-xl border border-border text-fg disabled:opacity-40" disabled={l.packed === 0} onClick={() => setLines(tapLine(lines, l.idx, -1))} aria-label={tx(`أنقص ${it.name.ar}`, `One less ${it.name.en}`)}><Minus className="size-4" aria-hidden="true" /></button>
-                          <button type="button" className={cn('grid size-11 place-items-center rounded-xl border text-fg disabled:opacity-40', full ? 'border-emerald-500 bg-emerald-500/10' : 'border-border')} disabled={full} onClick={() => { setLines(tapLine(lines, l.idx, 1)); buzz(30); }} aria-label={tx(`عُدّ ${it.name.ar} يدويًا`, `Count ${it.name.en} by hand`)} data-m-tap={it.sku}>{full ? <CheckCircle2 className="size-5 text-emerald-600" aria-hidden="true" /> : <Plus className="size-4" aria-hidden="true" />}</button>
+                          <button type="button" className={cn('grid size-11 place-items-center rounded-xl border text-fg disabled:opacity-40', full ? 'border-emerald-500 bg-emerald-500/10' : 'border-border')} disabled={full} onClick={() => { setLines(tapLine(lines, l.idx, 1)); haptic('tap'); }} aria-label={tx(`عُدّ ${it.name.ar} يدويًا`, `Count ${it.name.en} by hand`)} data-m-tap={it.sku}>{full ? <CheckCircle2 className="size-5 text-emerald-600" aria-hidden="true" /> : <Plus className="size-4" aria-hidden="true" />}</button>
                         </div>
                       )}
                     </li>

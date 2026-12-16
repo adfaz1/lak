@@ -2,6 +2,7 @@
 // the rest of the preview is not presented as this app. The service worker (public/m-sw.js) caches nothing.
 import { createStore } from '../../core/store';
 import type { L } from '../../core/lang';
+import { isNative, nativeAskPermission, nativePermission, showNative } from './native';
 
 const TAGS: [string, Record<string, string>][] = [
   ['link', { rel: 'manifest', href: '/m/manifest.webmanifest' }],
@@ -28,7 +29,7 @@ export function registerWorker(): Promise<ServiceWorkerRegistration | null> {
 }
 
 /** Installed as an app (home screen) rather than a browser tab. */
-export const isStandalone = () => matchMedia?.('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
+export const isStandalone = () => isNative() || matchMedia?.('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
 export const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 interface InstallEvent extends Event { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> }
@@ -51,8 +52,9 @@ export interface MNotice {
 export const noticesLog = createStore.key('m.notices')<MNotice[]>(() => []);
 export const notifPrefs = createStore.key('m.notifPrefs')<Record<MNotice['kind'], boolean> & { system: boolean }>(() => ({ order: true, cod: true, chat: true, stock: true, money: true, shipping: true, system: true }));
 
-export const notifPermission = (): NotificationPermission | 'unsupported' => (typeof Notification === 'undefined' ? 'unsupported' : Notification.permission);
+export const notifPermission = (): NotificationPermission | 'unsupported' => (isNative() ? nativePermission() : typeof Notification === 'undefined' ? 'unsupported' : Notification.permission);
 export async function askNotifications(): Promise<NotificationPermission | 'unsupported'> {
+  if (isNative()) return nativeAskPermission();
   if (typeof Notification === 'undefined') return 'unsupported';
   await registerWorker();
   return Notification.requestPermission();
@@ -63,7 +65,11 @@ export async function pushNotice(n: Omit<MNotice, 'id' | 'at' | 'read'>, lang: '
   const full: MNotice = { ...n, id: `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: Date.now(), read: false };
   noticesLog.set((l) => [full, ...l].slice(0, 200));
   const prefs = notifPrefs.get();
-  if (prefs.system && prefs[n.kind] && notifPermission() === 'granted') {
+  if (prefs.system && prefs[n.kind] && notifPermission() === 'granted' && isNative()) {
+    try {
+      await showNative({ id: full.id, title: n.title[lang], body: n.body[lang], href: n.href, actions: (n.actions ?? []).map((a) => ({ id: a.id, title: a.label[lang], href: a.href })) });
+    } catch { /* the in-app log still has it */ }
+  } else if (prefs.system && prefs[n.kind] && notifPermission() === 'granted') {
     const r = await registerWorker();
     const base = `${location.origin}${location.pathname}`;
     const url = base + n.href;

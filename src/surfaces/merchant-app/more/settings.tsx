@@ -1,7 +1,7 @@
 // Settings (`#/m/settings`): language, light/dark (the `lak.theme` preference the dashboard uses), which alerts reach
 // the phone (`notifPrefs`) and the system permission, install to the home screen (Android prompt / iPhone steps),
 // links to the store, the dashboard, themes and virtual try-on, and an honest «about» for this preview.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { BellRing, Camera, Download, ExternalLink, LayoutDashboard, Palette, Share, Smartphone, SquarePlus, Store } from 'lucide-react';
 import { useLang } from '../../../core/lang';
 import type { Route } from '../../../core/router';
@@ -11,6 +11,7 @@ import { askNotifications, installStore, isIOS, isStandalone, notifPermission, n
 import { List, Page, Row, Section, TopBar } from '../kit';
 import { setThemePref, themePref, type ThemePref } from './theme';
 import { backToMore } from './ui';
+import { isNative, nativeCheckPermission } from '../native';
 
 function Choice<T extends string>({ value, onChange, options, label, name }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[]; label: string; name: string }) {
   return (
@@ -33,6 +34,8 @@ export default function Settings(_: { route: Route }) {
   const prefs = notifPrefs.use();
   const install = installStore.use();
   const [perm, setPerm] = useState(notifPermission);
+  const native = isNative();
+  useEffect(() => { if (native) void nativeCheckPermission().then(setPerm).catch(() => undefined); }, [native]);
   const standalone = isStandalone();
   const ios = isIOS();
   const KINDS: { k: MNotice['kind']; label: string; sub: string }[] = [
@@ -47,7 +50,7 @@ export default function Settings(_: { route: Route }) {
   const enable = async () => {
     const r = await askNotifications();
     setPerm(r);
-    toast({ tone: r === 'granted' ? 'ok' : 'info', text: r === 'granted' ? tx('تم: تصلك الإشعارات على هذا الجهاز', 'Done: alerts reach this device') : r === 'denied' ? tx('رُفضت الإشعارات؛ فعّلها من إعدادات المتصفح للموقع', 'Notifications were blocked; allow them in the browser’s site settings') : r === 'unsupported' ? tx('هذا المتصفح لا يدعم الإشعارات', 'This browser does not support notifications') : tx('لم يُختر شيء بعد', 'No choice made yet') });
+    toast({ tone: r === 'granted' ? 'ok' : 'info', text: r === 'granted' ? tx('تم: تصلك الإشعارات على هذا الجهاز', 'Done: alerts reach this device') : r === 'denied' ? (native ? tx('رُفضت الإشعارات؛ فعّلها من إعدادات الجوال ← التطبيقات ← لك التاجر', 'Notifications were blocked; allow them in the phone’s Settings → Apps → LAK Merchant') : tx('رُفضت الإشعارات؛ فعّلها من إعدادات المتصفح للموقع', 'Notifications were blocked; allow them in the browser’s site settings')) : r === 'unsupported' ? tx('هذا المتصفح لا يدعم الإشعارات', 'This browser does not support notifications') : tx('لم يُختر شيء بعد', 'No choice made yet') });
   };
   const doInstall = async () => {
     if (!install) return;
@@ -56,7 +59,7 @@ export default function Settings(_: { route: Route }) {
     installStore.set(null);
     toast({ tone: r.outcome === 'accepted' ? 'ok' : 'info', text: r.outcome === 'accepted' ? tx('ثُبّت التطبيق على الشاشة الرئيسية', 'Installed on the home screen') : tx('لم يُثبَّت؛ تقدر تثبّته لاحقًا من هنا', 'Not installed; you can install it later from here') });
   };
-  const permText = perm === 'granted' ? tx('مفعّلة على هذا الجهاز', 'On for this device') : perm === 'denied' ? tx('محظورة من المتصفح', 'Blocked by the browser') : perm === 'unsupported' ? tx('غير مدعومة في هذا المتصفح', 'Not supported in this browser') : tx('غير مفعّلة بعد', 'Not on yet');
+  const permText = perm === 'granted' ? tx('مفعّلة على هذا الجهاز', 'On for this device') : perm === 'denied' ? (native ? tx('محظورة من إعدادات الجوال', 'Blocked in the phone’s settings') : tx('محظورة من المتصفح', 'Blocked by the browser')) : perm === 'unsupported' ? tx('غير مدعومة في هذا المتصفح', 'Not supported in this browser') : tx('غير مفعّلة بعد', 'Not on yet');
 
   return (
     <>

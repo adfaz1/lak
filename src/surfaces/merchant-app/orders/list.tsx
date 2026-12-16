@@ -65,7 +65,7 @@ export default function OrdersList({ route }: { route: Route }) {
     <>
       <TopBar title={tx('الطلبات', 'Orders')} sub={tx(`${rows.length} ${name[view]}`, `${rows.length} · ${name[view]}`)}
         actions={<a href={mhref('scan')} className="grid size-11 place-items-center rounded-full text-fg hover:bg-surface-2" aria-label={tx('امسح رمز طلب', 'Scan an order code')}><ScanLine className="size-5" aria-hidden="true" /></a>} />
-      <div className="sticky top-14 z-10 space-y-2 border-b border-border bg-bg/95 px-4 pb-2 pt-3 backdrop-blur" style={{ top: 'calc(56px + env(safe-area-inset-top))' }}>
+      <div className="sticky top-14 z-10 space-y-2 border-b border-border bg-bg/95 px-4 pb-2 pt-3 backdrop-blur" style={{ top: 'calc(56px + var(--safe-area-inset-top, env(safe-area-inset-top)))' }}>
         <form role="search" onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement)?.blur(); }} className="relative">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-5 -translate-y-1/2 text-muted" aria-hidden="true" />
           <label htmlFor="m-orders-q" className="sr-only">{tx('ابحث في الطلبات', 'Search orders')}</label>

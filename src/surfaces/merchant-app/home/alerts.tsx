@@ -11,6 +11,7 @@ import { testStore } from '../../merchant/stores';
 import { BarButton, BigButton, Page, Section, Sheet, TopBar } from '../kit';
 import { mhref } from '../nav';
 import { askNotifications, isIOS, isStandalone, noticesLog, notifPermission, notifPrefs, type MNotice } from '../pwa';
+import { isNative, nativeCheckPermission } from '../native';
 import { filterNotices, markAllRead, markRead, noticeVisible, NOTICE_KINDS, parseKind, type NoticeKind } from './model';
 import { DemoOrderButton, KIND_ICON, KIND_TINT, useAgo, useKindLabel } from './parts';
 
@@ -127,6 +128,8 @@ function SettingsSheet({ onClose }: { onClose: () => void }) {
   const label = useKindLabel();
   const [perm, setPerm] = useState(notifPermission);
   const [asking, setAsking] = useState(false);
+  const native = isNative();
+  useEffect(() => { if (native) void nativeCheckPermission().then(setPerm).catch(() => undefined); }, [native]);
   const iosBrowser = isIOS() && !isStandalone();
   const ask = async () => {
     setAsking(true);
@@ -136,7 +139,8 @@ function SettingsSheet({ onClose }: { onClose: () => void }) {
   const outcome = perm === 'granted'
     ? <Alert tone="ok" title={tx('الإشعارات مفعّلة على هذا الجهاز', 'Notifications are on for this device')}>{tx('يظهر إشعار النظام بأزراره (أكّد، افتح) للأنواع المفعّلة أدناه. في المعاينة لا يوجد خادم إرسال بعد، فالإشعار يصدر من هذا الجهاز والتطبيق مفتوح أو في الخلفية؛ الإرسال والجوال مقفل يأتي مع الخادم.', 'A system notification with its buttons (Confirm, Open) shows for the kinds turned on below. The preview has no push server yet, so notifications come from this device while the app is open or in the background; delivery to a locked phone comes with the server.')}</Alert>
     : perm === 'denied'
-      ? <Alert tone="warn" title={tx('رفضت الإشعارات لهذا الموقع', 'You blocked notifications for this site')}>{tx('المتصفح لا يسمح للتطبيق أن يسأل مرة ثانية. فعّلها من إعدادات الموقع في المتصفح (رمز القفل بجانب العنوان ← الإشعارات ← سماح)، ثم ارجع هنا. السجل داخل التطبيق والتنبيه أعلى الشاشة يبقيان يعملان.', 'The browser won’t let the app ask again. Allow them in the browser’s site settings (the lock icon by the address → Notifications → Allow), then come back. The in-app log and the banner keep working.')}</Alert>
+      ? native ? <Alert tone="warn" title={tx('رفضت الإشعارات لهذا التطبيق', 'You blocked notifications for this app')}>{tx('الجوال لا يسمح للتطبيق أن يسأل مرة ثانية. فعّلها من إعدادات الجوال ← التطبيقات ← «لك التاجر» ← الإشعارات، ثم ارجع هنا. السجل داخل التطبيق يبقى يعمل.', 'The phone won’t let the app ask again. Turn them on in Settings → Apps → “LAK Merchant” → Notifications, then come back. The in-app log keeps working.')}</Alert>
+      : <Alert tone="warn" title={tx('رفضت الإشعارات لهذا الموقع', 'You blocked notifications for this site')}>{tx('المتصفح لا يسمح للتطبيق أن يسأل مرة ثانية. فعّلها من إعدادات الموقع في المتصفح (رمز القفل بجانب العنوان ← الإشعارات ← سماح)، ثم ارجع هنا. السجل داخل التطبيق والتنبيه أعلى الشاشة يبقيان يعملان.', 'The browser won’t let the app ask again. Allow them in the browser’s site settings (the lock icon by the address → Notifications → Allow), then come back. The in-app log and the banner keep working.')}</Alert>
       : perm === 'unsupported'
         ? <Alert tone="warn" title={tx('هذا المتصفح لا يدعم إشعارات النظام', 'This browser does not support system notifications')}>{iosBrowser ? tx('على آيفون، إشعارات تطبيقات الويب تعمل فقط بعد إضافة التطبيق إلى الشاشة الرئيسية (زر المشاركة ← «إضافة إلى الشاشة الرئيسية») وفتحه من أيقونته، ثم تفعيلها من هنا.', 'On iPhone, web-app notifications only work after you add the app to the Home Screen (Share → “Add to Home Screen”) and open it from its icon; then turn them on here.') : tx('السجل داخل التطبيق والتنبيه أعلى الشاشة يبقيان يعملان.', 'The in-app log and the banner keep working.')}</Alert>
         : <Alert tone="info" title={tx('لم تُفعَّل بعد', 'Not turned on yet')}>{iosBrowser ? tx('على آيفون، أضف التطبيق إلى الشاشة الرئيسية أولًا وافتحه من أيقونته؛ من سفاري مباشرة لا تصل إشعارات تطبيقات الويب.', 'On iPhone, add the app to the Home Screen first and open it from its icon; web-app notifications don’t arrive from Safari directly.') : tx('سيسألك المتصفح مرة واحدة. لو رفضت، تفعّلها لاحقًا من إعدادات الموقع فقط.', 'The browser asks once. If you decline, you can only turn them on later from the site settings.')}</Alert>;

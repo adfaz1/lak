@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Camera, CameraOff, Keyboard, Zap } from 'lucide-react';
 import { cn, useTx } from '../../ds/ui';
 import { BigButton } from './kit';
+import { haptic } from './native';
 
 type Phase = 'idle' | 'starting' | 'live' | 'denied' | 'nocamera' | 'error';
 interface Detector { detect: (src: CanvasImageSource) => Promise<{ rawValue: string }[]> }
@@ -55,7 +56,7 @@ export function Scanner({ onCode, autoStart = false, hint, className }: { onCode
     const now = Date.now();
     if (last.current && last.current.code === code && now - last.current.at < 2000) return;
     last.current = { code, at: now };
-    try { if ((navigator as unknown as { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive !== false) navigator.vibrate?.(40); } catch { /* optional */ }
+    haptic('ok');
     cb.current(code);
   };
   const stop = () => { stream.current?.getTracks().forEach((t) => t.stop()); stream.current = null; setTorch(null); };

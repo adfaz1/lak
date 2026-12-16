@@ -88,7 +88,7 @@ export function Chips<T extends string>({ value, options, onChange, label }: { v
 /** Fixed action bar above the tab bar (thumb zone). The page reserves room for it with `pb-28`. */
 export function ActionBar({ children }: { children: ReactNode }) {
   return (
-    <div data-m-actionbar className="fixed inset-x-0 z-20 mx-auto max-w-[480px] border-t border-border bg-surface/95 px-4 py-3 backdrop-blur" style={{ bottom: 'calc(64px + env(safe-area-inset-bottom))' }}>
+    <div data-m-actionbar className="fixed inset-x-0 z-20 mx-auto max-w-[480px] border-t border-border bg-surface/95 px-4 py-3 backdrop-blur" style={{ bottom: 'calc(64px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)))' }}>
       <div className="flex gap-2">{children}</div>
     </div>
   );

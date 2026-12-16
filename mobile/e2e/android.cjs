@@ -1,0 +1,158 @@
+// Journey test for the Android app on an emulator (run by .github/workflows/mobile.yml).
+// Drives the real app's web view through Playwright's Android support (adb), and checks the native parts
+// (back button, notifications, camera permission, deep links, data kept after a restart) from the system side.
+// Output: PASS/FAIL lines, results.json and full-screen screenshots in OUT (default ./mobile-evidence/android).
+const { _android: android } = require('playwright');
+const fs = require('fs');
+const path = require('path');
+
+const PKG = 'sa.lak.merchant';
+const OUT = process.env.OUT || path.resolve('mobile-evidence/android');
+fs.mkdirSync(OUT, { recursive: true });
+const R = [];
+const ok = (name, pass, info) => { R.push({ name, pass: !!pass, info }); console.log(pass ? 'PASS' : 'FAIL', name, info === undefined ? '' : JSON.stringify(info)); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+(async () => {
+  const [dev] = await android.devices();
+  if (!dev) throw new Error('no device');
+  const sh = async (c) => (await dev.shell(c)).toString();
+  const shot = (n) => dev.screenshot({ path: `${OUT}/${n}.png` });
+  console.log('device', dev.model(), (await sh('getprop ro.build.version.release')).trim());
+
+  await sh(`pm grant ${PKG} android.permission.CAMERA`).catch(() => {});
+  await sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`).catch(() => {});
+  await sh(`am force-stop ${PKG}`);
+  const t0 = Date.now();
+  await sh(`monkey -p ${PKG} -c android.intent.category.LAUNCHER 1`);
+  const errs = [];
+  let page;
+  const attach = async () => {
+    const wv = await dev.webView({ pkg: PKG }, { timeout: 60000 });
+    page = await wv.page();
+    page.on('pageerror', (e) => errs.push('PE ' + e.message));
+    page.on('console', (m) => { if (m.type() === 'error') errs.push('CE ' + m.text().slice(0, 200)); });
+  };
+  await attach();
+  await page.waitForSelector('[data-m-tabs]', { timeout: 60000 });
+  const startMs = Date.now() - t0;
+  await sleep(2500); // splash fades
+  await shot('01-home');
+  const info = await page.evaluate(() => ({
+    hash: location.hash, native: document.documentElement.dataset.native, isNative: !!window.Capacitor?.isNativePlatform?.(),
+    sw: document.documentElement.scrollWidth, vw: innerWidth, dir: document.documentElement.dir,
+    insetTop: getComputedStyle(document.documentElement).getPropertyValue('--safe-area-inset-top').trim(),
+    insetBottom: getComputedStyle(document.documentElement).getPropertyValue('--safe-area-inset-bottom').trim(),
+    tabs: [...document.querySelectorAll('[data-m-tab]')].map((a) => a.getAttribute('data-m-tab')),
+    sw_registered: !!navigator.serviceWorker?.controller,
+  }));
+  ok('starts on the merchant app (#/m) as native android', info.hash.startsWith('#/m') && info.native === 'android' && info.isNative, { ...info, startMs });
+  ok('five tabs, Arabic RTL, no horizontal scroll', info.tabs.length === 5 && info.dir === 'rtl' && info.sw <= info.vw, info);
+  ok('safe-area insets provided to the page', info.insetTop !== '' || info.insetBottom !== '', { top: info.insetTop, bottom: info.insetBottom });
+  // The tab bar must sit above the system navigation bar: its bottom edge inside the viewport.
+  const tabBox = await page.locator('[data-m-tabs]').boundingBox();
+  ok('tab bar fully on screen', tabBox && tabBox.y + tabBox.height <= (await page.evaluate(() => innerHeight)) + 1, tabBox);
+
+  // Orders → detail → sheet → Android back closes the sheet, then goes back.
+  await page.click('[data-m-tab="orders"]');
+  await page.waitForSelector('[data-m-order]', { timeout: 20000 });
+  await shot('02-orders');
+  const ref = await page.locator('[data-m-order]').first().getAttribute('data-m-order');
+  await page.locator('[data-m-order]').first().click();
+  await page.waitForSelector('[data-m-order-detail]', { timeout: 20000 });
+  await shot('03-order-detail');
+  const more = page.locator('[data-m-more-open]').first();
+  let sheetOpened = false;
+  if (await more.count()) { await more.click(); sheetOpened = await page.locator('[data-m-sheet]').isVisible().catch(() => false); }
+  await shot('04-sheet');
+  await sh('input keyevent 4');
+  await sleep(800);
+  const afterBack1 = await page.evaluate(() => ({ hash: location.hash, sheet: !!document.querySelector('[data-m-sheet]') }));
+  ok('back button closes the open sheet first', sheetOpened && !afterBack1.sheet && afterBack1.hash.includes(`/orders/${ref}`), { sheetOpened, ...afterBack1 });
+  await sh('input keyevent 4');
+  await sleep(800);
+  const afterBack2 = await page.evaluate(() => location.hash);
+  ok('back button returns to the list', /#\/m\/orders(\?|$)/.test(afterBack2), afterBack2);
+
+  // Notifications: allow in settings, then a demo order posts a system notification with two buttons.
+  await page.evaluate(() => { location.hash = '#/m/settings'; });
+  await page.waitForSelector('[data-m-perm]', { timeout: 20000 });
+  await sleep(800);
+  let perm = await page.getAttribute('[data-m-perm]', 'data-m-perm');
+  if (perm !== 'granted' && await page.locator('[data-m-enable-notif]').count()) { await page.click('[data-m-enable-notif]'); await sleep(1500); perm = await page.getAttribute('[data-m-perm]', 'data-m-perm'); }
+  await shot('05-settings');
+  ok('notification permission granted in the app', perm === 'granted', perm);
+  await page.evaluate(() => { location.hash = '#/m'; });
+  await page.waitForSelector('[data-m-demo-run]', { timeout: 20000 });
+  await page.click('[data-m-demo-run]');
+  await sleep(3000);
+  const dump = await sh('dumpsys notification --noredact');
+  const ours = dump.split('NotificationRecord').filter((b) => b.includes(`pkg=${PKG}`));
+  const last = ours[ours.length - 1] || '';
+  const title = (last.match(/android\.title=String \(([^)]*)\)/) || [])[1];
+  const actions = (last.match(/actions=\{?\s*(\d+)/) || [])[1];
+  await sh('cmd statusbar expand-notifications').catch(() => {});
+  await sleep(1500);
+  await shot('06-notification');
+  await sh('cmd statusbar collapse').catch(() => {});
+  ok('demo order posts a system notification with Confirm/Open', ours.length > 0 && /طلب جديد|New order/.test(title || '') && Number(actions) >= 2, { count: ours.length, title, actions });
+  const demoRef = ((title || '').match(/#(\d+)/) || [])[1];
+
+  // Deep link (what a notification tap or a WhatsApp link would use) opens the order inside the running app.
+  if (demoRef) {
+    await sh(`am start -a android.intent.action.VIEW -d "sa.lak.merchant://m/orders/${demoRef}?act=confirm" ${PKG}`);
+    await sleep(2000);
+    const h = await page.evaluate(() => location.hash);
+    await shot('07-deeplink-confirm');
+    ok('deep link opens the order (confirm sheet)', h.includes(`/m/orders/${demoRef}`) && await page.locator('[data-m-cod-confirm]').count() > 0, h);
+  } else ok('deep link opens the order (confirm sheet)', false, 'no demo order ref');
+
+  // Camera: the scanner gets a live camera stream inside the app (emulated camera).
+  await page.evaluate(() => { location.hash = '#/m/scan'; });
+  await sleep(1500);
+  const startBtn = page.locator('[data-m-scan-start]').first();
+  if (await startBtn.count()) await startBtn.click().catch(() => {});
+  let cam = null;
+  for (let i = 0; i < 20 && !(cam && cam.ready >= 2); i++) { await sleep(500); cam = await page.evaluate(() => { const v = document.querySelector('video'); return v ? { ready: v.readyState, w: v.videoWidth, h: v.videoHeight } : null; }); }
+  await shot('08-scan');
+  ok('camera stream runs in the scanner', cam && cam.ready >= 2 && cam.w > 0, cam);
+
+  // Dark theme follows into the status bar; then a restart keeps data and settings.
+  await page.evaluate(() => { location.hash = '#/m/settings'; });
+  await page.waitForSelector('[data-m-choice="theme:dark"]', { timeout: 20000 });
+  await page.click('[data-m-choice="theme:dark"]');
+  await sleep(1200);
+  await shot('09-dark-settings');
+  await page.evaluate(() => { location.hash = '#/m/orders'; });
+  await sleep(1500);
+  await shot('10-dark-orders');
+  const before = await page.evaluate(() => ({ dark: !!document.querySelector('[data-m-app].dark'), orders: document.querySelectorAll('[data-m-order]').length }));
+  await sh(`am force-stop ${PKG}`);
+  await sleep(1000);
+  await sh(`monkey -p ${PKG} -c android.intent.category.LAUNCHER 1`);
+  await attach();
+  await page.waitForSelector('[data-m-tabs]', { timeout: 60000 });
+  await sleep(2000);
+  const after = await page.evaluate((r) => ({ dark: !!document.querySelector('[data-m-app].dark'), hash: location.hash, hasDemo: (localStorage.getItem('lak.fx.merchant.ordersStore') || sessionStorage.getItem('lak.fx.merchant.ordersStore') || '').includes(`"${r}"`) }), demoRef || 'none');
+  await shot('11-after-restart');
+  ok('restart keeps theme and the demo order', before.dark && after.dark && after.hasDemo, { before, after });
+
+  // Leaving from the first screen minimises the app.
+  await page.evaluate(() => { location.hash = '#/m'; });
+  await sleep(800);
+  await sh('input keyevent 4');
+  await sleep(1500);
+  const top = await sh('dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -2');
+  ok('back on the first screen leaves the app', !top.includes(PKG), top.trim());
+
+  const logcat = await sh(`logcat -d -s Capacitor/Console:E chromium:E AndroidRuntime:E | tail -40`);
+  const crashes = logcat.split('\n').filter((l) => /FATAL|AndroidRuntime/.test(l));
+  ok('no crashes in logcat', crashes.length === 0, crashes.slice(0, 5));
+  ok('no JS errors in the web view', errs.length === 0, errs.slice(0, 8));
+
+  fs.writeFileSync(`${OUT}/results.json`, JSON.stringify({ when: new Date().toISOString(), device: dev.model(), results: R, logcat: logcat.split('\n').slice(-40) }, null, 2));
+  const failed = R.filter((r) => !r.pass).length;
+  console.log(`\nANDROID: ${R.length - failed}/${R.length} passed`);
+  await dev.close();
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.log('CRASH', e && e.stack); fs.writeFileSync(`${OUT}/results.json`, JSON.stringify({ crash: String(e && e.stack), results: R }, null, 2)); process.exit(1); });

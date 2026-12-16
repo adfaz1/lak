@@ -3,6 +3,7 @@ import { useLang, type L } from './core/lang';
 import { link, sub, useRoute, type Route } from './core/router';
 import { resetAll } from './core/store';
 import { syncReviewMode, useReviewMode, fromRedesignStore } from './core/review';
+import { isNative } from './surfaces/merchant-app/native';
 
 // Each surface is its own chunk so opening one does not download the other five.
 const Site = lazy(() => import('./surfaces/site'));
@@ -88,6 +89,12 @@ export function App() {
           <span>{lang === 'ar' ? 'هذا القسم بالإصدار السابق ولم يُعَد تصميمه بعد.' : 'This section is still the previous version; it has not been redesigned yet.'}</span>
           <a href={link('/dashboard')}>{lang === 'ar' ? 'العودة إلى اللوحة الجديدة' : 'Back to the new dashboard'}</a>
         </div>
+      )}
+      {isNative() && current?.id !== 'm' && (
+        // Inside the iPhone/Android app, pages opened from it (dashboard, print) keep a way back to the app.
+        <a href="#/m" data-native-back style={{ position: 'fixed', zIndex: 60, insetInlineStart: 12, bottom: 'calc(76px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)))', padding: '10px 16px', borderRadius: 999, background: '#5c45d8', color: '#fff', fontWeight: 700, fontSize: 14, textDecoration: 'none', boxShadow: '0 6px 20px rgba(0,0,0,.25)' }}>
+          {lang === 'ar' ? 'رجوع للتطبيق' : 'Back to app'}
+        </a>
       )}
       <main id="main" tabIndex={-1}>
         {current ? <Suspense fallback={<div className="main" aria-busy="true"><p className="muted" role="status">{t.loading}</p></div>}><current.C route={sub(route, 1)} /></Suspense> : (

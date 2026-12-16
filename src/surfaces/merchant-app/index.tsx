@@ -16,6 +16,7 @@ import { Count } from './kit';
 import { mhref, TABS, tabOf, type TabId } from './nav';
 import { mountHead, noticesLog, registerWorker } from './pwa';
 import { themePref, useAppTheme } from './more/theme';
+import { isNative, mountNative, nativeTheme } from './native';
 import '../dashboard/apps/free/webhooks-runtime';
 import '../../ds/lak.css';
 
@@ -46,12 +47,14 @@ export default function MerchantApp({ route: full }: { route: Route }) {
   useAppTheme();
   const dark = themePref.use() === 'dark';
   useEffect(() => mountHead(), []);
+  useEffect(() => mountNative(), []);
+  useEffect(() => nativeTheme(dark), [dark]);
   // Design-system toasts sit above this app's tab bar (the DS reads --lak-bb).
-  useEffect(() => { const r = document.documentElement.style; r.setProperty('--lak-bb', 'calc(72px + env(safe-area-inset-bottom))'); return () => { r.removeProperty('--lak-bb'); }; }, []);
+  useEffect(() => { const r = document.documentElement.style; r.setProperty('--lak-bb', 'calc(72px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)))'); return () => { r.removeProperty('--lak-bb'); }; }, []);
   useEffect(() => { document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'; }, [lang]);
   // A tap on a system notification (or one of its buttons) opens the right screen in this window.
   useEffect(() => {
-    if (!('serviceWorker' in navigator)) return;
+    if (isNative() || !('serviceWorker' in navigator)) return;
     if (Notification?.permission === 'granted') registerWorker();
     const on = (e: MessageEvent) => { if (e.data?.type === 'lak-m-open' && typeof e.data.url === 'string') { const h = new URL(e.data.url).hash; if (h) navigate(h); } };
     navigator.serviceWorker.addEventListener('message', on);
@@ -70,13 +73,13 @@ export default function MerchantApp({ route: full }: { route: Route }) {
     <div className={cn('lak min-h-dvh bg-surface-2 text-fg', dark && 'dark')} dir={lang === 'ar' ? 'rtl' : 'ltr'} data-m-app>
       <ToastProvider>
         <div className="mx-auto flex min-h-dvh max-w-[480px] flex-col bg-bg md:border-x md:border-border md:shadow-xl">
-          <main id="main" className="flex-1" style={{ paddingBottom: 'calc(72px + env(safe-area-inset-bottom))' }}>
+          <main id="main" className="flex-1" style={{ paddingBottom: 'calc(72px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)))' }}>
             <Suspense fallback={<div className="space-y-4 p-4" aria-busy="true"><Skeleton className="h-10 w-40" /><Skeleton className="h-28 w-full rounded-2xl" /><Skeleton className="h-28 w-full rounded-2xl" /></div>}>
               <Section route={route} />
             </Suspense>
           </main>
           <nav aria-label={tx('أقسام التطبيق', 'App sections')} data-m-tabs
-            className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-[480px] border-t border-border bg-surface/95 backdrop-blur" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+            className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-[480px] border-t border-border bg-surface/95 backdrop-blur" style={{ paddingBottom: 'var(--safe-area-inset-bottom, env(safe-area-inset-bottom))' }}>
             <ul className="grid grid-cols-5">
               {TABS.map((t) => {
                 const Icon = ICONS[t.id]; const on = tab === t.id;

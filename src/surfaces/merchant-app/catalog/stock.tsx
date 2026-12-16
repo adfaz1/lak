@@ -162,7 +162,7 @@ function Counting() {
             </ul>
           ) : <p className="rounded-2xl border border-dashed border-border px-4 py-5 text-center text-sm text-muted">{tx('امسح أول قطعة. يمكنك أيضًا كتابة SKU أو الباركود تحت الكاميرا.', 'Scan the first unit. You can also type a SKU or barcode under the camera.')}</p>}
         </Section>
-        <div className="sticky z-10 px-4" style={{ bottom: 'calc(80px + env(safe-area-inset-bottom))' }}>
+        <div className="sticky z-10 px-4" style={{ bottom: 'calc(80px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)))' }}>
           <BigButton className={cn('w-full shadow-lg', !s.counts.length && 'opacity-50')} disabled={!s.counts.length} onClick={() => navigate(mhref('stock/count/review'))} data-m-review>
             <ClipboardList className="size-5" aria-hidden="true" />{tx(`راجع الفروق (${diffs})`, `Review differences (${diffs})`)}
           </BigButton>
