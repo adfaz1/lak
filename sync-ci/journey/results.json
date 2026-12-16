@@ -1,7 +1,7 @@
 {
  "base": "http://localhost:5300",
  "api": "http://localhost:8799",
- "at": "2026-12-16T15:03:46.701Z",
+ "at": "2026-12-16T15:23:11.683Z",
  "results": [
   {
    "name": "menu offers sign-in when signed out",
@@ -76,7 +76,7 @@
   {
    "name": "it reached fulfilment and finance live",
    "pass": true,
-   "info": "52 ms"
+   "info": "97 ms"
   },
   {
    "name": "fulfilment notice has no amount; finance notice has it",
@@ -106,7 +106,7 @@
   {
    "name": "slow network (400 ms, ~1.6 Mbps): signs in and loads the whole book",
    "pass": true,
-   "info": "12.6 s"
+   "info": "12.7 s"
   },
   {
    "name": "360-dark: login and account fit the screen",
