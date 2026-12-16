@@ -36,7 +36,7 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:16
+        image: public.ecr.aws/docker/library/postgres:16  # same official image; Docker Hub rate-limits CI pulls (429)
         env: { POSTGRES_USER: lak, POSTGRES_PASSWORD: lak, POSTGRES_DB: laktest }
         ports: ['5432:5432']
         options: >-
