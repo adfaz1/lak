@@ -341,7 +341,8 @@ export const VIEWS: Record<View, (o: Order) => boolean> = {
   needs: (o) => o.pay === 'paid' && o.ful !== 'done' && !o.cancelled,
   late: (o) => o.pay === 'paid' && o.ful !== 'done' && o.hoursAgo > 24 && !o.cancelled,
   payfail: (o) => o.pay === 'failed' && !o.cancelled,
-  shipped: (o) => o.ship !== 'none',
+  // With the carrier or delivered. A printed label alone is not a shipment (the carrier may not have collected it).
+  shipped: (o) => o.ship === 'transit' || o.ship === 'delivered',
   returns: (o) => o.refunds.length > 0 || (o.returns?.length ?? 0) > 0,
 };
 export const VIEW_IDS = Object.keys(VIEWS) as View[];
@@ -431,7 +432,11 @@ export function runBulk(all: Order[], refs: string[], action: BulkAction, fails:
 /* ---------- Partial, multi-location fulfilment (QA03) ---------- */
 
 export const fulfilledQty = (o: Order, idx: number) => (o.items[idx]?.noShip ? o.items[idx].qty : o.fulfilments.reduce((s, f) => s + (f.qty[idx] ?? 0), 0));
-export const remainingQty = (o: Order, idx: number) => o.items[idx].qty - fulfilledQty(o, idx);
+/**
+ * Units still to ship. Units refunded (requested or confirmed) and not shipped yet are not shipped: a refund before
+ * shipping takes them out of the order. Refunds after shipping (returns) never make this negative.
+ */
+export const remainingQty = (o: Order, idx: number) => Math.max(0, o.items[idx].qty - fulfilledQty(o, idx) - refundedQty(o, idx));
 export const canFulfilPartial = (o: Order) => o.pay === 'paid' && o.ful !== 'done' && !o.cancelled;
 export const nextFulfilmentRef = (o: Order) => `SIM-${o.ref}-${o.fulfilments.length + 1}`;
 

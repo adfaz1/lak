@@ -53,10 +53,11 @@ export default function Live() {
             {fig(tx('دفع عند الاستلام', 'Cash on delivery'), f.cod, 'cod')}
             {fig(tx('تنتظر تأكيدك', 'Awaiting your confirmation'), f.toConfirm, 'confirm')}
           </div>
+          {money && f.codDue > 0 && <p className="mt-2 text-xs text-muted" data-m-live="cod-due">{tx('عند الاستلام بانتظار التحصيل (خارج المبيعات المدفوعة): ', 'Cash on delivery not collected yet (not in paid sales): ')}<Money v={f.codDue} className="font-semibold text-fg" /></p>}
           <p className="mt-2 text-[11px] leading-relaxed text-subtle">{tx('تتحدّث فور وصول أي طلب، من هذا الجهاز أو غيره. لا نعرض أرقام زوار: لا توجد بيانات زيارات في المعاينة.', 'Updates the moment an order lands, from this device or another. No visitor numbers: the preview has no visit data.')}</p>
         </Section>
 
-        <Section title={tx('آخر الطلبات', 'Latest orders')} action={<a href={mhref('orders')} className="inline-flex min-h-11 items-center text-[13px] font-semibold text-brand-700 no-underline dark:text-brand-300">{tx('كل الطلبات', 'All orders')}</a>}>
+        <Section title={tx('آخر الطلبات', 'Latest orders')} action={<a href={mhref('orders', { view: 'all' })} data-m-live-all className="inline-flex min-h-11 items-center text-[13px] font-semibold text-brand-700 no-underline dark:text-brand-300">{tx('كل الطلبات', 'All orders')}</a>}>
           {f.recent.length === 0 ? <p className="rounded-2xl border border-border bg-surface px-4 py-6 text-center text-sm text-muted">{tx('لا طلبات اليوم بعد.', 'No orders today yet.')}</p> : (
             <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface" aria-live="polite">
               {f.recent.map((o) => (

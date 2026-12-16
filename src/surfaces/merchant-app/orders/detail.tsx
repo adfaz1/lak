@@ -124,7 +124,11 @@ export default function OrderDetail({ refId, route }: { refId: string; route: Ro
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-fg">{it.name[lang]}</p>
                     <p className="text-xs text-muted">{it.variant && <>{it.variant[lang]} · </>}<Ref>{it.sku}</Ref></p>
-                    {(lv.fulfilled > 0 || lv.refunded > 0) && <p className="text-xs text-muted">{lv.fulfilled > 0 && tx(`جُهّز ${lv.fulfilled}`, `${lv.fulfilled} fulfilled`)}{lv.fulfilled > 0 && lv.refunded > 0 && ' · '}{lv.refunded > 0 && tx(`مسترد ${lv.refunded}`, `${lv.refunded} refunded`)}</p>}
+                    {(lv.fulfilled > 0 || lv.refunded > 0) && <p className="text-xs text-muted" data-m-line-state>{[
+                      lv.fulfilled > 0 && tx(`جُهّز ${lv.fulfilled}`, `${lv.fulfilled} fulfilled`),
+                      lv.refunded - lv.refundPending > 0 && tx(`مسترد ${lv.refunded - lv.refundPending}`, `${lv.refunded - lv.refundPending} refunded`),
+                      lv.refundPending > 0 && <span key="p" className="text-amber-700 dark:text-amber-300">{tx(`استرداد ${lv.refundPending} بانتظار المزوّد`, `refund of ${lv.refundPending} awaiting the provider`)}</span>,
+                    ].filter(Boolean).flatMap((x, k) => (k ? [' · ', x] : [x]))}</p>}
                   </div>
                   <div className="shrink-0 text-end"><p className="text-base font-bold tabular-nums text-fg">× {it.qty}</p>{access.money && <Money v={it.unit * it.qty} className="text-xs text-muted" />}</div>
                 </li>

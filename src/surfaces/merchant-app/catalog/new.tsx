@@ -10,7 +10,7 @@ import { LOCATIONS, LOC_IDS, type LocId } from '../../merchant/domain';
 import { parseIntStrict, parseMoney, takenSkus, type Media } from '../../merchant/catalog';
 import { categoriesStore, levelsStore, logAction, ordersStore, productsStore } from '../../merchant/stores';
 import {
-  categoryOptions, checkImage, fromEditDraft, levelsForNew, nextProductId, rememberUrl, takenBarcodes, toEditDraft, validateEdit, type EditDraft,
+  categoryOptions, checkImage, fromEditDraft, levelsForNew, nextProductId, takenBarcodes, toEditDraft, validateEdit, type EditDraft,
 } from '../../dashboard/products/model';
 import { ProductImage, Ref, cn, useTx } from '../../../ds/ui';
 import { useToast } from '../../../ds/kit';
@@ -19,6 +19,7 @@ import { Scanner } from '../scanner';
 import { mhref } from '../nav';
 import { describeAr, normaliseCode, resolveCode, suggestSku } from './model';
 import { Chip, NoAccessCard, useAccess } from './parts';
+import { photoThumb } from '../../dashboard/apps/free/photo-thumb';
 
 interface Form {
   nameAr: string; nameEn: string; price: string; stock: string; loc: LocId; barcode: string; sku: string; skuTouched: boolean;
@@ -82,8 +83,10 @@ export function NewProduct({ route }: { route: Route }) {
   const pickPhoto = (file: File | undefined) => {
     if (!file) return;
     const problem = checkImage(file);
-    if (photo?.src) URL.revokeObjectURL(photo.src);
-    setPhoto(problem ? { src: '', problem: problem === 'type' ? tx('ليست صورة (JPG أو PNG أو WebP)', 'Not an image (JPG, PNG or WebP)') : problem === 'size' ? tx('أكبر من 10 ميغابايت', 'Over 10 MB') : tx('ملف فارغ', 'Empty file') } : { src: rememberUrl(URL.createObjectURL(file)), problem: null });
+    const bad = (m: string) => setPhoto({ src: '', problem: m });
+    if (problem) { bad(problem === 'type' ? tx('ليست صورة (JPG أو PNG أو WebP)', 'Not an image (JPG, PNG or WebP)') : problem === 'size' ? tx('أكبر من 10 ميغابايت', 'Over 10 MB') : tx('ملف فارغ', 'Empty file')); return; }
+    // Kept as a small JPEG (longest side 800 px) inside the product, so it is still there after a reload.
+    void photoThumb(file, 800).then((src) => (src ? setPhoto({ src, problem: null }) : bad(tx('تعذّر قراءة الصورة؛ جرّب صورة أخرى', 'Could not read the photo; try another'))));
   };
   const helper = () => {
     const text = describeAr({ nameAr: f.nameAr, categoryAr: cat.ar, weightG: parseIntStrict(f.weight), price: parseMoney(f.price), notes: f.notes });
@@ -120,10 +123,10 @@ export function NewProduct({ route }: { route: Route }) {
               <button type="button" onClick={() => cam.current?.click()} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-3 text-sm font-bold text-white"><Camera className="size-4" aria-hidden="true" />{photo?.src ? tx('صورة أخرى', 'Retake') : tx('التقط صورة', 'Take a photo')}</button>
               <button type="button" onClick={() => gal.current?.click()} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border px-3 text-sm font-semibold text-fg"><ImagePlus className="size-4" aria-hidden="true" />{tx('من المعرض', 'From gallery')}</button>
             </div>
-            {photo?.src && <button type="button" onClick={() => { URL.revokeObjectURL(photo.src); setPhoto(null); }} aria-label={tx('احذف الصورة', 'Remove photo')} className="grid size-11 shrink-0 place-items-center self-start rounded-full text-muted"><X className="size-5" aria-hidden="true" /></button>}
+            {photo?.src && <button type="button" onClick={() => setPhoto(null)} aria-label={tx('احذف الصورة', 'Remove photo')} className="grid size-11 shrink-0 place-items-center self-start rounded-full text-muted"><X className="size-5" aria-hidden="true" /></button>}
           </div>
           {photo?.problem && <p className="mt-1 text-sm font-medium text-red-600 dark:text-red-400">{photo.problem}</p>}
-          <p className="mt-2 text-xs text-muted">{tx('تظهر الصورة على المنتج في التطبيق ولوحة التحكم خلال هذه الجلسة. بعد تحديث الصفحة تظهر صورة بديلة: الحفظ الدائم للصور يحتاج خادمًا، وهذا حال المعاينة في لوحة التحكم أيضًا.', 'The photo shows on the product in the app and the dashboard during this session. After a page reload a placeholder shows: permanent image storage needs a server, the same as the dashboard in this preview.')}</p>
+          <p className="mt-2 text-xs text-muted">{tx('تُحفظ نسخة مصغّرة من الصورة مع المنتج على هذا الجهاز، وتبقى بعد تحديث الصفحة. رفعها لمتجرك على الخادم يحتاج تخزين الصور (غير مفعّل في المعاينة).', 'A smaller copy of the photo is saved with the product on this device and stays after a reload. Uploading it to your store’s server needs image storage (not on in this preview).')}</p>
         </Section>
 
         <Section title={tx('البيانات', 'Details')}>

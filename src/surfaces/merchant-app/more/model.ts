@@ -79,5 +79,7 @@ export function appReport(history: DayStat[], orders: Order[], p: AppPeriod) {
     channels: byChannel(po),
     /** Orders in the order book for the range (the breakdowns' base; may differ from the daily statistics' count). */
     bookOrders: po.length,
+    /** Orders counted by the daily statistics for the same range (the headline figure). */
+    statOrders: Math.max(po.length, Math.round(pick('orders').value ?? 0)),
   };
 }

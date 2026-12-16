@@ -40,5 +40,10 @@ describe('reports match the dashboard analytics figures', () => {
     expect(r.compare).toBeNull();
     expect(r.net.delta).toBeNull();
   });
+  it('channel split states its coverage against the headline order count', () => {
+    const r = appReport(h, orders, '30');
+    expect(r.statOrders).toBe(Math.max(r.bookOrders, Math.round(r.orders.value ?? 0)));
+    expect(r.channels.reduce((n, c) => n + c.orders, 0)).toBe(r.bookOrders);
+  });
   it('defaults to 30 days', () => { expect(readAppPeriod(null)).toBe('30'); expect(readAppPeriod('7')).toBe('7'); });
 });

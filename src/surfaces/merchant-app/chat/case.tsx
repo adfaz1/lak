@@ -15,7 +15,7 @@ import {
   type Case, type CaseStatus, type Priority,
 } from '../../merchant/inbox';
 import { caseContext, cannedFor, cannedVars, scriptMismatch, type CaseContext, type Sources } from '../../dashboard/inbox/model';
-import { draftsStore, emptyDraft, saveCase, simStore, type ComposerDraft } from '../../dashboard/inbox/state';
+import { bodyPatch, draftBody, draftsStore, emptyDraft, saveCase, simStore, type ComposerDraft } from '../../dashboard/inbox/state';
 import { PRIO_TONE, SlaChip, StatusBadge, useInboxText } from '../../dashboard/inbox/text';
 import { PayBadge, ShipBadge, saveOrder, useActor } from '../../dashboard/orders/ui';
 import { TODAY } from '../../dashboard/marketing/model';
@@ -176,13 +176,17 @@ function Composer({ c, ctx }: { c: Case; ctx: CaseContext }) {
   const contact = contactOf(ctx);
   const to = channel === 'store' ? undefined : addressFor(contact, channel);
   const options = cannedFor(canned, c.type);
-  const vars = cannedVars(c, lang, store, product, `${location.origin}${location.pathname}#/store/track/`);
-  const insert = (cid: string, l = lang) => { const x = canned.find((k) => k.id === cid); if (x) set({ text: fillCanned(x.body[l], vars), canned: cid, lang: l, mode: 'reply' }); };
+  // The fields (customer's name…) are filled in the language of the text, not the one shown before the switch.
+  const varsIn = (l: 'ar' | 'en') => cannedVars(c, l, store, product, `${location.origin}${location.pathname}#/store/track/`);
+  const vars = varsIn(lang);
+  const insert = (cid: string, l = lang) => { const x = canned.find((k) => k.id === cid); if (x) set({ text: fillCanned(x.body[l], varsIn(l)), canned: cid, lang: l, mode: 'reply' }); };
   const switchLang = (l: 'ar' | 'en') => {
     const x = d.canned ? canned.find((k) => k.id === d.canned) : undefined;
-    if (x && d.text === fillCanned(x.body[lang], vars)) insert(x.id, l); else set({ lang: l });
+    // Unchanged canned text (also one filled with the other language's fields by an older build) swaps over.
+    if (x && (['ar', 'en'] as const).some((v) => d.text === fillCanned(x.body[lang], varsIn(v)))) insert(x.id, l); else set({ lang: l });
   };
-  const problem = d.mode === 'reply' ? replyProblem(d.text) : !d.text.trim() ? 'empty' : null;
+  const body = draftBody(d);
+  const problem = d.mode === 'reply' ? replyProblem(d.text) : !body.trim() ? 'empty' : null;
   const noAddr = d.mode === 'reply' && channel !== 'store' && !to;
   const isQuestion = c.type === 'question' && channel === 'store';
   const review = c.sourceId ? reviewsStore.get().find((r) => r.id === c.sourceId) : undefined;
@@ -191,8 +195,8 @@ function Composer({ c, ctx }: { c: Case; ctx: CaseContext }) {
     setTried(true);
     if (problem) return;
     if (d.mode === 'note') {
-      saveCase(addCaseNote(c, d.text, who.name, Date.now()), { ar: `ملاحظة داخلية على ${c.id}`, en: `Internal note on ${c.id}` });
-      set({ text: '' }); setTried(false);
+      saveCase(addCaseNote(c, body, who.name, Date.now()), { ar: `ملاحظة داخلية على ${c.id}`, en: `Internal note on ${c.id}` });
+      set({ note: '' }); setTried(false);
       toast({ tone: 'ok', text: tx('أُضيفت الملاحظة؛ لا يراها العميل', 'Note added; the customer does not see it') });
       return;
     }
@@ -208,7 +212,7 @@ function Composer({ c, ctx }: { c: Case; ctx: CaseContext }) {
     if (isQuestion) {
       if (review) reviewsStore.set((l) => l.map((r) => (r.id === review.id ? { ...r, reply: { text, by: who.name, at: TODAY }, status: 'published', log: [...r.log, { what: 'replied', by: who.name, at: TODAY }] } : r)));
       saveCase(replyCase(c, { text, lang, channel: 'email', status: 'sent', close: true }, who.name, now), { ar: `ردّ على السؤال ${c.sourceId} ونُشر في صفحة المنتج`, en: `Answered question ${c.sourceId}; published on the product page` });
-      draftsStore.set((x) => ({ ...x, [c.id]: emptyDraft() }));
+      draftsStore.set((x) => ({ ...x, [c.id]: { ...emptyDraft(), note: x[c.id]?.note } }));
       setSheet(null);
       toast({ tone: 'ok', text: tx('نُشرت الإجابة في صفحة المنتج', 'Answer published on the product page') });
       return;
@@ -224,7 +228,7 @@ function Composer({ c, ctx }: { c: Case; ctx: CaseContext }) {
     saveCase(next, status === 'sent' ? { ar: `ردّ على ${c.id} عبر ${T.channel(ch)}`, en: `Replied to ${c.id} by ${ch}` } : { ar: `تعذّر إرسال رد ${c.id}`, en: `Reply to ${c.id} failed` });
     setSheet(null);
     if (status === 'sent') {
-      draftsStore.set((x) => ({ ...x, [c.id]: emptyDraft() }));
+      draftsStore.set((x) => ({ ...x, [c.id]: { ...emptyDraft(), note: x[c.id]?.note } }));
       toast({ tone: 'ok', text: d.close ? tx('أُرسل الرد (محاكاة) وأُغلقت المحادثة', 'Reply sent (simulated); chat resolved') : tx('أُرسل الرد (محاكاة)؛ بانتظار العميل', 'Reply sent (simulated); waiting on the customer') });
     } else toast({ tone: 'bad', text: tx('لم يقبل مزوّد الرسائل الرد؛ النص محفوظ، أعد المحاولة.', 'The message provider did not accept it; your text is kept, try again.') });
   };
@@ -263,7 +267,7 @@ function Composer({ c, ctx }: { c: Case; ctx: CaseContext }) {
       {d.mode === 'reply' && to && <p className="text-xs text-muted">{tx('إلى ', 'To ')}<bdi dir="ltr">{maskAddr(to)}</bdi>{lang !== c.lang && <span className="text-amber-700 dark:text-amber-300"> · {tx('ليست لغة العميل', 'not the customer’s language')}</span>}</p>}
       <div>
         <label htmlFor={`m-reply-${c.id}`} className="sr-only">{d.mode === 'reply' ? tx('نص الرد', 'Reply text') : tx('ملاحظة للفريق فقط', 'Note for the team only')}</label>
-        <Textarea id={`m-reply-${c.id}`} aria-invalid={!!err || undefined} dir={d.mode === 'reply' ? (lang === 'ar' ? 'rtl' : 'ltr') : 'auto'} value={d.text} onChange={(e) => set({ text: e.target.value })}
+        <Textarea id={`m-reply-${c.id}`} aria-invalid={!!err || undefined} dir={d.mode === 'reply' ? (lang === 'ar' ? 'rtl' : 'ltr') : 'auto'} value={body} onChange={(e) => set(bodyPatch(d, e.target.value))}
           placeholder={d.mode === 'reply' ? tx('اكتب ردك أو اختر ردًا جاهزًا…', 'Write a reply or pick a canned one…') : tx('ملاحظة للفريق — لا يراها العميل', 'Note for the team — the customer won’t see it')}
           className={cn('min-h-28 text-[15px]', d.mode === 'note' && 'border-amber-500/40 bg-amber-500/5')} />
         {err && <p className="mt-1 text-sm font-medium text-red-600 dark:text-red-400" role="alert">{err}</p>}
@@ -282,7 +286,7 @@ function Composer({ c, ctx }: { c: Case; ctx: CaseContext }) {
         </label>
       )}
       <div className="flex gap-2">
-        {d.text && <BigButton tone="secondary" className="flex-none px-4" onClick={() => { set({ text: '', canned: undefined }); setTried(false); }}>{tx('امسح', 'Clear')}</BigButton>}
+        {body && <BigButton tone="secondary" className="flex-none px-4" onClick={() => { set(d.mode === 'note' ? { note: '' } : { text: '', canned: undefined }); setTried(false); }}>{tx('امسح', 'Clear')}</BigButton>}
         <BigButton onClick={go} disabled={noAddr} data-m-send="">
           {d.mode === 'reply' ? <><Send className="size-5 rtl:-scale-x-100" aria-hidden="true" />{isQuestion ? tx('عاين وانشر', 'Preview & publish') : tx('عاين وأرسل', 'Preview & send')}</> : <><StickyNote className="size-5" aria-hidden="true" />{tx('أضف الملاحظة', 'Add note')}</>}
         </BigButton>
@@ -322,7 +326,7 @@ function Composer({ c, ctx }: { c: Case; ctx: CaseContext }) {
           </div>
           {scriptMismatch(d.text, lang) && <div className="mt-3"><Alert tone="warn">{tx('الرد ليس بلغة العميل.', 'The reply is not in the customer’s language.')}</Alert></div>}
           <ul className="mt-3 space-y-1 text-xs text-muted">
-            {!isQuestion && <li>{d.close ? tx('تُغلق المحادثة بعد الإرسال.', 'The chat closes after sending.') : tx('تنتقل إلى «بانتظار العميل» وتتوقف المهلة.', 'It moves to “waiting on customer” and the clock pauses.')}</li>}
+            {!isQuestion && <li>{d.close ? tx('تُغلق المحادثة بعد الإرسال.', 'The chat closes after sending.') : tx('تصير «بانتظار العميل» (تبويب «بانتظار غيرك») وتتوقف المهلة.', 'It becomes “waiting on customer” (the “Waiting on others” tab) and the clock pauses.')}</li>}
             {!isQuestion && ctx.order && <li>{tx(`يُسجّل في رسائل الطلب #${ctx.order.ref}.`, `Logged in order #${ctx.order.ref}’s messages.`)}</li>}
             {isQuestion && <li>{tx('تُنشر الإجابة مع السؤال في صفحة المنتج وتُغلق المحادثة.', 'The answer is published with the question on the product page and the chat closes.')}</li>}
           </ul>

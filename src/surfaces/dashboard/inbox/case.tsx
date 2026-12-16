@@ -31,7 +31,7 @@ import { canRefundOrder } from '../orders/model';
 import { Stars } from '../marketing/storefront-reviews';
 import { useUnsaved } from '../unsaved';
 import { caseContext, cannedFor, cannedVars, scriptMismatch, type CaseContext, type Sources } from './model';
-import { draftsStore, emptyDraft, saveCase, simStore, type ComposerDraft } from './state';
+import { bodyPatch, draftBody, draftsStore, emptyDraft, saveCase, simStore, type ComposerDraft } from './state';
 import { PRIO_TONE, SlaChip, StatusBadge, TypeIcon, useInboxText } from './text';
 import { CouponModal, EscalateModal, ReplyModal, ReshipModal, addressFor, contactOf, maskAddr } from './modals';
 import { AibotSuggest } from '../apps/free/aibot-inbox';
@@ -215,30 +215,33 @@ function Composer({ c, ctx, onPreview }: { c: Case; ctx: CaseContext; onPreview:
   const product = c.productId ? productsStore.get().find((p) => p.id === c.productId)?.name : undefined;
   const d = drafts[c.id] ?? emptyDraft();
   const [tried, setTried] = useState(false);
-  useUnsaved(!!d.text.trim(), { ar: `رد على ${c.id}`, en: `Reply to ${c.id}` });
+  useUnsaved(!!d.text.trim() || !!d.note?.trim(), { ar: `رد على ${c.id}`, en: `Reply to ${c.id}` });
   const set = (p: Partial<ComposerDraft>) => draftsStore.set((x) => ({ ...x, [c.id]: { ...d, ...p } }));
   const lang = d.lang ?? c.lang;
   const channel = channelOf(c, d);
   const contact = contactOf(ctx);
   const options = cannedFor(canned, c.type);
-  const vars = cannedVars(c, lang, store, product, `${window.location.origin}${window.location.pathname}#/store/track/`);
+  // The fields (customer's name…) are filled in the language of the text, not the one shown before the switch.
+  const varsIn = (l: 'ar' | 'en') => cannedVars(c, l, store, product, `${window.location.origin}${window.location.pathname}#/store/track/`);
   const insert = (id: string, l = lang) => {
     const x = canned.find((k) => k.id === id);
     if (!x) return;
-    set({ text: fillCanned(x.body[l], vars), canned: id, lang: l });
+    set({ text: fillCanned(x.body[l], varsIn(l)), canned: id, lang: l });
   };
   /** Switching language swaps an unchanged canned text to the other language. */
   const switchLang = (l: 'ar' | 'en') => {
     const x = d.canned ? canned.find((k) => k.id === d.canned) : undefined;
-    if (x && d.text === fillCanned(x.body[lang], vars)) insert(x.id, l); else set({ lang: l });
+    // Unchanged canned text (also one filled with the other language's fields by an older build) swaps over.
+    if (x && (['ar', 'en'] as const).some((v) => d.text === fillCanned(x.body[lang], varsIn(v)))) insert(x.id, l); else set({ lang: l });
   };
-  const problem = d.mode === 'reply' ? replyProblem(d.text) : !d.text.trim() ? 'empty' : null;
+  const body = draftBody(d);
+  const problem = d.mode === 'reply' ? replyProblem(d.text) : !body.trim() ? 'empty' : null;
   const go = () => {
     setTried(true);
     if (problem) return;
     if (d.mode === 'note') {
-      saveCase(addCaseNote(c, d.text, who.name, Date.now()), { ar: `ملاحظة داخلية على ${c.id}`, en: `Internal note on ${c.id}` });
-      draftsStore.set((x) => ({ ...x, [c.id]: { ...d, text: '' } }));
+      saveCase(addCaseNote(c, body, who.name, Date.now()), { ar: `ملاحظة داخلية على ${c.id}`, en: `Internal note on ${c.id}` });
+      draftsStore.set((x) => ({ ...x, [c.id]: { ...d, note: '' } }));
       setTried(false);
       toast({ tone: 'ok', text: tx('أُضيفت الملاحظة؛ لا يراها العميل', 'Note added; the customer does not see it') });
       return;
@@ -280,7 +283,7 @@ function Composer({ c, ctx, onPreview }: { c: Case; ctx: CaseContext; onPreview:
       <div className="mt-3">
         <Field label={d.mode === 'reply' ? tx('نص الرد', 'Reply text') : tx('ملاحظة للفريق فقط', 'Note for the team only')}
           error={tried && problem ? ({ empty: tx('اكتب نصًا', 'Write something'), long: tx('النص أطول من 1000 حرف', 'Longer than 1000 characters'), vars: tx('عبّئ المتغيرات بين { }', 'Fill in the {placeholders}') } as Record<string, string>)[problem] : null}>
-          {(p) => <Textarea {...p} dir={d.mode === 'reply' ? (lang === 'ar' ? 'rtl' : 'ltr') : 'auto'} value={d.text} onChange={(e) => set({ text: e.target.value })} className={cn('min-h-28', d.mode === 'note' && 'border-amber-500/40 bg-amber-500/5')} />}
+          {(p) => <Textarea {...p} dir={d.mode === 'reply' ? (lang === 'ar' ? 'rtl' : 'ltr') : 'auto'} value={body} onChange={(e) => set(bodyPatch(d, e.target.value))} className={cn('min-h-28', d.mode === 'note' && 'border-amber-500/40 bg-amber-500/5')} />}
         </Field>
         {d.mode === 'reply' && <AibotSuggest c={c} phone={contact.phone} onUse={(text, l) => set({ text, lang: l, channel: 'whatsapp', canned: undefined })} />}
         {d.mode === 'reply' && scriptMismatch(d.text, lang) && <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-300">{tx('النص بلغة غير لغة الرد المختارة.', 'The text is not in the chosen reply language.')}</p>}
@@ -289,7 +292,7 @@ function Composer({ c, ctx, onPreview }: { c: Case; ctx: CaseContext; onPreview:
         {d.mode === 'reply' && channel !== 'store' && <label className="flex items-center gap-2 text-sm"><Switch checked={d.close} onChange={(v) => set({ close: v })} label={tx('أغلق الحالة بعد الإرسال', 'Resolve after sending')} /><span aria-hidden="true">{tx('أغلق بعد الإرسال', 'Resolve after sending')}</span></label>}
         {d.mode === 'reply' && c.type === 'review' && <label className="flex items-center gap-2 text-sm"><Switch checked={d.publicToo} onChange={(v) => set({ publicToo: v })} label={tx('انشره ردًا علنيًا أيضًا', 'Also post as a public reply')} /><span aria-hidden="true">{tx('ردّ علني أيضًا', 'Public reply too')}</span></label>}
         <span className="ms-auto flex items-center gap-2">
-          {d.text && <Button variant="ghost" size="sm" onClick={() => { set({ text: '', canned: undefined }); setTried(false); }}>{tx('امسح', 'Clear')}</Button>}
+          {body && <Button variant="ghost" size="sm" onClick={() => { set(d.mode === 'note' ? { note: '' } : { text: '', canned: undefined }); setTried(false); }}>{tx('امسح', 'Clear')}</Button>}
           <Button onClick={go} disabled={noAddr}>{d.mode === 'reply' ? <><Send className="size-4" aria-hidden="true" />{tx('عاين وأرسل', 'Preview & send')}</> : <><StickyNote className="size-4" aria-hidden="true" />{tx('أضف الملاحظة', 'Add note')}</>}</Button>
         </span>
       </div>

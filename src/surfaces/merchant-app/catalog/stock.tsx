@@ -16,7 +16,7 @@ import { Alert, useToast } from '../../../ds/kit';
 import { BigButton, List, Page, Row, Section, Sheet, TopBar } from '../kit';
 import { Scanner } from '../scanner';
 import { mhref } from '../nav';
-import { arAdjustments, arItems, arUnits, applyCount, bumpCount, countDiffs, emptyCount, keepsStock, lowRows, removeCount, resolveCode, setCount } from './model';
+import { arAdjustments, arItems, arUnits, applyCount, driftSince, bumpCount, countDiffs, emptyCount, keepsStock, lowRows, removeCount, resolveCode, setCount } from './model';
 import { countStore } from './store';
 import { Chip, NoAccessCard, ProductThumb, commitStock, skuLabel, useAccess } from './parts';
 import type { Product } from '../../merchant/catalog';
@@ -207,6 +207,8 @@ function Review() {
   const [reason, setReason] = useState<AdjReason>('count');
   const [note, setNote] = useState('');
   const [done, setDone] = useState<{ lines: number; units: number; conflicts: string[]; loc: LocId } | null>(null);
+  // What the merchant reviewed: if stock moves while this screen is open, the change is shown, not silently absorbed.
+  const [seen, setSeen] = useState(() => countDiffs(countStore.get(), levelsStore.get()));
   const bySku = useMemo(() => new Map(products.flatMap((p) => skuPairs(p))), [products]);
   const back = mhref('stock/count');
 
@@ -235,10 +237,13 @@ function Review() {
   const changes = diffs.filter((d) => d.delta !== 0);
   const up = changes.filter((d) => d.delta > 0).reduce((n, d) => n + d.delta, 0);
   const down = -changes.filter((d) => d.delta < 0).reduce((n, d) => n + d.delta, 0);
+  const drift = driftSince(seen, diffs);
 
   const apply = () => {
-    if (!changes.length) return;
-    const r = applyCount(levelsStore.get(), stockLogStore.get(), loc, diffs, reason, 'You', note.trim() || tx('جرد بالجوال', 'Phone count'));
+    if (!changes.length || drift.length) return;
+    // The reviewed quantities: anything that moved after this point is reported as a conflict, never overwritten.
+    const reviewed = diffs.map((d) => ({ ...d, before: seen.find((x) => x.sku === d.sku)?.before ?? d.before, delta: d.counted - (seen.find((x) => x.sku === d.sku)?.before ?? d.before) }));
+    const r = applyCount(levelsStore.get(), stockLogStore.get(), loc, reviewed, reason, 'You', note.trim() || tx('جرد بالجوال', 'Phone count'));
     if (r.lines) commitStock(r.levels, r.log, { ar: `جرد بالمسح في ${LOCATIONS[loc].ar}: ${arAdjustments(r.lines)} (${names.reason(reason)})`, en: `Scan count at ${LOCATIONS[loc].en}: ${r.lines} adjustments (${names.reason(reason)})` }, { target: LOCATIONS[loc].en, after: `${r.units} units` });
     setDone({ lines: r.lines, units: r.units, conflicts: r.conflicts, loc });
     countStore.set(emptyCount());
@@ -281,8 +286,17 @@ function Review() {
           <input id="m-count-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder={tx('مثل: جرد رف العطور', 'e.g. Fragrance shelf count')} className="h-12 w-full rounded-2xl border border-border bg-surface px-3 text-[15px] text-fg placeholder:text-subtle" />
         </Section>
         <Section>
+          {drift.length > 0 && (
+            <div className="mb-3" data-m-drift>
+              <Alert tone="warn" title={tx('تغيّر رصيد النظام أثناء المراجعة', 'System stock changed during the review')}>
+                <ul className="list-disc ps-5">{drift.map((x) => { const p = bySku.get(x.sku); const d = diffs.find((y) => y.sku === x.sku)!; return <li key={x.sku}>{p ? p.name[lang] : x.sku}: {tx(`كان ${x.was} وصار ${x.now}`, `was ${x.was}, now ${x.now}`)}{tx('، والفرق صار ', '; the difference is now ')}<bdi dir="ltr">{d.delta > 0 ? '+' : ''}{d.delta}</bdi></li>; })}</ul>
+                <p className="mt-1">{tx('بيع أو نقل أو جهاز آخر غيّر الكمية. راجع الأرقام أعلاه قبل التسجيل.', 'A sale, transfer or another device changed the quantity. Check the figures above before recording.')}</p>
+                <button type="button" onClick={() => setSeen(diffs)} data-m-drift-ok className="mt-3 min-h-11 w-full rounded-xl border border-current px-3 text-sm font-bold">{tx('راجعت الفروق الجديدة', 'I checked the new differences')}</button>
+              </Alert>
+            </div>
+          )}
           <p className="mb-2 text-xs text-muted">{tx('يُعاد حساب كل فرق لحظة الكتابة؛ إن تغيّرت الكمية منذ المراجعة لا نكتب فوقها.', 'Each difference is re-checked when written; if a quantity changed since the review, we don’t overwrite it.')}</p>
-          <BigButton className={cn('w-full', !changes.length && 'opacity-50')} disabled={!changes.length} onClick={apply} data-m-apply>{changes.length ? tx(`سجّل ${arAdjustments(changes.length)}`, `Record ${changes.length} adjustments`) : tx('لا فروق لتسجيلها', 'No differences to record')}</BigButton>
+          <BigButton className={cn('w-full', (!changes.length || drift.length > 0) && 'opacity-50')} disabled={!changes.length || drift.length > 0} onClick={apply} data-m-apply>{changes.length ? tx(`سجّل ${arAdjustments(changes.length)}`, `Record ${changes.length} adjustments`) : tx('لا فروق لتسجيلها', 'No differences to record')}</BigButton>
           <a href={back} className={cn('mt-2 flex min-h-12 items-center justify-center text-sm font-semibold text-brand-700 no-underline dark:text-brand-300')}>{tx('رجوع للعد', 'Back to counting')}</a>
         </Section>
       </Page>

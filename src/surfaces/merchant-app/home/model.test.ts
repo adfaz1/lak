@@ -6,6 +6,7 @@ import { financeFixtures } from '../../merchant/finance';
 import { appFixtures, domainFixture, providerFixtures } from '../../merchant/workspace';
 import { automationFixtures, runFixtures } from '../../merchant/growth';
 import { salesToday } from '../../dashboard/model/home';
+import { collected } from '../../merchant/ops';
 import { workQueue, type WorkItem } from '../../dashboard/work/model';
 import type { MNotice } from '../pwa';
 import {
@@ -19,16 +20,26 @@ const fin = financeFixtures(orders);
 const q = workQueue({ orders, levels, history: historyFixtures(), payouts: fin.payouts, txs: fin.txs, apps: appFixtures(), providers: providerFixtures(), domain: domainFixture(), runs: runFixtures(), automations: automationFixtures() });
 
 describe('today card', () => {
-  it('uses the dashboard’s today rule and paid-sales figure', () => {
+  it('paid sales are money actually taken; cash on delivery not collected stays apart', () => {
     const c = todayCard(orders);
-    expect(c.today.sales).toBe(salesToday(orders));
-    expect(c.today.orders).toBe(orders.filter(isToday).length);
+    const t = orders.filter(isToday);
+    expect(c.today.sales).toBe(t.reduce((s, o) => s + collected(o), 0));
+    expect(c.today.sales).toBeLessThanOrEqual(salesToday(orders));
+    expect(c.today.orders).toBe(t.length);
+    // QA H19: a new COD order of 184 raised paid sales before collection.
+    const cod: Order = { ...orders[0], ref: '90010', hoursAgo: 0, pay: 'paid', cancelled: undefined, refunds: [], payment: { method: 'cod', state: 'cod_due' }, ship: 'none' };
+    const after = todayCard([cod, ...orders]).today;
+    expect(after.sales).toBe(c.today.sales);
+    expect(after.aov).toBe(c.today.aov);
+    expect(after.codDue).toBe(c.today.codDue + total(cod));
+    const got = todayCard([{ ...cod, payment: { method: 'cod', state: 'cod_collected' } }, ...orders]).today;
+    expect(got.sales).toBe(c.today.sales + total(cod));
   });
   it('yesterday is the 24 hours before today, measured the same way', () => {
     const c = todayCard(orders);
     const y = orders.filter((o) => o.hoursAgo >= 12 && o.hoursAgo < 36);
     expect(c.yesterday.orders).toBe(y.length);
-    expect(c.yesterday.sales).toBe(y.filter((o) => o.pay !== 'failed').reduce((s, o) => s + total(o), 0));
+    expect(c.yesterday.sales).toBe(y.reduce((s, o) => s + collected(o), 0));
   });
   it('a new order raises today’s figures at once', () => {
     const base = orders[0];

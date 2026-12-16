@@ -93,7 +93,7 @@ export function ReplyModal({ c, ctx, d, channel, onClose }: { c: Case; ctx: Case
     if (isQuestion || channel === 'store') {
       if (review) reviewsStore.set((l) => l.map((r) => (r.id === review.id ? { ...r, reply: { text, by: who.name, at: TODAY }, status: 'published', log: [...r.log, { what: 'replied', by: who.name, at: TODAY }] } : r)));
       saveCase(replyCase(c, { text, lang, channel: 'email', status: 'sent', close: true }, who.name, now) , { ar: `ردّ على السؤال ${c.sourceId} ونُشر في صفحة المنتج`, en: `Answered question ${c.sourceId}; published on the product page` });
-      draftsStore.set((x) => ({ ...x, [c.id]: emptyDraft() }));
+      draftsStore.set((x) => ({ ...x, [c.id]: { ...emptyDraft(), note: x[c.id]?.note } }));
       onClose(tx('نُشرت الإجابة في صفحة المنتج', 'Answer published on the product page'));
       return;
     }
@@ -105,7 +105,7 @@ export function ReplyModal({ c, ctx, d, channel, onClose }: { c: Case; ctx: Case
       next = { ...next, log: [...next.log, { what: 'publicReply', by: who.name, at: now }] };
     }
     saveCase(next, status === 'sent' ? { ar: `ردّ على ${c.id} عبر ${T.channel(channel)}`, en: `Replied to ${c.id} by ${channel}` } : { ar: `تعذّر إرسال رد ${c.id}`, en: `Reply to ${c.id} failed` });
-    if (status === 'sent') { draftsStore.set((x) => ({ ...x, [c.id]: emptyDraft() })); onClose(d.close ? tx('أُرسل الرد وأُغلقت الحالة', 'Reply sent; case resolved') : tx('أُرسل الرد؛ الحالة بانتظار العميل', 'Reply sent; waiting on the customer')); }
+    if (status === 'sent') { draftsStore.set((x) => ({ ...x, [c.id]: { ...emptyDraft(), note: x[c.id]?.note } })); onClose(d.close ? tx('أُرسل الرد وأُغلقت الحالة', 'Reply sent; case resolved') : tx('أُرسل الرد؛ الحالة بانتظار العميل', 'Reply sent; waiting on the customer')); }
     else onClose(!to ? tx(`لا ${T.channel(channel)} للعميل؛ لم يُرسل شيء. اختر قناة أخرى.`, `No customer ${T.channel(channel).toLowerCase()}; nothing was sent. Pick another channel.`) : tx('لم يقبل مزوّد الرسائل الرد؛ النص محفوظ، أعد المحاولة.', 'The message provider did not accept it; your text is kept, try again.'), 'bad');
   };
   return (

@@ -3,7 +3,7 @@ import { allOrders, fixtures, P, type Order } from '../../merchant/domain';
 import { customerFixtures } from '../../merchant/workspace';
 import {
   codMessage, codRisk, codState, codesFor, confirmCod, customerHistory, inMView, matchOrder, mNext, normCode, orderRefFromCode,
-  phoneDigits, scanInto, searchOrders, tapLine, type PackLine,
+  phoneDigits, refundedInParcels, scanInto, searchOrders, tapLine, type PackLine,
 } from './model';
 
 const who = { name: 'فيصل', role: 'owner' };
@@ -140,5 +140,23 @@ describe('order code and next step', () => {
     expect(t).toContain('عند الاستلام');
     expect(t).toContain('× 2');
     expect(codMessage(cod(fixtures()[0]), 'en', 'Shop', (h) => String(h))).toContain('Hello Sarah');
+  });
+});
+
+describe('QA fixes: refunded units in a parcel, list views', () => {
+  const base = fixtures()[0];
+  const two: Order = { ...base, items: [base.items[0], base.items[0]].map((i, k) => ({ ...i, qty: k ? 1 : 2 })), fulfilments: [], refunds: [], cancelled: undefined };
+  it('a unit refunded (pending or done) that sits in a parcel is reported; one not in it is not', () => {
+    const o: Order = { ...two, fulfilments: [{ ref: 'L1', loc: two.fulfilments[0]?.loc ?? ('riyadh' as never), qty: [2, 0] }],
+      refunds: [{ id: 'r1', amount: 100, qty: [1, 1], shipping: 0, restock: [0, 0], loc: 'riyadh' as never, reason: '', status: 'pending' }] };
+    expect(refundedInParcels(o, 'all')).toEqual([{ idx: 0, units: 1 }]);
+    expect(refundedInParcels(o, [])).toEqual([]);
+    expect(refundedInParcels({ ...o, refunds: [] }, 'all')).toEqual([]);
+  });
+  it('«with the carrier» means a label not yet handed over; «on time» excludes late orders', () => {
+    const c = (o: Order) => codState(o);
+    const label = fixtures().find((o) => o.ship === 'label' && !o.cancelled);
+    if (label) { expect(inMView('carrier', label, c)).toBe(true); expect(inMView('shipped', label, c)).toBe(false); }
+    for (const o of allOrders()) if (inMView('ontime', o, c)) { expect(inMView('needs', o, c)).toBe(true); expect(inMView('late', o, c)).toBe(false); }
   });
 });

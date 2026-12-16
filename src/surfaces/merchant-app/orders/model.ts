@@ -2,7 +2,7 @@
 // domain the dashboard uses (merchant/domain.ts, merchant/ops.ts, dashboard/orders/model.ts); nothing here forks a
 // business rule. What this file adds is what a phone needs: search by any detail, the COD confirmation queue with
 // the customer's history, the scan-to-pack counter and the order code printed on paper.
-import { VIEWS, total, type Item, type L, type Order } from '../../merchant/domain';
+import { VIEWS, refundedQty, total, type Item, type L, type Order } from '../../merchant/domain';
 import { addNote, payView, removeTag, type Actor } from '../../merchant/ops';
 import { methodOf, nextAction } from '../../dashboard/orders/model';
 import type { Customer } from '../../merchant/workspace';
@@ -10,8 +10,9 @@ import type { Product } from '../../merchant/catalog';
 
 /* ---------- Views (chips) ---------- */
 
-export type MView = 'needs' | 'cod' | 'late' | 'payfail' | 'shipped' | 'returns' | 'all';
-export const M_VIEWS: MView[] = ['needs', 'cod', 'late', 'payfail', 'shipped', 'returns', 'all'];
+/** `ontime`: to fulfil and still inside the 24-hour window (the home card «ready to fulfil»). `carrier`: label printed, not collected yet. */
+export type MView = 'needs' | 'ontime' | 'cod' | 'late' | 'payfail' | 'carrier' | 'shipped' | 'returns' | 'all';
+export const M_VIEWS: MView[] = ['needs', 'ontime', 'cod', 'late', 'payfail', 'carrier', 'shipped', 'returns', 'all'];
 export const readView = (v: string | null): MView => (M_VIEWS as string[]).includes(v ?? '') ? (v as MView) : 'needs';
 
 /* ---------- Cash on delivery: confirmation state ---------- */
@@ -56,6 +57,8 @@ export function confirmCod(o: Order, who: Actor, now: number, codTag: string, ho
 
 export function inMView(v: MView, o: Order, cod: (o: Order) => CodState | null): boolean {
   if (v === 'cod') return codOpen(cod(o));
+  if (v === 'ontime') return VIEWS.needs(o) && !VIEWS.late(o);
+  if (v === 'carrier') return o.ship === 'label' && !o.cancelled;
   return VIEWS[v](o);
 }
 
@@ -289,3 +292,17 @@ export function mNext(o: Order, cod: CodState | null, hold: 'fraud' | 'cod' | nu
 export const seesMoney = (canFinance: boolean, canRefund: boolean) => canFinance || canRefund;
 
 export { payView };
+
+/* ---------- Refunds inside a parcel ---------- */
+
+/**
+ * Items with a refund (requested or confirmed) that sit in the parcels about to leave: they were packed before the
+ * refund, so someone must take them out before the carrier collects. `parcels` = fulfilment indexes, or 'all'.
+ */
+export function refundedInParcels(o: Order, parcels: number[] | 'all'): { idx: number; units: number }[] {
+  const chosen = o.fulfilments.filter((_, i) => parcels === 'all' || parcels.includes(i));
+  return o.items.map((_, idx) => {
+    const inParcels = chosen.reduce((s, f) => s + (f.qty[idx] ?? 0), 0);
+    return { idx, units: Math.min(inParcels, refundedQty(o, idx)) };
+  }).filter((x) => x.units > 0);
+}

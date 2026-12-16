@@ -167,6 +167,15 @@ export function countDiffs(s: CountSession, levels: Level[]): CountDiff[] {
 }
 
 /**
+ * Lines whose system quantity changed after the review screen opened (a sale, a transfer, another device): the
+ * difference the merchant looked at is no longer the one that would be written, so they must look again.
+ */
+export function driftSince(seen: CountDiff[], now: CountDiff[]): { sku: string; was: number; now: number }[] {
+  const at = new Map(seen.map((d) => [d.sku, d.before]));
+  return now.filter((d) => at.has(d.sku) && at.get(d.sku) !== d.before).map((d) => ({ sku: d.sku, was: at.get(d.sku)!, now: d.before }));
+}
+
+/**
  * Write the differences: one adjustment per changed line with the chosen reason, re-checked against the level as it is
  * now (a sale since the review is not overwritten blindly), exactly like the dashboard's count import.
  */

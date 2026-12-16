@@ -22,7 +22,7 @@ import { skuPhoto } from '../../dashboard/model/media';
 import { Alert, Input, Simulated, Switch, Textarea, useToast } from '../../../ds/kit';
 import { Money, ProductImage, Ref, cn, useTx } from '../../../ds/ui';
 import { BigButton, Sheet } from '../kit';
-import { codMessage, confirmCod, type CodInfo } from './model';
+import { codMessage, confirmCod, refundedInParcels, type CodInfo } from './model';
 import { Chips, KV, useOrderAccess } from './ui';
 
 const live = (ref: string) => ordersStore.get().find((x) => x.ref === ref);
@@ -188,7 +188,11 @@ export function ShipSheet({ o, to, onClose }: { o: Order; to: 'transit' | 'deliv
   const [notify, setNotify] = useState(true);
   const cod = payView(o) === 'cod_due';
   const lastOpen = o.fulfilments.length ? o.fulfilments.every((_, i) => pick.includes(i) || parcelShip(o, i) === 'delivered') : true;
+  // Packed before a refund was asked for: the refunded items are still in the box.
+  const inBox = to === 'transit' ? refundedInParcels(o, parcels.includes(-1) ? 'all' : pick) : [];
+  const [outOk, setOutOk] = useState(false);
   const run = () => {
+    if (inBox.length && !outOk) return;
     const now = Date.now();
     const which = parcels.includes(-1) ? 'all' : pick;
     const next = to === 'transit' ? markShipped(o, which, who, now, tracking) : markDelivered(o, which, who, now);
@@ -199,8 +203,20 @@ export function ShipSheet({ o, to, onClose }: { o: Order; to: 'transit' | 'deliv
   };
   return (
     <Sheet title={to === 'transit' ? tx('سُلّم للناقل', 'Handed to the carrier') : tx('سُلّم للعميل', 'Delivered to the customer')} onClose={() => onClose()}
-      footer={<><BigButton tone="secondary" onClick={() => onClose()}>{tx('إلغاء', 'Cancel')}</BigButton><BigButton disabled={!pick.length} onClick={run} data-m-ship-run><Truck className="size-5" aria-hidden="true" />{to === 'transit' ? tx('سجّل الشحن', 'Mark shipped') : tx('سجّل التسليم', 'Mark delivered')}</BigButton></>}>
+      footer={<><BigButton tone="secondary" onClick={() => onClose()}>{tx('إلغاء', 'Cancel')}</BigButton><BigButton disabled={!pick.length || (inBox.length > 0 && !outOk)} onClick={run} data-m-ship-run><Truck className="size-5" aria-hidden="true" />{to === 'transit' ? tx('سجّل الشحن', 'Mark shipped') : tx('سجّل التسليم', 'Mark delivered')}</BigButton></>}>
       <div className="space-y-4">
+        {inBox.length > 0 && (
+          <div className="space-y-3" data-m-refund-in-box>
+            <Alert tone="warn" title={tx('في الطرد قطع طُلب استردادها', 'The parcel holds items being refunded')}>
+              {tx('جُهّزت قبل طلب الاسترداد. أخرجها من الطرد قبل التسليم، أو راجع الاسترداد مع المالية.', 'They were packed before the refund was requested. Take them out before handing over, or review the refund with finance.')}
+              <ul className="mt-2 list-disc ps-5">{inBox.map((x) => <li key={x.idx}>{o.items[x.idx].name[lang]} × {x.units}</li>)}</ul>
+            </Alert>
+            <label className="flex min-h-12 items-center gap-3 rounded-2xl border border-amber-500/40 px-4 text-sm font-semibold text-fg">
+              <input type="checkbox" className="size-5 accent-brand-600" checked={outOk} onChange={(e) => setOutOk(e.target.checked)} data-m-refund-out />
+              {tx('أخرجتها من الطرد', 'I took them out of the parcel')}
+            </label>
+          </div>
+        )}
         {o.fulfilments.length > 1 && (
           <fieldset className="space-y-2">
             <legend className="mb-2 text-sm font-semibold text-fg">{tx('الطرود', 'Parcels')}</legend>

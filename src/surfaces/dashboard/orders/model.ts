@@ -255,12 +255,13 @@ export const timeline = (o: Order): { e: LogEntry; i: number }[] => o.log.map((e
 /** Entries that stand for an effect at an external provider (carrier, printer, payment provider). */
 export const SIMULATED_KINDS: LogEntry['kind'][] = ['labelIssued', 'labelFailed', 'partialFulfilled', 'refundRequested', 'refundConfirmed', 'refundFailed', 'slipPrinted'];
 
-export interface LineView { idx: number; fulfilled: number; refunded: number; remaining: number; stock: { loc: LocId; n: number }[] }
+/** `refunded` counts requested and confirmed units; `refundPending` the part still awaiting the payment provider. */
+export interface LineView { idx: number; fulfilled: number; refunded: number; refundPending: number; remaining: number; stock: { loc: LocId; n: number }[] }
 /** Per-line progress and, for multi-location orders, stock available at each location. */
 export function lineViews(o: Order): LineView[] {
   const multi = isMultiLocation(o);
   return o.items.map((it, idx) => ({
-    idx, fulfilled: fulfilledQty(o, idx), refunded: refundedQty(o, idx), remaining: remainingQty(o, idx),
+    idx, fulfilled: fulfilledQty(o, idx), refunded: refundedQty(o, idx), refundPending: o.refunds.filter((r) => r.status === 'pending').reduce((s, r) => s + (r.qty[idx] ?? 0), 0), remaining: remainingQty(o, idx),
     stock: multi ? LOC_IDS.map((loc) => ({ loc, n: it.stock?.[loc] ?? 0 })) : [],
   }));
 }

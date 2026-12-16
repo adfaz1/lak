@@ -80,7 +80,9 @@ function start(session: Session) {
   const unsubs: (() => void)[] = [];
 
   const setState = (state: SyncState) => syncStatus.set((s) => ({ ...s, state, at: state === 'live' || state === 'polling' ? Date.now() : s.at }));
-  const pendingCount = () => ADAPTERS.reduce((n, a) => n + changedKeys(a.toMap(a.store.get()), shadows[a.coll]).length, 0);
+  // Marketing has no orders on this server (same as the app's role table): its local book is never sent, so nothing is «pending».
+  const noOrders = () => (sessionStore.get()?.role ?? session.role) === 'marketing';
+  const pendingCount = () => (noOrders() ? 0 : ADAPTERS.reduce((n, a) => n + changedKeys(a.toMap(a.store.get()), shadows[a.coll]).length, 0));
 
   const applyDocs = (a: Adapter<unknown>, docs: { key: string; version: number; data: Doc }[]) => {
     if (!docs.length) return;
@@ -105,7 +107,7 @@ function start(session: Session) {
   async function hydrate() {
     setState('connecting');
     const role = await refreshMe();
-    if (role === 'marketing') { ready = true; return; } // no orders for marketing (same as the app's role table)
+    if (role === 'marketing') { ready = true; syncStatus.set((s) => ({ ...s, pending: 0 })); restoreState(); return; } // no orders for marketing (same as the app's role table)
     for (const a of ADAPTERS) {
       const r = await api<{ items: { key: string; version: number; data: Doc }[]; cursor: number }>('GET', `/sync/${a.coll}`);
       cursor = Math.max(cursor, r.cursor);
@@ -119,7 +121,10 @@ function start(session: Session) {
       } else replaceAll(a, r.items);
     }
     ready = true;
+    restoreState();
   }
+  /** After a re-read while the stream or polling already runs, show that state again rather than «connecting». */
+  const restoreState = () => { if (es) setState('live'); else if (poll) setState('polling'); };
   const replaceAll = (a: Adapter<unknown>, items: { key: string; version: number; data: Doc }[]) => {
     shadows[a.coll].clear();
     applying = true;
@@ -138,7 +143,7 @@ function start(session: Session) {
     flushing = true;
     try {
       for (const a of ADAPTERS) {
-        if (session.role === 'marketing' || sessionStore.get()?.role === 'marketing') break;
+        if (noOrders()) break;
         const map = a.toMap(a.store.get());
         const keys = changedKeys(map, shadows[a.coll]);
         // «Reset data» or another build rewrote the whole book: take the store's copy again rather than overwrite it.
@@ -266,7 +271,7 @@ function start(session: Session) {
   }
 
   // Changes made in this app (or another tab) → send them.
-  for (const a of ADAPTERS) unsubs.push(subscribe(a.store, () => { if (!applying) { schedule(); syncStatus.set((s) => ({ ...s, pending: s.pending + 1 })); } }));
+  for (const a of ADAPTERS) unsubs.push(subscribe(a.store, () => { if (!applying && !noOrders()) { schedule(); syncStatus.set((s) => ({ ...s, pending: s.pending + 1 })); } }));
   const online = () => { schedule(0); if (!es) void openStream(); };
   window.addEventListener('online', online);
   unsubs.push(() => window.removeEventListener('online', online));

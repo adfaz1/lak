@@ -30,7 +30,7 @@ const MAX_DOC = 512 * 1024;
 const OTP_TTL = 5 * 60_000;
 const SESSION_TTL = 30 * 24 * 3600_000;
 
-type Listener = ((ev: { id: number; kind: string; coll?: string; key?: string; version?: number; device?: string | null }) => void) & { userId?: string; kick?: () => void };
+type Listener = ((ev: { id: number; kind: string; coll?: string; key?: string; version?: number; device?: string | null }) => void) & { userId?: string; deviceId?: string; kick?: () => void };
 
 export function createApp(deps: Deps) {
   const { db } = deps;
@@ -201,6 +201,8 @@ export function createApp(deps: Deps) {
   app.delete('/devices/:id', auth, async (c) => {
     const x = c.get('ctx');
     const r = await db.query('delete from devices where id = $1 and user_id = $2 returning id', [c.req.param('id'), x.userId]);
+    // Its sessions went with it: close that device's live streams so its app finds out now, not at its next request.
+    if (r.length) for (const set of hub.values()) set.forEach((l) => { if (l.deviceId === c.req.param('id')) l.kick?.(); });
     return r.length ? c.json({ ok: true, signedOutThisDevice: c.req.param('id') === x.deviceId }) : bad(c, 'not_found', 404);
   });
 
@@ -356,7 +358,7 @@ export function createApp(deps: Deps) {
     const t = c.req.query('ticket') ?? '';
     const [tk] = await db.query<{ session_hash: string; expires_at: string | Date }>('delete from tickets where id = $1 returning session_hash, expires_at', [t]);
     if (!tk || new Date(tk.expires_at) < now()) return bad(c, 'unauthenticated', 401);
-    const [s] = await db.query<{ store_id: string; user_id: string; role: string | null }>('select s.store_id, s.user_id, m.role from sessions s left join members m on m.store_id = s.store_id and m.user_id = s.user_id where s.token_hash = $1', [tk.session_hash]);
+    const [s] = await db.query<{ store_id: string; user_id: string; device_id: string; role: string | null }>('select s.store_id, s.user_id, s.device_id, m.role from sessions s left join members m on m.store_id = s.store_id and m.user_id = s.user_id where s.token_hash = $1', [tk.session_hash]);
     if (!s?.role) return bad(c, 'unauthenticated', 401);
     const storeId = s.store_id;
     const after = Number(c.req.query('after') ?? c.req.header('last-event-id') ?? 0) || 0;
@@ -364,7 +366,7 @@ export function createApp(deps: Deps) {
       const queue: Parameters<Listener>[0][] = [];
       let wake: (() => void) | null = null;
       let kicked = false;
-      const l: Listener = Object.assign((ev: Parameters<Listener>[0]) => { queue.push(ev); wake?.(); }, { userId: s.user_id, kick: () => { kicked = true; wake?.(); } });
+      const l: Listener = Object.assign((ev: Parameters<Listener>[0]) => { queue.push(ev); wake?.(); }, { userId: s.user_id, deviceId: s.device_id, kick: () => { kicked = true; wake?.(); } });
       if (!hub.has(storeId)) hub.set(storeId, new Set());
       hub.get(storeId)!.add(l);
       stream.onAbort(() => { hub.get(storeId)?.delete(l); wake?.(); });

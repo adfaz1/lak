@@ -1,9 +1,10 @@
 // Pure rules for the app's home («يحتاجك الآن»), notification centre and campaign live view. No React, no stores.
 // "Today" is the dashboard's rule (merchant/domain isToday: younger than 12 hours on the fixture clock, and
-// dashboard/model/home salesToday: paid sales = today's orders whose payment did not fail). Yesterday is the 24 hours
+// paid sales = money actually taken, see dayFigures). Yesterday is the 24 hours
 // before that window, so both days are measured the same way.
 import { isToday, total, type L, type Order } from '../../merchant/domain';
 import { canSee, type Role } from '../../merchant/perms';
+import { collected, payView } from '../../merchant/ops';
 import { sectionHref } from '../../dashboard/pages';
 import type { WorkItem } from '../../dashboard/work/model';
 import type { MNotice } from '../pwa';
@@ -18,11 +19,16 @@ export const canSeeMoney = (role: Role) => canSee(role, 'finance') || canSee(rol
 
 export const isYesterday = (o: Order) => o.hoursAgo >= 12 && o.hoursAgo < 36;
 const paid = (os: Order[]) => os.filter((o) => o.pay !== 'failed');
-export interface DayFigures { sales: number; orders: number; aov: number | null }
+/**
+ * «Paid sales» = money actually taken (merchant/ops collected): card/transfer payments and cash already collected.
+ * Cash on delivery not collected yet is shown apart (`codDue`), never inside paid sales or the average.
+ */
+export interface DayFigures { sales: number; orders: number; aov: number | null; codDue: number }
 export function dayFigures(os: Order[]): DayFigures {
-  const p = paid(os);
-  const sales = p.reduce((s, o) => s + total(o), 0);
-  return { sales, orders: os.length, aov: p.length ? Math.round(sales / p.length) : null };
+  const taken = os.filter((o) => collected(o) > 0);
+  const sales = taken.reduce((s, o) => s + collected(o), 0);
+  const codDue = os.filter((o) => !o.cancelled && payView(o) === 'cod_due').reduce((s, o) => s + total(o), 0);
+  return { sales, orders: os.length, aov: taken.length ? Math.round(sales / taken.length) : null, codDue };
 }
 export interface TodayCard { today: DayFigures; yesterday: DayFigures }
 export function todayCard(orders: Order[]): TodayCard {
@@ -55,12 +61,12 @@ export function topToday(orders: Order[], limit = 5): TopLine[] {
   }
   return [...m.values()].sort((a, b) => b.qty - a.qty || b.revenue - a.revenue || a.sku.localeCompare(b.sku)).slice(0, limit);
 }
-export interface Live { sales: number; orders: number; paidOrders: number; aov: number | null; cod: number; toConfirm: number; recent: Order[]; top: TopLine[] }
+export interface Live { sales: number; codDue: number; orders: number; paidOrders: number; aov: number | null; cod: number; toConfirm: number; recent: Order[]; top: TopLine[] }
 export function liveFigures(orders: Order[]): Live {
   const t = orders.filter(isToday);
   const d = dayFigures(t);
   return {
-    sales: d.sales, orders: d.orders, paidOrders: paid(t).length, aov: d.aov,
+    sales: d.sales, codDue: d.codDue, orders: d.orders, paidOrders: paid(t).length, aov: d.aov,
     cod: t.filter((o) => o.payment?.method === 'cod' && !o.cancelled).length,
     toConfirm: t.filter((o) => !o.confirmed && !o.cancelled && o.pay !== 'failed').length,
     recent: newestFirst(t).slice(0, 8), top: topToday(orders),
@@ -82,7 +88,8 @@ export function byUrgency(items: WorkItem[]): Record<Urgency, WorkItem[]> {
 export function appTarget(x: WorkItem): { href: string; inApp: boolean } {
   const a = x.action;
   const kind = x.kind as string;
-  if (a.section === 'orders' && !a.path) return { href: mhref('orders', a.query), inApp: true };
+  // «Ready to fulfil» counts paid orders still inside the 24-hour window (late ones are their own card): open that set.
+  if (a.section === 'orders' && !a.path) return { href: mhref('orders', x.id === 'orders-fulfil' ? { ...a.query, view: 'ontime' } : a.query), inApp: true };
   if (a.section === 'orders' && a.path) return { href: mhref(`orders/${a.path}`, a.query), inApp: true };
   if (kind === 'stock' || (a.section === 'inventory' && !a.path)) {
     const sku = x.skus[0];

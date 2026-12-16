@@ -1,5 +1,5 @@
 // Chat list: cases waiting on us first (by reply time left, as the dashboard sorts «due soonest»), then the ones
-// waiting on the customer or carrier, then resolved. Filter in the URL (`?f=reply|waiting|resolved`).
+// waiting on the customer or carrier (each row says which: «بانتظار العميل» or the carrier's time chip), then resolved. Filter in the URL (`?f=reply|waiting|resolved`).
 import { Inbox, Lock, MessageCircle } from 'lucide-react';
 import { useLang } from '../../../core/lang';
 import type { Route } from '../../../core/router';
@@ -21,7 +21,7 @@ export function CaseList({ all, now, route }: { all: Case[]; now: number; route:
   const counts = bucketCounts(all);
   const late = breachedCount(all, now);
   const rows = bucketCases(all, b, now);
-  const label: Record<Bucket, string> = { reply: tx('تحتاج ردك', 'To reply'), waiting: tx('بانتظار العميل', 'Waiting'), resolved: tx('محلولة', 'Resolved') };
+  const label: Record<Bucket, string> = { reply: tx('تحتاج ردك', 'To reply'), waiting: tx('بانتظار غيرك', 'Waiting on others'), resolved: tx('محلولة', 'Resolved') };
 
   if (!perms.manage) return (
     <><TopBar title={tx('المحادثات', 'Chats')} />
@@ -50,7 +50,7 @@ export function CaseList({ all, now, route }: { all: Case[]; now: number; route:
         {rows.length === 0 ? (
           <div className="px-4">
             <EmptyState as="h2" icon={b === 'reply' ? <MessageCircle className="size-6" aria-hidden="true" /> : <Inbox className="size-6" aria-hidden="true" />}
-              title={b === 'reply' ? tx('ما فيه محادثة تنتظر ردك', 'No chat is waiting on you') : b === 'waiting' ? tx('لا محادثات بانتظار العميل', 'Nothing waiting on customers') : tx('لا محادثات محلولة بعد', 'No resolved chats yet')}>
+              title={b === 'reply' ? tx('ما فيه محادثة تنتظر ردك', 'No chat is waiting on you') : b === 'waiting' ? tx('لا محادثات بانتظار العميل أو الناقل', 'Nothing waiting on a customer or carrier') : tx('لا محادثات محلولة بعد', 'No resolved chats yet')}>
               {b === 'reply' ? tx('تصلك هنا رسائل العملاء من المتجر والتقييمات المنخفضة والأسئلة والمرتجعات.', 'Customer messages from the store, low reviews, questions and returns land here.') : undefined}
             </EmptyState>
           </div>
@@ -70,7 +70,7 @@ export function CaseList({ all, now, route }: { all: Case[]; now: number; route:
                       </span>
                       <span className="mt-0.5 block truncate text-[13px] font-medium text-fg">{c.subject[lang]} <span className="font-normal text-muted">· {T.type(c.type)}</span></span>
                       {m && <span className="mt-0.5 block truncate text-[13px] text-muted" dir="auto">{m.from === 'store' ? tx('أنت: ', 'You: ') : ''}{m.text}</span>}
-                      <span className="mt-1.5 flex flex-wrap items-center gap-1.5"><SlaChip c={c} now={now} />{c.assignee && <span className="text-[11px] text-muted">{tx(`المسؤول: ${c.assignee}`, `Owner: ${c.assignee}`)}</span>}</span>
+                      <span className="mt-1.5 flex flex-wrap items-center gap-1.5">{b === 'waiting' && c.status === 'customer' && <span className="rounded-full bg-surface-2 px-2 text-[11px] font-semibold leading-5 text-fg" data-m-waits-on={c.status}>{T.status(c.status)}</span>}<SlaChip c={c} now={now} />{c.assignee && <span className="text-[11px] text-muted">{tx(`المسؤول: ${c.assignee}`, `Owner: ${c.assignee}`)}</span>}</span>
                     </span>
                     {unread && <span className="mt-2 size-2.5 shrink-0 rounded-full bg-brand-600" aria-label={tx('جديدة', 'New')} />}
                   </a>

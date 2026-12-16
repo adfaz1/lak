@@ -240,7 +240,8 @@ export default function OrderDetail({ refId, route }: { refId: string; route: Ro
                         <div className="mt-2 flex flex-wrap gap-1.5">
                           {it.sku === 'GIFT-WRAP' ? <Badge tone="brand">{tx('خدمة تغليف', 'Wrapping service')}</Badge> : it.noShip && <Badge tone={o.pay === 'failed' ? 'gray' : it.noShip === 'service' || it.noShip === 'booking' ? 'sky' : 'green'}>{it.noShip === 'service' || it.noShip === 'booking' ? tx('مجدول · بلا شحن', 'Scheduled · no shipping') : o.pay === 'failed' ? tx('يُرسل بالبريد بعد الدفع', 'Emailed after payment') : tx('أُرسل بالبريد · بلا شحن', 'Emailed · no shipping')}</Badge>}
                           {lv.fulfilled > 0 && !it.noShip && <Badge tone={lv.remaining === 0 ? 'green' : 'amber'}>{tx(`مجهّز ${lv.fulfilled} من ${it.qty}`, `${lv.fulfilled} of ${it.qty} fulfilled`)}</Badge>}
-                          {lv.refunded > 0 && <Badge tone="gray">{tx(`مسترد ${lv.refunded}`, `${lv.refunded} refunded`)}</Badge>}
+                          {lv.refunded - lv.refundPending > 0 && <Badge tone="gray">{tx(`مسترد ${lv.refunded - lv.refundPending}`, `${lv.refunded - lv.refundPending} refunded`)}</Badge>}
+                          {lv.refundPending > 0 && <Badge tone="amber">{tx(`استرداد ${lv.refundPending} بانتظار المزوّد`, `Refund of ${lv.refundPending} awaiting provider`)}</Badge>}
                           {held.map(([loc, n]) => <Badge key={`h${loc}`} tone="brand" icon={<Lock className="size-3" aria-hidden="true" />}>{tx(`محجوز ${n} · ${LOCATIONS[loc].ar}`, `${n} held · ${LOCATIONS[loc].en}`)}</Badge>)}
                           {lv.stock.map((s) => <Badge key={s.loc} tone={s.n ? 'sky' : 'gray'} icon={<MapPin className="size-3" aria-hidden="true" />}>{LOCATIONS[s.loc][lang]} <b className="tabular-nums">{s.n}</b></Badge>)}
                         </div>

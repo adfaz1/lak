@@ -3,7 +3,7 @@ import { allOrders } from '../../merchant/domain';
 import { beautyFixtures, productFixtures, skusOf, typeFixtures, type Product } from '../../merchant/catalog';
 import { initialLevels, levelOf, lowStock, type StockLog } from '../../merchant/inventory';
 import {
-  applyCount, bumpCount, countDiffs, describeAr, emptyCount, filterCounts, filterList, lowRows, matchesQuery, normaliseCode, orderRefIn, quickAdjust,
+  applyCount, bumpCount, countDiffs, driftSince, describeAr, emptyCount, filterCounts, filterList, lowRows, matchesQuery, normaliseCode, orderRefIn, quickAdjust,
   resolveCode, setCount, suggestSku, type CountSession,
 } from './model';
 
@@ -96,6 +96,11 @@ describe('adjustments and counts', () => {
     const moved = levels.map((l) => (l.sku === 'OUD-100' && l.loc === 'ryd' ? { ...l, onHand: 3, version: l.version + 1 } : l));
     expect(applyCount(moved, [], 'ryd', diffs, 'count', 'You', '').conflicts).toEqual(['OUD-100']);
     expect(bumpCount(s, 'OUD-100', -5).counts[0].n).toBe(0);
+    // QA P33: stock moved while the review was open → shown as drift, not silently recomputed.
+    const now = countDiffs(s, moved);
+    expect(driftSince(diffs, now)).toEqual([{ sku: 'OUD-100', was: 4, now: 3 }]);
+    expect(now.find((d) => d.sku === 'OUD-100')!.delta).toBe(-1);
+    expect(driftSince(now, now)).toEqual([]);
   });
 });
 

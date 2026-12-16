@@ -49,13 +49,15 @@ export default function OrdersList({ route }: { route: Route }) {
   }, [shown, rows.length]);
 
   const name: Record<MView, string> = {
-    needs: tx('يحتاج تجهيزًا', 'To fulfil'), cod: tx('تأكيد الدفع عند الاستلام', 'COD to confirm'), late: tx('متأخر', 'Late'),
+    needs: tx('يحتاج تجهيزًا', 'To fulfil'), ontime: tx('ضمن مهلة 24 ساعة', 'Within 24 hours'), carrier: tx('بانتظار الناقل', 'Awaiting carrier'), cod: tx('تأكيد الدفع عند الاستلام', 'COD to confirm'), late: tx('متأخر', 'Late'),
     payfail: tx('دفع لم يكتمل', 'Payment failed'), shipped: tx('شُحن', 'Shipped'), returns: tx('مرتجعات واستردادات', 'Returns & refunds'), all: tx('الكل', 'All'),
   };
   const fieldName: Record<MatchField, string> = { ref: tx('رقم الطلب', 'order no.'), customer: tx('الاسم', 'name'), phone: tx('الجوال', 'mobile'), city: tx('المدينة/العنوان', 'city/address'), product: tx('المنتج', 'product'), sku: 'SKU', email: tx('البريد', 'email'), tag: tx('الوسم', 'tag') };
   const empty: Record<MView, string> = {
     needs: tx('لا طلبات تنتظر التجهيز. أحسنت!', 'Nothing waiting to be fulfilled. Well done!'),
     cod: tx('لا طلبات دفع عند الاستلام تنتظر التأكيد. تظهر هنا حين يطلب عميل الدفع عند الاستلام.', 'No cash-on-delivery orders to confirm. They appear here when a customer chooses cash on delivery.'),
+    ontime: tx('لا طلبات مدفوعة ضمن مهلة الـ24 ساعة تنتظر التجهيز.', 'No paid orders inside the 24-hour window waiting to be fulfilled.'),
+    carrier: tx('لا طرود تنتظر استلام الناقل.', 'No parcels waiting for the carrier.'),
     late: tx('لا طلبات متأخرة.', 'No late orders.'), payfail: tx('لا طلبات فشل دفعها.', 'No failed payments.'),
     shipped: tx('لا شحنات بعد.', 'No shipments yet.'), returns: tx('لا مرتجعات ولا استردادات.', 'No returns or refunds.'), all: tx('لا طلبات بعد.', 'No orders yet.'),
   };

@@ -39,7 +39,8 @@ describe('views and search', () => {
     const all = fixtures();
     expect(search(all, 'needs', '').length).toBe(3);
     expect(search(all, 'payfail', '').length).toBe(1);
-    expect(search(all, 'shipped', '').length).toBe(3);
+    // A printed label is not a shipment (QA O6: 10478 has a label, the carrier has not collected it).
+    expect(search(all, 'shipped', '').map((o) => o.ref).sort()).toEqual(['10476', '10477']);
   });
   it('finds by reference or by name in either language', () => {
     const all = fixtures();

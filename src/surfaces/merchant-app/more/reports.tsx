@@ -99,7 +99,10 @@ function ReportsScreen({ route }: { route: Route }) {
           <div className="rounded-2xl border border-border bg-surface p-4" data-m-channels>
             {r.bookOrders ? <BarList label={tx('المبيعات حسب القناة', 'Sales by channel')} max={100} rows={r.channels.map((c) => ({ key: c.channel, label: chan[c.channel], value: c.share, display: <bdi dir="ltr">{c.share}%</bdi>, sub: <>{tx(`${formatInt(c.orders)} طلب · `, `${formatInt(c.orders)} order(s) · `)}<Money v={c.revenue} /></> }))} />
               : <p className="text-sm text-muted">{tx('لا طلبات في هذه الفترة بعد.', 'No orders in this period yet.')}</p>}
-            <p className="mt-3 text-xs text-muted">{tx(`من سجل الطلبات (${formatInt(r.bookOrders)} طلب)، شامل الشحن والضريبة.`, `From the order book (${formatInt(r.bookOrders)} orders), incl. shipping and VAT.`)}</p>
+            <p className="mt-3 text-xs text-muted" data-m-channels-coverage>{r.bookOrders < r.statOrders
+              ? tx(`تغطي هذه النسب ${formatInt(r.bookOrders)} من ${formatInt(r.statOrders)} طلب في الفترة: الطلبات المحفوظة بتفاصيلها في سجل الطلبات (شامل الشحن والضريبة). الباقي (${formatInt(r.statOrders - r.bookOrders)}) محسوب في الإحصاء اليومي أعلاه بدون قناة مسجّلة، فما دخل في القسمة.`,
+                `These shares cover ${formatInt(r.bookOrders)} of ${formatInt(r.statOrders)} orders in the period: the ones kept in full in the order book (incl. shipping and VAT). The other ${formatInt(r.statOrders - r.bookOrders)} are counted in the daily statistics above without a recorded channel, so they are not split.`)
+              : tx(`تغطي كل طلبات الفترة (${formatInt(r.bookOrders)} طلب) من سجل الطلبات، شامل الشحن والضريبة.`, `Covers all ${formatInt(r.bookOrders)} orders in the period from the order book, incl. shipping and VAT.`)}</p>
           </div>
         </Section>
 

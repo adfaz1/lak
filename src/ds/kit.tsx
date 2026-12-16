@@ -262,6 +262,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setTimeout(() => setList((l) => l.filter((x) => x.id !== id)), 6000);
   }, []);
   const Icon = { ok: CheckCircle2, info: Info, bad: AlertCircle };
+  // A toast never blocks what is under it: one without an action lets taps through and goes at the next tap.
+  const shown = list.some((t) => !t.action);
+  useEffect(() => {
+    if (!shown) return;
+    const off = () => setList((l) => l.filter((x) => x.action));
+    document.addEventListener('pointerdown', off, true);
+    return () => document.removeEventListener('pointerdown', off, true);
+  }, [shown]);
   return (
     <ToastCtx.Provider value={push}>
       {children}
@@ -269,7 +277,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {list.map((t) => {
           const I = Icon[t.tone];
           return (
-            <div key={t.id} role="status" className="pointer-events-auto flex items-center gap-3 rounded-2xl bg-fg px-4 py-3 text-sm text-bg shadow-pop">
+            <div key={t.id} role="status" data-toast={t.action ? 'action' : 'info'} className={cn(t.action ? 'pointer-events-auto' : 'pointer-events-none', 'flex items-center gap-3 rounded-2xl bg-fg px-4 py-3 text-sm text-bg shadow-pop')}>
               <I className={cn('size-5 shrink-0', t.tone === 'ok' ? 'text-emerald-400' : t.tone === 'bad' ? 'text-red-400' : 'text-sky-400')} aria-hidden="true" />
               <span className="flex-1">{t.text}</span>
               {t.action && <button type="button" onClick={() => { t.action!.run(); setList((l) => l.filter((x) => x.id !== t.id)); }} className="font-semibold text-sky-300 hover:underline">{t.action.label}</button>}

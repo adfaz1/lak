@@ -152,7 +152,8 @@ export const photoMediaId = (productId: string) => `photo-${productId}`;
 const LIVE_URLS = new Set<string>();
 export const rememberUrl = (u: string) => { LIVE_URLS.add(u); return u; };
 export function mediaSrc(m: Media, size: 'thumb' | 'large' = 'thumb'): string | undefined {
-  if (m.src) return LIVE_URLS.has(m.src) ? m.src : undefined;
+  // A data URL (the phone app keeps a small JPEG of a camera photo) survives a reload; an object URL does not.
+  if (m.src) return LIVE_URLS.has(m.src) || m.src.startsWith('data:image/') ? m.src : undefined;
   const pid = FIXTURE_MEDIA[m.id] ?? (m.id.startsWith('photo-') ? m.id.slice(6) : undefined);
   return productPhoto(pid, size);
 }

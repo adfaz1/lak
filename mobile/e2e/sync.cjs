@@ -125,6 +125,9 @@ async function confirmCod(page, ref) {
     ok('marketing: orders say «no access», no order data loaded from the server', await D.page.getByText('لا تملك صلاحية عرض الطلبات').waitFor({ timeout: 15000 }).then(() => true, () => false)
       && !(await D.page.locator('[data-m-tab="orders"] .absolute').count()));
     await D.page.screenshot({ path: `${OUT}/06-marketing-orders.png` });
+    await D.page.goto(`${BASE}/#/m/account`);
+    ok('marketing: sync settles (live/polling) with nothing «pending»', await until(async () => ['live', 'polling'].includes(await syncState(D.page)), 20000)
+      && !/بانتظار الإرسال/.test(await D.page.locator('[data-m-sync]').first().textContent()), `${await syncState(D.page)} · ${(await D.page.locator('[data-m-sync]').first().textContent()).trim()}`);
 
     // ── A new order reaches the team, each role sees what it may ──
     const r1 = await demoOrder(A.page);
@@ -195,6 +198,24 @@ async function confirmCod(page, ref) {
       await F.page.screenshot({ path: `${OUT}/10-account-${tag}.png`, fullPage: true });
       ok(`${tag}: login and account fit the screen`, a && b);
       await F.ctx.close();
+    }
+
+    // ── A device signed out from another device: it learns at once, without opening the account page ──
+    {
+      const C2 = await phone(browser, 'finance-2');
+      await signIn(C2.page, P.finance);
+      await C.page.goto(`${BASE}/#/m/orders`);
+      await C.page.waitForTimeout(1500);
+      const devC = (await session(C.page)).deviceId;
+      await C2.page.goto(`${BASE}/#/m/account`);
+      C2.page.once('dialog', (d) => d.accept());
+      await C2.page.locator('[data-m-device="other"]').first().waitFor({ timeout: 10000 });
+      const r = await apiCall((await session(C2.page)).token, 'DELETE', `/devices/${devC}`);
+      const t = Date.now();
+      ok('device signed out from another device: its app ends the session within seconds, on any screen', r.status === 200 && await until(async () => (await session(C.page)) === null, 15000), `${Date.now() - t} ms`);
+      await C.page.goto(`${BASE}/#/m/more`);
+      await C.page.screenshot({ path: `${OUT}/10b-device-removed.png` });
+      await C2.ctx.close();
     }
 
     // ── Removal: the member is signed out and told why ──

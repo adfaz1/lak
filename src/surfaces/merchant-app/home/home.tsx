@@ -115,6 +115,7 @@ function TodayCard({ money }: { money: boolean }) {
                 <p className="text-3xl font-bold tracking-tight tabular-nums text-fg" data-m-today="sales"><Money v={c.today.sales} /></p></div>
               <p className="pb-1">{delta(c.today.sales, c.yesterday.sales)}</p>
             </div>
+            {c.today.codDue > 0 && <p className="mt-1 text-xs text-muted" data-m-today="cod-due">{tx('+ عند الاستلام بانتظار التحصيل ', '+ cash on delivery not collected yet ')}<Money v={c.today.codDue} className="font-semibold text-fg" /></p>}
             <div className="mt-3 grid grid-cols-2 gap-2">
               {tile(tx('الطلبات', 'Orders'), c.today.orders, delta(c.today.orders, c.yesterday.orders), 'orders')}
               {tile(tx('متوسط الطلب', 'Average order'), c.today.aov === null ? '—' : <Money v={c.today.aov} />, delta(c.today.aov, c.yesterday.aov), 'aov')}
