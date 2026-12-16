@@ -1,5 +1,5 @@
 // LAK design system v2: icons and components. Screens compose these; they do not invent their own controls.
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { useLang } from '../../core/lang';
 import { formatMoney } from '../../core/format';
 
@@ -7,7 +7,7 @@ import { formatMoney } from '../../core/format';
 
 export function useTx() {
   const { lang } = useLang();
-  return (ar: string, en: string) => (lang === 'ar' ? ar : en);
+  return useCallback((ar: string, en: string) => (lang === 'ar' ? ar : en), [lang]);
 }
 
 /* ---------- Icons (24px grid, 1.75 stroke, rounded) ---------- */

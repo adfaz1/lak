@@ -1,5 +1,5 @@
 // Local UI helpers for the merchant workspace (built here rather than in core, per the brief).
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { useLang, type L } from '../../core/lang';
 import { link, replace } from '../../core/router';
 import { Badge, Money, type Tone } from '../../core/ui';
@@ -9,7 +9,7 @@ import { testStore } from './stores';
 /** Inline bilingual string: every visible string is written in Arabic and English at the point of use. */
 export function useTx() {
   const { lang } = useLang();
-  return (ar: string, en: string) => (lang === 'ar' ? ar : en);
+  return useCallback((ar: string, en: string) => (lang === 'ar' ? ar : en), [lang]);
 }
 export function useL() {
   const { lang } = useLang();

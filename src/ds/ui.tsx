@@ -1,6 +1,6 @@
 // LAK component library. Screens compose these; they never restyle primitives locally.
 import { clsx, type ClassValue } from 'clsx';
-import { useEffect, useId, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react';
 import { CircleHelp, ImageOff, Inbox, AlertTriangle, RotateCw, TrendingUp, TrendingDown } from 'lucide-react';
 import { useLang } from '../core/lang';
 import { formatMoney } from '../core/format';
@@ -8,9 +8,10 @@ import { formatMoney } from '../core/format';
 export const cn = (...v: ClassValue[]) => clsx(v);
 
 /* ---------- Bilingual helper ---------- */
+/** Stable per language, so it is safe in hook dependencies (a new function each render re-ran effects that list it). */
 export function useTx() {
   const { lang } = useLang();
-  return (ar: string, en: string) => (lang === 'ar' ? ar : en);
+  return useCallback((ar: string, en: string) => (lang === 'ar' ? ar : en), [lang]);
 }
 
 /* ---------- Buttons ---------- */

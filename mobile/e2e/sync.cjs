@@ -35,8 +35,11 @@ async function phone(browser, label, opts = {}) {
   await ctx.addInitScript(([api, dark]) => { try { localStorage.setItem('lak.m.api', api); if (dark) localStorage.setItem('lak.theme', 'dark'); } catch {} }, [API, !!opts.dark]);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
+  const hits = { me: 0, team: 0, after401: [] };
+  page.on('request', (r) => { const u = r.url(); if (u.startsWith(API)) { const p = new URL(u).pathname; if (p === '/me') hits.me++; if (p === '/team') hits.team++; } });
+  page.on('response', (r) => { if (r.url().startsWith(API) && r.status() === 401) hits.after401.push(new URL(r.url()).pathname); });
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::|ERR_/.test(m.text())) errors.push(`${label} console: ${m.text()}`); });
-  return { ctx, page, label };
+  return { ctx, page, label, hits };
 }
 const session = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('lak.m.session') || 'null'));
 const refs = (page) => page.evaluate(() => (JSON.parse(localStorage.getItem('lak.fx.merchant.ordersStore') || '[]')).map((o) => o.ref));
@@ -103,6 +106,8 @@ async function confirmCod(page, ref) {
     ok('owner orders uploaded to the server', srvA.json.items.length === localA.length && localA.length > 10, `${srvA.json.items.length}/${localA.length}`);
     await A.page.screenshot({ path: `${OUT}/03-owner-account.png`, fullPage: true });
     ok('account page: no horizontal scroll', await noHScroll(A.page));
+    { const m0 = A.hits.me, t0 = A.hits.team; await sleep(6000);
+      ok('account page stays quiet while open (no request loop)', A.hits.me - m0 <= 1 && A.hits.team - t0 <= 1, `/me +${A.hits.me - m0}, /team +${A.hits.team - t0} in 6 s`); }
 
     // ── Team joins with roles ──
     ok('owner invites fulfilment, finance and marketing', (await invite(A.page, P.packer, 'fulfilment')) && (await invite(A.page, P.finance, 'finance')) && (await invite(A.page, P.marketer, 'marketing')));
@@ -219,6 +224,8 @@ async function confirmCod(page, ref) {
     const sNow = await session(A.page);
     await A.page.click('[data-m-signout]');
     await A.page.waitForURL(/#\/m\/more/);
+    const n401 = A.hits.after401.length; await sleep(4000);
+    ok('after sign-out the app stops calling the server with the old session', A.hits.after401.length === n401, A.hits.after401.slice(n401).join(','));
     ok('owner signed out; token no longer valid', (await session(A.page)) === null && (await apiCall(sNow.token, 'GET', '/me')).status === 401);
   } catch (e) {
     ok('journey ran to the end', false, e.message.split('\n')[0]);

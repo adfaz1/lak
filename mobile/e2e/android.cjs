@@ -190,6 +190,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const ref = String(70000 + Math.floor(Math.random() * 9999));
       const data = { ref, customer: { ar: 'عميل اختبار', en: 'Test customer' }, city: { ar: 'جدة', en: 'Jeddah' }, pay: 'paid', ful: 'unfulfilled', ship: 'none', fee: 2500,
         items: [{ name: { ar: 'كوب', en: 'Mug' }, qty: 1, unit: 4500, sku: 'MUG-1' }], log: [], confirmed: false, channel: 'store', fulfilments: [], refunds: [], slips: [], settled: false, payment: { method: 'cod', state: 'pending' } };
+      const apiErrors = []; page.on('response', (r) => { if (r.url().startsWith(API) && r.status() >= 400) apiErrors.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`); });
       const put = await call(v.json.token, 'PUT', `/sync/orders/${ref}`, { baseVersion: 0, data });
       let got = null;
       for (let i = 0; i < 20 && !got; i++) {
@@ -199,7 +200,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       }
       await sh('cmd statusbar expand-notifications').catch(() => {});
       await sleep(1200); await shot('13-native-remote-order'); await sh('cmd statusbar collapse').catch(() => {});
-      ok('an order from a teammate’s device arrives as a system notification', put.status === 200 && !!got, { put: put.status, title: got });
+      const diag = got ? undefined : await page.evaluate((r) => {
+        const j = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+        return { sync: document.querySelector('[data-m-sync]')?.getAttribute('data-m-sync'), hasOrder: (j('lak.fx.merchant.ordersStore') || []).some((o) => o.ref === r),
+          notices: (j('lak.fx.m.notices') || []).slice(0, 3).map((n) => n.title?.ar), prefs: j('lak.fx.m.notifPrefs'), hash: location.hash };
+      }, ref).catch((e) => String(e));
+      ok('an order from a teammate’s device arrives as a system notification', put.status === 200 && !!got, { put: put.status, title: got, diag, apiErrors: apiErrors.slice(-6) });
       await page.evaluate(() => { location.hash = '#/m/account'; });
       await page.click('[data-m-signout]', { timeout: 20000 });
       await sleep(1500);
