@@ -1,0 +1,165 @@
+{
+  "when": "2026-12-16T10:19:43.692Z",
+  "device": "sdk_gphone64_x86_64",
+  "results": [
+    {
+      "name": "starts on the merchant app (#/m) as native android",
+      "pass": true,
+      "info": {
+        "hash": "#/m",
+        "native": "android",
+        "isNative": true,
+        "sw": 412,
+        "vw": 412,
+        "dir": "rtl",
+        "insetTop": "",
+        "insetBottom": "",
+        "tabs": [
+          "home",
+          "orders",
+          "scan",
+          "chat",
+          "more"
+        ],
+        "sw_registered": false,
+        "startMs": 14527
+      }
+    },
+    {
+      "name": "five tabs, Arabic RTL, no horizontal scroll",
+      "pass": true,
+      "info": {
+        "hash": "#/m",
+        "native": "android",
+        "isNative": true,
+        "sw": 412,
+        "vw": 412,
+        "dir": "rtl",
+        "insetTop": "",
+        "insetBottom": "",
+        "tabs": [
+          "home",
+          "orders",
+          "scan",
+          "chat",
+          "more"
+        ],
+        "sw_registered": false
+      }
+    },
+    {
+      "name": "safe-area insets provided to the page (edge-to-edge)",
+      "pass": false,
+      "info": {
+        "api": 35,
+        "top": "",
+        "bottom": ""
+      }
+    },
+    {
+      "name": "top bar starts below the status bar area",
+      "pass": true,
+      "info": {
+        "x": 0,
+        "y": 0,
+        "width": 412.19049072265625,
+        "height": 56.761905670166016
+      }
+    },
+    {
+      "name": "tab bar fully on screen",
+      "pass": true,
+      "info": {
+        "x": 0,
+        "y": 777.5238037109375,
+        "width": 412.19049072265625,
+        "height": 64.76190185546875
+      }
+    },
+    {
+      "name": "back button closes the open sheet first",
+      "pass": true,
+      "info": {
+        "sheetOpened": true,
+        "hash": "#/m/orders/10480",
+        "sheet": false
+      }
+    },
+    {
+      "name": "back button returns to the list",
+      "pass": true,
+      "info": "#/m/orders"
+    },
+    {
+      "name": "notification permission granted in the app",
+      "pass": true,
+      "info": "granted"
+    },
+    {
+      "name": "demo order posts a system notification with Confirm/Open",
+      "pass": true,
+      "info": {
+        "count": 1,
+        "title": "طلب جديد #10484 · دفع عند الاستلام",
+        "actions": "2"
+      }
+    },
+    {
+      "name": "deep link opens the order (confirm sheet)",
+      "pass": true,
+      "info": "#/m/orders/10484?act=confirm"
+    },
+    {
+      "name": "camera stream runs in the scanner",
+      "pass": true,
+      "info": {
+        "ready": 4,
+        "w": 720,
+        "h": 1280
+      }
+    },
+    {
+      "name": "restart keeps theme and the demo order",
+      "pass": true,
+      "info": {
+        "before": {
+          "dark": true,
+          "orders": 19
+        },
+        "after": {
+          "dark": true,
+          "hash": "#/m",
+          "hasDemo": true
+        }
+      }
+    },
+    {
+      "name": "back on the first screen leaves the app",
+      "pass": true,
+      "info": "topResumedActivity=ActivityRecord{84b3fb7 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t7}"
+    },
+    {
+      "name": "no crashes in logcat",
+      "pass": true,
+      "info": []
+    },
+    {
+      "name": "no JS errors in the web view",
+      "pass": true,
+      "info": []
+    }
+  ],
+  "logcat": [
+    "--------- beginning of main",
+    "12-16 10:19:23.698  4356  4417 E chromium: [1216/101923.698685:ERROR:variations_seed_loader.cc(37)] Seed missing signature.",
+    "12-16 10:19:23.977  4356  4438 E chromium: [ERROR:simple_file_enumerator.cc(21)] opendir /data/user/0/sa.lak.merchant/cache/WebView/Default/HTTP Cache/Code Cache/js: No such file or directory (2)",
+    "12-16 10:19:23.977  4356  4438 E chromium: [ERROR:simple_index_file.cc(614)] Could not reconstruct index from disk",
+    "12-16 10:19:26.125  4428  4483 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 10:19:26.125  4428  4483 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 10:19:26.230  4428  4483 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 10:19:26.234  4428  4483 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 10:19:26.540  4428  4483 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 10:19:26.540  4428  4483 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw",
+    ""
+  ]
+}
