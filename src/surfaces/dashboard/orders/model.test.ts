@@ -295,3 +295,21 @@ describe('manual order', () => {
     expect(o.log[0]).toMatchObject({ actor: 'سارة', at: NOW });
   });
 });
+
+describe('bulk never moves a refunded item', async () => {
+  const { opsBulkReason: reason } = await import('./model');
+  const paid = allOrders().find((o) => o.pay === 'paid' && o.ship === 'none' && o.ful === 'none' && !o.cancelled && o.fulfilments.length === 0 && o.items.length >= 1)!;
+  const loc = paid.fulfilments[0]?.loc ?? ('riyadh' as Order['fulfilments'][number]['loc']);
+  const refund = { id: 'rq', amount: 100, qty: paid.items.map((_, i) => (i === 0 ? 1 : 0)), shipping: 0, restock: paid.items.map(() => 0), loc, reason: '', status: 'pending' as const };
+  it('labels: an order with a refund (even pending) is done from its page', () => {
+    expect(reason(paid, 'labels')).toBeNull();
+    expect(reason({ ...paid, refunds: [refund] }, 'labels')).toBe('refundInBox');
+  });
+  it('handed to carrier: a refunded unit in a labelled parcel blocks it; once out of the parcel it goes', () => {
+    const labelled: Order = { ...paid, ship: 'label', ful: 'done', fulfilments: [{ ref: 'P1', loc, qty: paid.items.map((i) => i.qty), ship: 'label', carrier: 'a' }] };
+    expect(reason(labelled, 'shipped')).toBeNull();
+    expect(reason({ ...labelled, refunds: [refund] }, 'shipped')).toBe('refundInBox');
+    const out = { ...labelled, refunds: [refund], fulfilments: [{ ...labelled.fulfilments[0], qty: labelled.fulfilments[0].qty.map((q, i) => (i === 0 ? q - 1 : q)) }] };
+    expect(reason(out, 'shipped')).toBeNull();
+  });
+});

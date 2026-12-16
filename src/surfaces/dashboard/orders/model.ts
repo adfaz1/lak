@@ -8,7 +8,7 @@ import {
   type Pay, type Refund, type Ship, type View,
 } from '../../merchant/domain';
 import type { Customer, Zone } from '../../merchant/workspace';
-import { CITIES as CITIES_LIST, nextOrderRef, type Item } from '../../merchant/domain';
+import { CITIES as CITIES_LIST, nextOrderRef, refundedInParcels, type Item } from '../../merchant/domain';
 import { variantName } from '../../merchant/variant-options';
 import { matchCustomer, reserve, zoneFor as zoneOf } from '../../storefront/bridge';
 import { shippingQuote as quoteZone } from '../settings/model';
@@ -365,7 +365,7 @@ export const canRefundOrder = (o: Order) => !o.cancelled && canRefund(o) && refu
 /* ---------- Bulk (extended) ---------- */
 
 export type OpsBulk = BulkAction | 'labels' | 'shipped' | 'invoices' | 'export';
-export type OpsIneligible = Ineligible | 'cancelled' | 'needsLocation' | 'noLabel' | 'verifying' | 'onHold' | 'diffDue';
+export type OpsIneligible = Ineligible | 'cancelled' | 'needsLocation' | 'noLabel' | 'verifying' | 'onHold' | 'diffDue' | 'refundInBox';
 
 /** Why an order cannot take a bulk action. Export takes everything; invoices need a sale that is or will be collected. */
 export function opsBulkReason(o: Order, action: OpsBulk): OpsIneligible | null {
@@ -377,6 +377,10 @@ export function opsBulkReason(o: Order, action: OpsBulk): OpsIneligible | null {
   if (o.pay === 'failed') return 'payNotConfirmed';
   if (action === 'invoices') return null;
   if (action === 'labels' && o.diffLink && total(o) > collectedOf(o)) return 'diffDue';
+  // A refunded item must not leave in bulk: in a parcel at the carrier it is taken out first; before a label it is not
+  // packed at all (the bulk label packs every unit). Both are done from the order's own page.
+  if (action === 'shipped' && canMarkShipped(o) && refundedInParcels(o, o.fulfilments.flatMap((f, i) => (!f.voided && (f.ship ?? o.ship) === 'label' ? [i] : []))).length) return 'refundInBox';
+  if (action === 'labels' && o.items.some((_, i) => refundedQty(o, i) > 0)) return 'refundInBox';
   if (action === 'shipped') return canMarkShipped(o) ? null : o.ship === 'none' ? 'noLabel' : 'alreadyFulfilled';
   if (o.ship !== 'none' || o.ful !== 'none') return 'alreadyFulfilled';
   if (o.pay === 'refunded' || o.pay === 'partially_refunded') return 'refunded';

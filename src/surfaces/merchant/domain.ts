@@ -476,6 +476,17 @@ const live = (o: Order) => o.refunds.filter((r) => r.status !== 'failed');
 export const refundedTotal = (o: Order) => live(o).reduce((s, r) => s + r.amount, 0);
 export const refundable = (o: Order) => (o.pay === 'failed' ? 0 : (o.paidAmount ?? total(o)) - refundedTotal(o));
 export const refundedQty = (o: Order, idx: number) => live(o).reduce((s, r) => s + (r.qty[idx] ?? 0), 0);
+/**
+ * Items with a refund (requested or confirmed) that sit in the parcels about to leave: they were packed before the
+ * refund, so someone must take them out before the carrier collects. `parcels` = fulfilment indexes, or 'all'.
+ */
+export function refundedInParcels(o: Order, parcels: number[] | 'all'): { idx: number; units: number }[] {
+  const chosen = o.fulfilments.filter((_, i) => parcels === 'all' || parcels.includes(i));
+  return o.items.map((_, idx) => {
+    const inParcels = chosen.reduce((s, f) => s + (f.qty[idx] ?? 0), 0);
+    return { idx, units: Math.min(inParcels, refundedQty(o, idx)) };
+  }).filter((x) => x.units > 0);
+}
 export const shippingRefunded = (o: Order) => live(o).some((r) => r.shipping > 0);
 export const canRefund = (o: Order) => o.pay !== 'failed' && refundable(o) > 0;
 

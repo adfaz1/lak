@@ -1,13 +1,16 @@
 // Orders list (`#/m/orders?view=…&q=…`): views as chips with counts, search by any detail, compact cards, more on scroll.
+// «تحديد» turns on selection: tap cards to pick, «حدد الكل» takes every order in the view, then one action for all (bulk.tsx).
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlarmClock, ScanLine, Search, SearchX, ShoppingBag, X } from 'lucide-react';
+import { AlarmClock, CheckSquare, ScanLine, Search, SearchX, ShoppingBag, Square, X } from 'lucide-react';
 import { useLang } from '../../../core/lang';
 import { replace, type Route } from '../../../core/router';
 import { total, units, type Order } from '../../merchant/domain';
 import { FulBadge, PayBadge, ShipBadge, useAge } from '../../dashboard/orders/ui';
 import { skuPhoto } from '../../dashboard/model/media';
 import { Badge, EmptyState, Money, ProductImage, Ref, cn, useTx } from '../../../ds/ui';
-import { TopBar } from '../kit';
+import { BigButton, TopBar } from '../kit';
+import { useToast } from '../../../ds/kit';
+import { BulkPicker, BulkRun, type MBulk } from './bulk';
 import { mhref } from '../nav';
 import { M_VIEWS, byNewest, inMView, readView, searchOrders, type MatchField, type MView } from './model';
 import { CodBadge, ohrefM, useCod, useCustomers, useOrderAccess, useOrders } from './ui';
@@ -34,11 +37,20 @@ export default function OrdersList({ route }: { route: Route }) {
     return () => window.clearTimeout(t);
   }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setShown(STEP); }, [view, qUrl]);
+  // Selection (null = off). Changing the view or the search clears it, so an action never reaches orders you cannot see.
+  const [sel, setSel] = useState<Set<string> | null>(null);
+  const [pick, setPick] = useState(false);
+  const [act, setAct] = useState<MBulk | null>(null);
+  const toast = useToast();
+  useEffect(() => { setSel((x) => (x ? new Set() : x)); }, [view, qUrl]);
+  const toggle = (ref: string) => setSel((x) => { if (!x) return x; const n = new Set(x); if (n.has(ref)) n.delete(ref); else n.add(ref); return n; });
 
   const { base, why } = useMemo(() => { const r = searchOrders(all, qUrl, customers); return { base: r.orders, why: r.why }; }, [all, qUrl, customers]);
   const counts = useMemo(() => Object.fromEntries(M_VIEWS.map((v) => [v, base.filter((o) => inMView(v, o, cod)).length])) as Record<MView, number>, [base, cod]);
   const rows = useMemo(() => base.filter((o) => inMView(view, o, cod)).sort(byNewest), [base, view, cod]);
   const page = rows.slice(0, shown);
+  const chosen = useMemo(() => (sel ? rows.filter((o) => sel.has(o.ref)) : []), [rows, sel]);
+  const allOn = !!sel && rows.length > 0 && chosen.length === rows.length;
 
   // Load the next batch when the end of the list comes into view.
   const end = useRef<HTMLDivElement>(null);
@@ -66,7 +78,11 @@ export default function OrdersList({ route }: { route: Route }) {
   return (
     <>
       <TopBar title={tx('الطلبات', 'Orders')} sub={tx(`${rows.length} ${name[view]}`, `${rows.length} · ${name[view]}`)}
-        actions={<a href={mhref('scan')} className="grid size-11 place-items-center rounded-full text-fg hover:bg-surface-2" aria-label={tx('امسح رمز طلب', 'Scan an order code')}><ScanLine className="size-5" aria-hidden="true" /></a>} />
+        actions={<>
+          {access.bulk && rows.length > 0 && <button type="button" onClick={() => setSel((x) => (x ? null : new Set()))} aria-pressed={!!sel} data-m-select
+            className={cn('min-h-11 rounded-full px-3 text-sm font-semibold', sel ? 'bg-brand-600 text-white' : 'text-brand-700 hover:bg-surface-2 dark:text-brand-300')}>{sel ? tx('إنهاء التحديد', 'Done selecting') : tx('تحديد', 'Select')}</button>}
+          <a href={mhref('scan')} className="grid size-11 place-items-center rounded-full text-fg hover:bg-surface-2" aria-label={tx('امسح رمز طلب', 'Scan an order code')}><ScanLine className="size-5" aria-hidden="true" /></a>
+        </>} />
       <div className="sticky top-14 z-10 space-y-2 border-b border-border bg-bg/95 px-4 pb-2 pt-3 backdrop-blur" style={{ top: 'calc(56px + var(--safe-area-inset-top, env(safe-area-inset-top)))' }}>
         <form role="search" onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement)?.blur(); }} className="relative">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-5 -translate-y-1/2 text-muted" aria-hidden="true" />
@@ -103,7 +119,7 @@ export default function OrdersList({ route }: { route: Route }) {
           </div>
         ) : (
           <ul className="space-y-2" data-m-orders-list>
-            {page.map((o) => <li key={o.ref}><OrderCard o={o} money={access.money} codS={cod(o)} age={age(o.hoursAgo)} lang={lang} why={why.get(o.ref)?.map((f) => fieldName[f])} /></li>)}
+            {page.map((o) => <li key={o.ref}><OrderCard o={o} money={access.money} codS={cod(o)} age={age(o.hoursAgo)} lang={lang} why={why.get(o.ref)?.map((f) => fieldName[f])} picked={sel ? sel.has(o.ref) : undefined} onPick={() => toggle(o.ref)} /></li>)}
           </ul>
         )}
         {shown < rows.length && (
@@ -112,17 +128,37 @@ export default function OrdersList({ route }: { route: Route }) {
           </div>
         )}
       </div>
+      {sel && (
+        <div className="sticky z-20 px-4 pb-2" style={{ bottom: 'calc(80px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)))' }} data-m-bulkbar>
+          <div className="flex items-center gap-2 rounded-2xl border border-border bg-surface p-2 shadow-lg">
+            <button type="button" onClick={() => setSel(allOn ? new Set() : new Set(rows.map((o) => o.ref)))} data-m-select-all
+              className="min-h-11 shrink-0 rounded-xl px-3 text-sm font-semibold text-brand-700 dark:text-brand-300">{allOn ? tx('ألغِ الكل', 'Clear all') : tx(`حدد الكل (${rows.length})`, `Select all (${rows.length})`)}</button>
+            <BigButton disabled={!chosen.length} onClick={() => setPick(true)} data-m-bulk-open>{chosen.length ? tx(`إجراء على ${chosen.length}`, `Act on ${chosen.length}`) : tx('اختر طلبات', 'Pick orders')}</BigButton>
+          </div>
+        </div>
+      )}
+      {pick && <BulkPicker orders={chosen} onClose={() => setPick(false)} onPick={(a) => { setPick(false); setAct(a); }} />}
+      {act && <BulkRun action={act} orders={chosen} onClose={(ok) => {
+        setAct(null);
+        if (ok.length) { setSel((x) => { if (!x) return x; const n = new Set(x); ok.forEach((r) => n.delete(r)); return n; }); toast({ tone: 'ok', text: tx(`تم على ${ok.length} طلب`, `Done on ${ok.length} orders`) }); }
+      }} />}
     </>
   );
 }
 
-function OrderCard({ o, money, codS, age, lang, why }: { o: Order; money: boolean; codS: ReturnType<ReturnType<typeof useCod>>; age: string; lang: 'ar' | 'en'; why?: string[] }) {
+function OrderCard({ o, money, codS, age, lang, why, picked, onPick }: { o: Order; money: boolean; codS: ReturnType<ReturnType<typeof useCod>>; age: string; lang: 'ar' | 'en'; why?: string[]; picked?: boolean; onPick: () => void }) {
   const tx = useTx();
+  const selecting = picked !== undefined;
+  const Box = picked ? CheckSquare : Square;
   const n = units(o);
   const late = o.pay === 'paid' && o.ful !== 'done' && o.hoursAgo > 24 && !o.cancelled;
   return (
-    <a href={ohrefM(o.ref)} data-m-order={o.ref} className="block rounded-2xl border border-border bg-surface p-3.5 no-underline active:bg-surface-2">
+    <a href={ohrefM(o.ref)} data-m-order={o.ref} data-m-picked={selecting ? String(picked) : undefined}
+      role={selecting ? 'checkbox' : undefined} aria-checked={selecting ? picked : undefined}
+      onClick={selecting ? (e) => { e.preventDefault(); onPick(); } : undefined}
+      className={cn('block rounded-2xl border bg-surface p-3.5 no-underline active:bg-surface-2', picked ? 'border-brand-600 ring-1 ring-brand-600' : 'border-border')}>
       <div className="flex items-start gap-3">
+        {selecting && <Box className={cn('mt-3 size-6 shrink-0', picked ? 'text-brand-600 dark:text-brand-300' : 'text-subtle')} aria-hidden="true" />}
         <ProductImage src={skuPhoto(o.items[0]?.sku ?? '')} alt="" size={48} className="shrink-0" />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-2">

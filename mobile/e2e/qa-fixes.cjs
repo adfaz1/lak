@@ -199,6 +199,64 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok('P33', 'review warns the difference changed (7→8) and blocks recording until re-checked', dis && en);
   });
 
+  // O8: bulk selection in the phone's order list
+  await step('O8', async () => {
+    await p.reload(); await go('/orders');
+    await p.click('[data-m-select]');
+    const cards = p.locator('[data-m-order]');
+    for (let i = 0; i < 3; i++) await cards.nth(i).click();
+    const picked = await p.locator('[data-m-picked="true"]').count();
+    const url = p.url();
+    await shot('O8-1-selected');
+    ok('O8', 'tapping cards picks them (no navigation) and the bar counts them', picked === 3 && /#\/m\/orders/.test(url) && /3/.test(await p.locator('[data-m-bulk-open]').textContent()), `${picked} picked`);
+    ok('O8', 'no horizontal scroll while selecting', await noH());
+    await p.click('[data-m-select-all]');
+    const all = await p.locator('[data-m-bulk-open]').textContent();
+    const n = Number((all.match(/\d+/) || [0])[0]);
+    ok('O8', '«حدد الكل» takes every order in the view, not just the loaded ones', n >= picked && n === Number((await p.locator('[data-m-select-all]').textContent()).match(/\d+/)?.[0] ?? n) || /ألغِ الكل/.test(await p.locator('[data-m-select-all]').textContent()), all.trim());
+    await p.click('[data-m-bulk-open]');
+    await p.waitForSelector('[data-m-bulk-actions]');
+    await shot('O8-2-actions');
+    await p.click('[data-m-bulk-action="labels"]');
+    await p.waitForSelector('[data-m-bulk-phase="review"]');
+    const elig = Number(await p.locator('[data-m-bulk-eligible]').getAttribute('data-m-bulk-eligible'));
+    const reasons = await p.locator('[data-m-bulk-reason]').evaluateAll((l) => l.map((x) => x.getAttribute('data-m-bulk-reason')));
+    await shot('O8-3-review');
+    const before = await p.evaluate(() => JSON.parse(sessionStorage.getItem('lak.fx.merchant.ordersStore') || localStorage.getItem('lak.fx.merchant.ordersStore')).filter((o) => o.ship === 'label').length);
+    await p.click('[data-m-bulk-run]');
+    await p.waitForSelector('[data-m-bulk-phase="result"]', { timeout: 20000 });
+    const okN = Number((await p.locator('[data-m-bulk-count="ok"] dd').textContent()).replace(/\D/g, ''));
+    const after = await p.evaluate(() => JSON.parse(sessionStorage.getItem('lak.fx.merchant.ordersStore') || localStorage.getItem('lak.fx.merchant.ordersStore')).filter((o) => o.ship === 'label').length);
+    await shot('O8-4-result');
+    ok('O8', 'labels run on exactly the eligible orders; skipped ones say why', elig > 0 && okN === elig && after - before === elig && reasons.length > 0, `eligible ${elig}, done ${okN}, labelled +${after - before}, skipped: ${reasons.join(',')}`);
+    const codLabelled = await p.evaluate(() => JSON.parse(sessionStorage.getItem('lak.fx.merchant.ordersStore') || localStorage.getItem('lak.fx.merchant.ordersStore')).filter((o) => (o.payment?.method === 'cod' || o.manual?.pay === 'cod') && !o.confirmed && !o.cancelled && o.ship !== 'none' && o.hoursAgo < 1).map((o) => o.ref));
+    ok('O8', 'an unconfirmed cash-on-delivery order is skipped («بانتظار التأكيد»), never labelled', reasons.includes('onHold') && codLabelled.length === 0, `on hold skipped; labelled unconfirmed COD: ${codLabelled.join(',') || 'none'}`);
+    await p.click('[data-m-bulk-done]');
+    // the refunded item in a labelled parcel is skipped by «سُلّمت للناقل»
+    await go('/orders?view=carrier');
+    if ((await p.getAttribute('[data-m-select]', 'aria-pressed')) !== 'true') await p.click('[data-m-select]');
+    await p.click('[data-m-select-all]');
+    await p.click('[data-m-bulk-open]');
+    await p.click('[data-m-bulk-action="shipped"]');
+    await p.waitForSelector('[data-m-bulk-phase="review"]');
+    const r2 = await p.locator('[data-m-bulk-reason]').evaluateAll((l) => l.map((x) => x.getAttribute('data-m-bulk-reason')));
+    const s2 = await p.locator('[data-m-bulk-reason="refundInBox"]').textContent().catch(() => '');
+    await shot('O8-5-ship-skips-refund');
+    ok('O8', '«سُلّمت للناقل» skips #10480 (refunded item still in its parcel) and says why', r2.includes('refundInBox') && /10480/.test(s2), s2.trim().slice(0, 80));
+    await p.locator('[data-m-sheet] button', { hasText: 'إلغاء' }).click();
+  });
+
+  // O8 roles: who may select (same permission as the dashboard's bulk actions)
+  await step('O8', async () => {
+    const seen = {};
+    for (const role of ['fulfilment', 'finance', 'owner']) {
+      await p.evaluate((r) => { const k = 'lak.fx.merchant.testStore'; const v = JSON.parse(sessionStorage.getItem(k) || localStorage.getItem(k) || '{"role":"owner","mode":"active","failBulk":false,"open":false}'); v.role = r; sessionStorage.setItem(k, JSON.stringify(v)); localStorage.setItem(k, JSON.stringify(v)); }, role);
+      await p.reload(); await go('/orders?view=all');
+      seen[role] = await p.locator('[data-m-select]').count();
+    }
+    ok('O8', '«تحديد» for owner and fulfilment, not for finance', seen.owner === 1 && seen.fulfilment === 1 && seen.finance === 0, JSON.stringify(seen));
+  });
+
   ok('ALL', 'no JS errors', errs.length === 0, errs.slice(0, 3).join(' | '));
   fs.writeFileSync(`${OUT}/results.json`, JSON.stringify(res, null, 1));
   console.log(`${res.filter((r) => r.pass).length}/${res.length} PASS`);
