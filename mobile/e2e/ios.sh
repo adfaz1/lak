@@ -16,7 +16,7 @@ xcrun simctl bootstatus "$DEV" -b
 xcrun simctl status_bar "$DEV" override --time 9:41 --batteryState charged --batteryLevel 100 || true
 xcrun simctl install "$DEV" "$APP"
 xcrun simctl privacy "$DEV" grant camera "$BUNDLE" || true
-xcrun simctl launch "$DEV" "$BUNDLE"
+xcrun simctl launch --stdout="$OUT/stdout-01.log" --stderr="$OUT/stdout-01.log" "$DEV" "$BUNDLE"
 sleep 14
 xcrun simctl io "$DEV" screenshot "$OUT/01-home.png"
 pass=0; fail=0
@@ -25,7 +25,8 @@ running() { pgrep -f "/App.app/App" >/dev/null; }
 n=2
 for path in "m/orders" "m/orders/10482" "m/orders/10482?act=confirm" "m/scan" "m/chat" "m/more" "m/settings" "m/money" "m/products"; do
   xcrun simctl terminate "$DEV" "$BUNDLE" >/dev/null 2>&1 || true
-  SIMCTL_CHILD_LAK_START="$path" xcrun simctl launch "$DEV" "$BUNDLE" >/dev/null
+  log=$(printf '%s/stdout-%02d.log' "$OUT" "$n")
+  SIMCTL_CHILD_LAK_START="$path" xcrun simctl launch --stdout="$log" --stderr="$log" "$DEV" "$BUNDLE" >/dev/null
   sleep 9
   f=$(printf '%s/%02d-%s.png' "$OUT" "$n" "$(echo "$path" | tr '/?=' '---')")
   xcrun simctl io "$DEV" screenshot "$f" >/dev/null
@@ -36,8 +37,9 @@ done
 xcrun simctl openurl "$DEV" "$BUNDLE://m/chat"; sleep 3
 xcrun simctl io "$DEV" screenshot "$OUT/90-system-link-prompt.png" >/dev/null
 if running; then check "app still running after all screens" ok; else check "app still running after all screens" no "process gone"; fi
-xcrun simctl spawn "$DEV" log show --last 10m --style compact --predicate 'process == "App"' > "$OUT/app.log" 2>/dev/null || true
-grep -E "⚡️|\[error\]|TypeError|ReferenceError" "$OUT/app.log" | tail -60 > "$OUT/console.log" || true
+sleep 1
+cat "$OUT"/stdout-*.log > "$OUT/app.log" 2>/dev/null; rm -f "$OUT"/stdout-*.log
+grep -E "⚡️" "$OUT/app.log" | tail -80 > "$OUT/console.log" || true
 errs=$(grep -cE "\[error\]|TypeError|ReferenceError|Unhandled" "$OUT/console.log" || true)
 bridge=$(grep -c "⚡️" "$OUT/app.log" || true)
 if [ "${bridge:-0}" -gt 0 ] && [ "${errs:-0}" = 0 ]; then check "no JS errors in the app log ($bridge bridge lines read)" ok; else check "no JS errors in the app log" no "errors=$errs bridge=$bridge"; fi

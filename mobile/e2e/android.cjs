@@ -50,7 +50,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok('five tabs, Arabic RTL, no horizontal scroll', info.tabs.length === 5 && info.dir === 'rtl' && info.sw <= info.vw, info);
   // Android 15+ draws apps edge-to-edge: then the page must get the system-bar insets (Capacitor injects them).
   const api = Number((await sh('getprop ro.build.version.sdk')).trim());
-  if (api >= 35) ok('safe-area insets provided to the page (edge-to-edge)', parseFloat(info.insetTop) > 0 && parseFloat(info.insetBottom) > 0, { api, top: info.insetTop, bottom: info.insetBottom });
+  // The page's own inset (CSS variable from the shell, or env() on newer web views) and the top bar's padding.
+  const edge = await page.evaluate(() => {
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;top:0;padding-top:var(--safe-area-inset-top, env(safe-area-inset-top));padding-bottom:var(--safe-area-inset-bottom, env(safe-area-inset-bottom))';
+    document.body.appendChild(d); const cs = getComputedStyle(d); const r = { top: parseFloat(cs.paddingTop), bottom: parseFloat(cs.paddingBottom) }; d.remove();
+    const h = document.querySelector('header'); return { ...r, headerPad: h ? parseFloat(getComputedStyle(h).paddingTop) : null, innerH: innerHeight, dpr: devicePixelRatio, screenH: screen.height };
+  });
+  if (api >= 35) ok('edge-to-edge: page draws under the status bar and pads its top bar', edge.top > 0 && edge.bottom > 0 && edge.headerPad >= edge.top - 1, { api, ...edge });
   else console.log('INFO not edge-to-edge on API', api, '— insets', info.insetTop || '-', info.insetBottom || '-');
   const topBar = await page.locator('header').first().boundingBox();
   ok('top bar starts below the status bar area', topBar && topBar.y >= 0, topBar);
