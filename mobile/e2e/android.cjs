@@ -18,6 +18,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (!dev) throw new Error('no device');
   const sh = async (c) => (await dev.shell(c)).toString();
   const shot = (n) => dev.screenshot({ path: `${OUT}/${n}.png` });
+  // Emulators sometimes show «… isn't responding» system dialogs that swallow key presses; they are not the app's.
+  await sh('settings put global hide_error_dialogs 1').catch(() => {});
+  const calm = () => sh('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS').catch(() => {});
+  const back = async () => { await calm(); await sleep(300); await sh('input keyevent 4'); };
+  // Pixel colour at a screen point (for the strip behind the status bar).
+  const { PNG } = require('pngjs');
+  const pixel = async (x, y) => { const png = PNG.sync.read(await dev.screenshot()); const i = (png.width * y + x) << 2; return [png.data[i], png.data[i + 1], png.data[i + 2]]; };
+  const luma = ([r, g, b]) => Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b);
   console.log('device', dev.model(), (await sh('getprop ro.build.version.release')).trim());
 
   await sh(`pm grant ${PKG} android.permission.CAMERA`).catch(() => {});
@@ -57,7 +65,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     document.body.appendChild(d); const cs = getComputedStyle(d); const r = { top: parseFloat(cs.paddingTop), bottom: parseFloat(cs.paddingBottom) }; d.remove();
     const h = document.querySelector('header'); return { ...r, headerPad: h ? parseFloat(getComputedStyle(h).paddingTop) : null, innerH: innerHeight, dpr: devicePixelRatio, screenH: screen.height };
   });
-  if (api >= 35) ok('edge-to-edge: page draws under the status bar and pads its top bar', edge.top > 0 && edge.bottom > 0 && edge.headerPad >= edge.top - 1, { api, ...edge });
+  // Either the page draws under the bars and pads itself (newer WebView), or the shell insets the page (older WebView).
+  if (api >= 35) ok('Android 15 bars: page padded by its insets, or inset by the shell', edge.top > 0 ? edge.headerPad >= edge.top - 1 : edge.innerH < edge.screenH - 20, { api, mode: edge.top > 0 ? 'edge-to-edge' : 'inset by shell', ...edge });
   else console.log('INFO not edge-to-edge on API', api, '— insets', info.insetTop || '-', info.insetBottom || '-');
   const topBar = await page.locator('header').first().boundingBox();
   ok('top bar starts below the status bar area', topBar && topBar.y >= 0, topBar);
@@ -77,11 +86,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let sheetOpened = false;
   if (await more.count()) { await more.click(); sheetOpened = await page.locator('[data-m-sheet]').isVisible().catch(() => false); }
   await shot('04-sheet');
-  await sh('input keyevent 4');
+  await back();
   await sleep(800);
   const afterBack1 = await page.evaluate(() => ({ hash: location.hash, sheet: !!document.querySelector('[data-m-sheet]') }));
   ok('back button closes the open sheet first', sheetOpened && !afterBack1.sheet && afterBack1.hash.includes(`/orders/${ref}`), { sheetOpened, ...afterBack1 });
-  await sh('input keyevent 4');
+  await back();
   await sleep(800);
   const afterBack2 = await page.evaluate(() => location.hash);
   ok('back button returns to the list', /#\/m\/orders(\?|$)/.test(afterBack2), afterBack2);
@@ -137,7 +146,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await shot('09-dark-settings');
   await page.evaluate(() => { location.hash = '#/m/orders'; });
   await sleep(1500);
+  await calm(); await sleep(500);
   await shot('10-dark-orders');
+  const bandDark = luma(await pixel(540, 12));
+  ok('dark theme: the strip behind the status bar is dark too', bandDark < 70, { luma: bandDark });
   const before = await page.evaluate(() => ({ dark: !!document.querySelector('[data-m-app].dark'), orders: document.querySelectorAll('[data-m-order]').length }));
   await sh(`am force-stop ${PKG}`);
   await sleep(1000);
@@ -152,7 +164,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // Leaving from the first screen minimises the app.
   await page.evaluate(() => { location.hash = '#/m'; });
   await sleep(800);
-  await sh('input keyevent 4');
+  await back();
   await sleep(1500);
   const top = await sh('dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -2');
   ok('back on the first screen leaves the app', !top.includes(PKG), top.trim());

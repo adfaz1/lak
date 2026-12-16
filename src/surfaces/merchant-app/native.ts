@@ -161,4 +161,7 @@ export function nativeTheme(dark: boolean): void {
     await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light });
     if (platform() === 'android') await StatusBar.setBackgroundColor({ color: dark ? '#12142a' : '#ffffff' }).catch(() => undefined);
   }).catch(() => undefined);
+  // Android 15+: the strips behind the bars take the container's colour (see SystemAreaPlugin.java).
+  if (platform() === 'android') void import('@capacitor/core').then(({ registerPlugin }) =>
+    registerPlugin<{ setColor(o: { color: string }): Promise<void> }>('LakSystemArea').setColor({ color: dark ? '#12142a' : '#ffffff' })).catch(() => undefined);
 }
