@@ -1,5 +1,5 @@
 {
-  "when": "2026-12-16T14:49:31.409Z",
+  "when": "2026-12-16T15:07:02.454Z",
   "device": "sdk_gphone64_x86_64",
   "results": [
     {
@@ -22,7 +22,7 @@
           "more"
         ],
         "sw_registered": false,
-        "startMs": 7287
+        "startMs": 8652
       }
     },
     {
@@ -135,7 +135,7 @@
       "name": "native app signs in on the live API and syncs live",
       "pass": true,
       "info": {
-        "ms": 7682
+        "ms": 8611
       }
     },
     {
@@ -143,7 +143,17 @@
       "pass": false,
       "info": {
         "put": 200,
-        "title": null
+        "title": null,
+        "diag": {
+          "sync": "live",
+          "hasOrder": true,
+          "notices": [
+            "طلب جديد #10484 · دفع عند الاستلام"
+          ],
+          "prefs": null,
+          "hash": "#/m/account"
+        },
+        "apiErrors": []
       }
     },
     {
@@ -153,7 +163,7 @@
     {
       "name": "back on the first screen leaves the app",
       "pass": true,
-      "info": "topResumedActivity=ActivityRecord{6da545 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t7}"
+      "info": "topResumedActivity=ActivityRecord{41c0921 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t7}"
     },
     {
       "name": "no crashes in logcat",
@@ -162,46 +172,30 @@
     },
     {
       "name": "no JS errors in the web view",
-      "pass": false,
-      "info": [
-        "CE Failed to load resource: the server responded with a status of 401 ()",
-        "CE Failed to load resource: the server responded with a status of 401 ()",
-        "CE Failed to load resource: the server responded with a status of 401 ()",
-        "CE Failed to load resource: the server responded with a status of 401 ()",
-        "CE Failed to load resource: the server responded with a status of 401 ()",
-        "CE Failed to load resource: the server responded with a status of 401 ()",
-        "CE Failed to load resource: the server responded with a status of 401 ()",
-        "CE Failed to load resource: the server responded with a status of 401 ()"
-      ]
+      "pass": true,
+      "info": []
     }
   ],
   "logcat": [
     "--------- beginning of main",
-    "12-16 14:47:29.520  1718  2105 E chromium: [ERROR:icu_util.cc(240)] Invalid file descriptor to ICU data received.",
-    "12-16 14:47:39.722  3526  3760 E chromium: [ERROR:simple_file_enumerator.cc(21)] opendir /data/user/0/sa.lak.merchant/cache/WebView/Default/HTTP Cache/Code Cache/wasm: No such file or directory (2)",
-    "12-16 14:47:39.722  3526  3760 E chromium: [ERROR:simple_index_file.cc(614)] Could not reconstruct index from disk",
-    "12-16 14:47:41.746  3748  3916 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 14:47:41.746  3748  3916 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 14:47:41.782  3748  3916 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 14:47:41.784  3748  3916 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 14:47:41.853  3748  3916 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 14:47:41.853  3748  3916 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 14:47:42.404  3748  3916 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 14:47:42.404  3748  3916 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 14:47:42.532  3748  3916 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 14:47:42.532  3748  3916 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 14:47:42.581  3748  3916 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 14:47:42.584  3748  3916 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 14:48:47.394  6403  6489 E chromium: [ERROR:simple_file_enumerator.cc(21)] opendir /data/user/0/sa.lak.merchant/cache/WebView/Default/HTTP Cache/Code Cache/js: No such file or directory (2)",
-    "12-16 14:48:47.396  6403  6489 E chromium: [ERROR:simple_index_file.cc(614)] Could not reconstruct index from disk",
-    "12-16 14:48:48.921  6476  6557 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 14:48:48.921  6476  6557 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 14:48:48.984  6476  6557 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 14:48:48.984  6476  6557 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 14:48:49.405  6476  6557 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 14:48:49.405  6476  6557 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 14:48:49.440  6476  6557 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
-    "12-16 14:48:49.440  6476  6557 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 15:05:06.987  3203  3315 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 15:05:06.988  3203  3315 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 15:05:07.105  3203  3315 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 15:05:07.108  3203  3315 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 15:05:07.311  3203  3315 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 15:05:07.311  3203  3315 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 15:05:07.341  3203  3315 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 15:05:07.344  3203  3315 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 15:06:21.211  6697  6758 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 15:06:21.212  6697  6758 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 15:06:21.470  6697  6758 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 15:06:21.470  6697  6758 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 15:06:21.582  6697  6758 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 15:06:21.583  6697  6758 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 15:06:22.098  6697  6758 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 15:06:22.099  6697  6758 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 15:06:22.307  6697  6758 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-16 15:06:22.307  6697  6758 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
     ""
   ]
 }
