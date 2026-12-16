@@ -1,7 +1,7 @@
 {
  "base": "http://localhost:5300",
  "api": "http://localhost:8799",
- "at": "2026-12-16T15:23:11.683Z",
+ "at": "2026-12-16T19:54:26.382Z",
  "results": [
   {
    "name": "menu offers sign-in when signed out",
@@ -69,6 +69,11 @@
    "info": ""
   },
   {
+   "name": "marketing: sync settles (live/polling) with nothing «pending»",
+   "pass": true,
+   "info": "live · متزامن مباشرة"
+  },
+  {
    "name": "owner made a new order",
    "pass": true,
    "info": "10484"
@@ -76,7 +81,7 @@
   {
    "name": "it reached fulfilment and finance live",
    "pass": true,
-   "info": "97 ms"
+   "info": "54 ms"
   },
   {
    "name": "fulfilment notice has no amount; finance notice has it",
@@ -106,7 +111,7 @@
   {
    "name": "slow network (400 ms, ~1.6 Mbps): signs in and loads the whole book",
    "pass": true,
-   "info": "12.7 s"
+   "info": "12.6 s"
   },
   {
    "name": "360-dark: login and account fit the screen",
@@ -117,6 +122,11 @@
    "name": "768: login and account fit the screen",
    "pass": true,
    "info": ""
+  },
+  {
+   "name": "device signed out from another device: its app ends the session within seconds, on any screen",
+   "pass": true,
+   "info": "302 ms"
   },
   {
    "name": "removed member: signed out with «أُزلت من المتجر»",
