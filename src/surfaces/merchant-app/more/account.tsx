@@ -124,7 +124,7 @@ export default function Account(_: { route: Route }) {
         <Section title={tx('المتجر', 'Store')}>
           <List>
             <Row lead={ic(Cloud)} title={me?.store.name ?? session.storeName ?? '…'} sub={<SyncLine />} data-m-account="store" />
-            <Row lead={ic(Users)} title={me?.user.name || tx('بدون اسم', 'No name')} sub={<>{me?.user.phone && <bdi dir="ltr">{me.user.phone}</bdi>} · {roleName(session.role, tx)}</>} trail={<Badge tone="brand">{roleName(session.role, tx)}</Badge>} data-m-account-role={session.role} />
+            <Row lead={ic(Users)} title={me?.user.name || tx('أضف اسمك ليعرفك فريقك', 'Add your name so your team knows you')} sub={me?.user.phone ? <bdi dir="ltr">{me.user.phone}</bdi> : undefined} trail={<Badge tone="brand">{roleName(session.role, tx)}</Badge>} data-m-account-role={session.role} />
           </List>
           <NameForms owner={owner} me={me} onSaved={load} />
         </Section>
