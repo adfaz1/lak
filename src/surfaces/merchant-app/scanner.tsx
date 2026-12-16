@@ -23,7 +23,7 @@ async function makeDecoder(): Promise<(c: HTMLCanvasElement) => Promise<string |
   return async (c) => {
     const ctx = c.getContext('2d', { willReadFrequently: true }); if (!ctx) return null;
     const img = ctx.getImageData(0, 0, c.width, c.height);
-    const lum = new Z.RGBLuminanceSource(new Uint8ClampedArray(img.data.buffer), c.width, c.height);
+    const lum = new Z.RGBLuminanceSource(new Int32Array(img.data.buffer), c.width, c.height);
     try { return reader.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(lum))).getText(); } catch { return null; }
   };
 }
