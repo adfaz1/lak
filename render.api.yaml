@@ -1,0 +1,41 @@
+# «لك التاجر» API on a paid instance (always on) with its own Postgres.
+# Adopts the existing service and database by name. The database URL comes from Render itself (never in the repo).
+# Secrets (OTP_PEPPER, VAPID keys) stay as set on the service: `sync: false` keeps their current values.
+services:
+  - type: web
+    name: lak-merchant-api
+    runtime: node
+    plan: starter
+    region: frankfurt
+    branch: main
+    buildCommand: npm ci && npm run server:build
+    startCommand: npm run server:start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: lak-merchant-db
+          property: connectionString
+      - key: NODE_VERSION
+        value: "22"
+      - key: OTP_MODE
+        value: preview
+      - key: ALLOWED_ORIGINS
+        value: https://lak-experience-preview.onrender.com
+      - key: OTP_PEPPER
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+
+databases:
+  - name: lak-merchant-db
+    plan: basic-256mb
+    region: frankfurt
+    postgresMajorVersion: "16"
+    diskSizeGB: 1
+    databaseName: lak_merchant_db
+    user: lak_merchant_db_user
+    ipAllowList: []
