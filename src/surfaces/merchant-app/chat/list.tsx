@@ -21,7 +21,7 @@ export function CaseList({ all, now, route }: { all: Case[]; now: number; route:
   const counts = bucketCounts(all);
   const late = breachedCount(all, now);
   const rows = bucketCases(all, b, now);
-  const label: Record<Bucket, string> = { reply: tx('تحتاج ردك', 'Needs reply'), waiting: tx('بانتظار العميل', 'Waiting'), resolved: tx('محلولة', 'Resolved') };
+  const label: Record<Bucket, string> = { reply: tx('تحتاج ردك', 'To reply'), waiting: tx('بانتظار العميل', 'Waiting'), resolved: tx('محلولة', 'Resolved') };
 
   if (!perms.manage) return (
     <><TopBar title={tx('المحادثات', 'Chats')} />

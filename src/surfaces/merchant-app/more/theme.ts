@@ -20,7 +20,7 @@ export function setThemePref(t: ThemePref) {
 /** Put the DS `dark` class on the app root (`[data-m-app]`) and on <html> while the app is open. */
 export function applyTheme(t: ThemePref = read()) {
   if (typeof document === 'undefined') return;
-  const root = document.querySelector('[data-m-app]');
+  const root = document.querySelector('div[data-m-app]');
   root?.classList.toggle('dark', t === 'dark');
   document.documentElement.classList.toggle('dark', t === 'dark');
   document.documentElement.style.colorScheme = t;

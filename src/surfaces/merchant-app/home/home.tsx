@@ -175,7 +175,7 @@ function WorkCard({ x, money, onChange }: { x: WorkItem; money: boolean; onChang
       </div>
       <div className="mt-3 flex gap-2">
         <a href={target.href} data-m-work-go className="flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand-600 px-3 text-sm font-bold text-white no-underline hover:bg-brand-700">
-          <span className="truncate">{target.inApp && (fulfilFlow || x.kind === 'stock') ? (fulfilFlow ? tx('افتح الطلبات', 'Open orders') : tx('افتح المخزون', 'Open stock')) : text.cta}</span>
+          <span className="truncate">{target.inApp && (fulfilFlow || x.kind === 'stock') ? (fulfilFlow ? tx('افتح الطلبات', 'Orders') : tx('افتح المخزون', 'Stock')) : text.cta}</span>
           {target.inApp ? <ArrowLeft className="size-4 shrink-0 ltr:rotate-180" aria-hidden="true" /> : <ExternalLink className="size-4 shrink-0" aria-hidden="true" />}
         </a>
         <button type="button" data-m-done onClick={() => act(() => queueStore.set((s) => markDone(s, x, who, Date.now())), tx(`«${text.title}» تم. يرجع إن تغيّر شيء.`, `“${text.title}” done. It comes back if anything changes.`))}

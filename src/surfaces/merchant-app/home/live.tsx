@@ -82,7 +82,7 @@ export default function Live() {
                   <span className="w-4 shrink-0 text-center text-sm font-bold text-muted tabular-nums">{i + 1}</span>
                   <ProductImage src={skuPhoto(t.sku)} alt="" size={36} />
                   <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-fg">{t.name[lang]}</span><span className="block text-xs text-muted"><bdi dir="ltr">{t.sku}</bdi></span></span>
-                  <span className="shrink-0 text-end"><span className="block text-sm font-bold tabular-nums text-fg">{tx(`${t.qty} قطعة`, `${t.qty} units`)}</span>{money && <Money v={t.revenue} className="text-xs text-muted" />}</span>
+                  <span className="shrink-0 text-end"><span className="block text-sm font-bold tabular-nums text-fg">{tx(`${t.qty} قطعة`, t.qty === 1 ? '1 unit' : `${t.qty} units`)}</span>{money && <Money v={t.revenue} className="text-xs text-muted" />}</span>
                 </li>
               ))}
             </ol>
