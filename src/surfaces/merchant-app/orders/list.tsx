@@ -71,7 +71,7 @@ export default function OrdersList({ route }: { route: Route }) {
           <label htmlFor="m-orders-q" className="sr-only">{tx('ابحث في الطلبات', 'Search orders')}</label>
           <input id="m-orders-q" data-m-orders-search type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off"
             placeholder={tx('رقم، اسم، جوال، مدينة، منتج أو SKU', 'No., name, mobile, city, product or SKU')}
-            className="h-12 w-full rounded-2xl border border-border bg-surface pe-11 ps-10 text-[15px] text-fg placeholder:text-subtle" />
+            className="h-12 w-full rounded-2xl border border-border bg-surface pe-11 ps-10 text-[15px] text-fg placeholder:text-subtle [&::-webkit-search-cancel-button]:appearance-none" />
           {q && <button type="button" onClick={() => { setQ(''); replace(ohrefM('', { view: view === 'needs' ? undefined : view })); }} aria-label={tx('امسح البحث', 'Clear search')} className="absolute end-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full text-muted"><X className="size-4" aria-hidden="true" /></button>}
         </form>
         <nav aria-label={tx('عروض الطلبات', 'Order views')} className="-mx-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
