@@ -88,6 +88,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // D14 / analytics: the headline order count equals the channel breakdown of the same days.
     await step('D14-src', async () => {
       await go('/dashboard/analytics?period=30');
+      await p.getByText(/بيانات المعاينة حتى/).first().waitFor({ timeout: 20000 }).catch(() => {});
       const t = (await p.locator('body').innerText()).replace(/\s+/g, ' ');
       await shot('D14-analytics');
       ok(`D14-desc/${vp.tag}`, 'analytics says the preview data ends on 24 Nov 2026', /بيانات المعاينة حتى 24 نوفمبر 2026/.test(t));
