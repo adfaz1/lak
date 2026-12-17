@@ -57,9 +57,23 @@ export interface Filters { q: string; cat: CatId | ''; seller: string; brand: st
 
 const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[ً-ٟ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').trim();
 
+/**
+ * Words a shopper types for each category, in both languages (web QA R22: «قهوة» found nothing although the coffee
+ * category has products, because search read only names, brand and store).
+ */
+export const CAT_WORDS: Record<CatId, string> = {
+  coffee: 'قهوة قهوه بن coffee', perfume: 'عطور عطر بخور perfume fragrance incense', home: 'المنزل منزل بيت home',
+  kids: 'الأطفال أطفال طفل kids children', tech: 'إلكترونيات الكترونيات تقنية electronics tech',
+};
+/** A query word matches with or without the Arabic article («العطور» finds «عطور»). */
+const hit = (hay: string, w: string) => hay.includes(w) || (w.length > 3 && w.startsWith('ال') && hay.includes(w.slice(2)));
+
 export function search(products: Product[], sellers: Seller[], f: Filters): Product[] {
   const q = norm(f.q);
+  const words = q ? q.split(/\s+/) : [];
   const byId = new Map(sellers.map((s) => [s.id, s]));
+  /** 2 = every word in the name, brand, store or category; 1 = needs the description too. */
+  const rank = new Map<string, number>();
   const out = products.filter((p) => {
     const s = byId.get(p.seller);
     if (!s) return false;
@@ -67,15 +81,17 @@ export function search(products: Product[], sellers: Seller[], f: Filters): Prod
     if (f.seller && p.seller !== f.seller) return false;
     if (f.brand && p.brand !== f.brand) return false;
     if (f.near && s.city !== f.city) return false;
-    if (q) {
-      const hay = norm([p.name.ar, p.name.en, p.brand, s.name.ar, s.name.en].join(' '));
-      if (!q.split(/\s+/).every((w) => hay.includes(w))) return false;
+    if (words.length) {
+      const main = norm([p.name.ar, p.name.en, p.brand, s.name.ar, s.name.en, CAT_WORDS[p.cat]].join(' '));
+      if (words.every((w) => hit(main, w))) rank.set(p.id, 2);
+      else if (words.every((w) => hit(`${main} ${norm(`${p.desc.ar} ${p.desc.en}`)}`, w))) rank.set(p.id, 1);
+      else return false;
     }
     return true;
   });
   if (f.sort === 'priceAsc') return out.slice().sort((a, b) => a.price - b.price);
   if (f.sort === 'priceDesc') return out.slice().sort((a, b) => b.price - a.price);
-  return out;
+  return words.length ? out.slice().sort((a, b) => (rank.get(b.id) ?? 0) - (rank.get(a.id) ?? 0)) : out;
 }
 
 /** Shipping for one seller to a city. null = this seller doesn't deliver there. */

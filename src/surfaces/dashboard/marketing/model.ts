@@ -10,9 +10,10 @@ import {
 import type { Product } from '../../merchant/catalog';
 import { customerStats, matchesRules, segmentsOf, type Customer, type SavedSegment } from '../../merchant/workspace';
 import { PLANS, entitled, type Plan } from '../../merchant/finance';
+import { DATA_TODAY as TODAY } from '../../../core/data-clock';
 
 /** The fixture clock's "today" (Riyadh), shared with growth.applyCoupon. */
-export const TODAY = '2026-11-24';
+export { TODAY };
 
 /* ---------- Coupons ---------- */
 

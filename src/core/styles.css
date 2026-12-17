@@ -194,25 +194,6 @@ select.input { padding-inline-end: 28px; }
 .save-bar { position: sticky; bottom: 12px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; border-radius: var(--r-surface); background: var(--ink); color: #fff; }
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 16px; }
 
-/* Direction B (for comparison with the default direction A, skill ch. 02):
-   a narrower dark navigation, light content, and a strong context band that separates
-   "where am I / which store" from the work area. Toggled from the top bar; A stays the default. */
-[data-direction='b'] .m-shell { grid-template-columns: 216px minmax(0, 1fr); }
-[data-direction='b'] .m-nav { background: var(--ink); color: #fff; padding-inline: 10px; }
-[data-direction='b'] .m-store { border-color: rgba(255, 255, 255, 0.14); }
-[data-direction='b'] .m-store .muted, [data-direction='b'] .m-nav-h, [data-direction='b'] .m-nav .nav-note { color: #b9bfdd; }
-[data-direction='b'] .m-store-mark { background: var(--logo-cyan); color: var(--ink); }
-[data-direction='b'] .m-nav-link { color: #e4e7f6; font-size: 13.5px; }
-[data-direction='b'] .m-nav-link .m-icon { color: #b9bfdd; }
-[data-direction='b'] .m-nav-link:hover { background: rgba(255, 255, 255, 0.08); }
-[data-direction='b'] .m-nav-link[aria-current] { background: #fff; color: var(--ink); }
-[data-direction='b'] .m-nav-link[aria-current] .m-icon { color: var(--brand); }
-[data-direction='b'] .m-count { background: transparent; border-color: rgba(255, 255, 255, 0.3); color: #fff; }
-[data-direction='b'] .m-nav-link[aria-current] .m-count { border-color: var(--border); color: var(--ink); }
-[data-direction='b'] .m-nav-fixed { border-color: rgba(255, 255, 255, 0.14); }
-[data-direction='b'] .m-top { background: var(--surface); padding-block: 14px; box-shadow: 0 1px 0 var(--border); }
-[data-direction='b'] .m-main .page-header { padding: 20px 24px; margin: 0 -4px; border-radius: var(--r-surface); background: var(--brand-tint); }
-[data-direction='b'] .m-main .card { border-color: transparent; box-shadow: 0 1px 2px rgba(22, 27, 69, 0.08); }
 
 /* Phone: logo and tools share the first row, the surface switcher scrolls on the second. */
 @media (max-width: 600px) {
@@ -223,12 +204,5 @@ select.input { padding-inline-end: 28px; }
   .topbar-tools .tag { padding: 2px 8px; font-size: 12px; }
   .surfaces { order: 3; flex-basis: 100%; }
 }
-
-/* The redesign preview needs the full phone screen: the surface switcher is reachable from the logo (hub). */
-@media (max-width: 600px) { [data-surface='v2'] .surfaces { display: none; } }
-
-/* Shown when a merchant leaves the redesign for a not-yet-redesigned section. */
-.legacy-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 16px; padding: 10px 16px; background: #141938; color: #fff; font-size: 14px; }
-.legacy-bar a { color: #9fe3f7; font-weight: 600; }
 
 }

@@ -213,7 +213,42 @@ export function reportRows(id: ReportId, stores: Store[], lang: Lang): { headers
   if (id === 'subs') return { headers, rows: SUBS_MONTHS.map((m) => [m.month, m.signups, m.cancellations, m.upgrades, m.downgrades]) };
   return { headers, rows: categorySales(stores).map((c) => [c.label[lang], c.stores, csvMoney(c.gmv), bpText(c.shareBp)]) };
 }
-export const reportCsv = (id: ReportId, stores: Store[], lang: Lang) => { const r = reportRows(id, stores, lang); return { csv: toCsv(r.headers, r.rows), count: r.rows.length }; };
+export const reportCsv = (id: ReportId, stores: Store[], lang: Lang) => { const r = reportRows(id, stores, lang); return { csv: toCsv(r.headers, r.rows), count: r.rows.length, headers: r.headers }; };
+
+/** Read a CSV built by `toCsv` back into cells (quoted fields, doubled quotes, CRLF). */
+export function readCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (ch === '"') q = false; else cell += ch; continue; }
+    if (ch === '"') q = true;
+    else if (ch === ',') { row.push(cell); cell = ''; }
+    else if (ch === '\r') continue;
+    else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += ch;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+
+export type CsvProblem = 'empty' | 'header' | 'rows' | 'width' | 'formula' | 'contact';
+/**
+ * Check a report file before it is offered (web QA A11): it reads back to the same header, the promised number of
+ * rows, the same width on every line, no cell a spreadsheet would run as a formula, and no email or phone number.
+ */
+export function checkCsv(csv: string, headers: string[], rows: number): { ok: boolean; problems: CsvProblem[]; read: number; width: number } {
+  const t = readCsv(csv.replace(/^\uFEFF/, ''));
+  const problems: CsvProblem[] = [];
+  if (!t.length) problems.push('empty');
+  else if (t[0].join('\u0001') !== headers.join('\u0001')) problems.push('header');
+  const body = t.slice(1);
+  if (body.length !== rows) problems.push('rows');
+  if (t.some((r) => r.length !== headers.length)) problems.push('width');
+  if (body.some((r) => r.some((c) => /^[=+\-@\t]/.test(c) && !/^-?\d+(\.\d+)?$/.test(c)))) problems.push('formula');
+  if (body.some((r) => r.some((c) => /[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(c) || /(\+?9665|05)\d{8}/.test(c.replace(/\s/g, ''))))) problems.push('contact');
+  return { ok: problems.length === 0, problems, read: body.length, width: headers.length };
+}
 export const csvName = (id: string, date: string) => `lak-${id}-${date}.csv`;
 
 /** Clock text for a supported-access countdown. */

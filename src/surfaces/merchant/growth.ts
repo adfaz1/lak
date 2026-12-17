@@ -1,6 +1,7 @@
 // Growth domain: coupons, abandoned-cart audience, automations dry-run, and analytics series.
 // Deterministic fixtures; nothing is sent or charged.
-import { people, seeded, type Channel, type L, type Order } from './domain';
+import { DATA_TODAY, DATA_YESTERDAY } from '../../core/data-clock';
+import { allOrders, people, seeded, type Channel, type L, type Order } from './domain';
 
 /* ---------- Coupons ---------- */
 
@@ -162,7 +163,7 @@ export function couponConflicts(c: Coupon, all: Coupon[]): Coupon[] {
 
 export interface SampleOrder { subtotal: number; shipping: number; customerUses: number }
 export type CouponBlock = 'inactive' | 'minSpend' | 'limit' | 'perCustomer';
-export function applyCoupon(c: Coupon, s: SampleOrder, today = '2026-11-24') {
+export function applyCoupon(c: Coupon, s: SampleOrder, today = DATA_TODAY) {
   let block: CouponBlock | null = null;
   if (c.status === 'paused' || c.status === 'expired' || today < c.starts || (c.ends && today > c.ends)) block = 'inactive';
   else if (s.subtotal < c.minSpend) block = 'minSpend';
@@ -226,7 +227,7 @@ export type OfferBlock = CouponBlock | 'scope' | 'qty' | 'channel' | 'segment' |
  */
 export interface OfferCtx { shipping: number; customerUses: number; channel?: OfferChannel; segments?: string[]; cod?: boolean; codFee?: number }
 /** The offer on a basket as checkout would apply it today, with the first reason it does not. */
-export function applyOffer(c: Coupon, lines: OfferLine[], s: OfferCtx, today = '2026-11-24') {
+export function applyOffer(c: Coupon, lines: OfferLine[], s: OfferCtx, today = DATA_TODAY) {
   const subtotal = lines.reduce((a, l) => a + l.qty * l.unit, 0);
   const base = applyCoupon(c, { subtotal, shipping: s.shipping, customerUses: s.customerUses }, today);
   const codFee = s.cod ? s.codFee ?? 0 : 0;
@@ -251,7 +252,7 @@ export function applyOffer(c: Coupon, lines: OfferLine[], s: OfferCtx, today = '
 }
 
 /** The best automatic offer for a basket (largest saving), or null. Automatic offers of one group do not stack. */
-export function bestAutoOffer(list: Coupon[], lines: OfferLine[], s: Partial<OfferCtx> & { shipping: number; group?: OfferGroup; usesOf?: (code: string) => number }, today = '2026-11-24') {
+export function bestAutoOffer(list: Coupon[], lines: OfferLine[], s: Partial<OfferCtx> & { shipping: number; group?: OfferGroup; usesOf?: (code: string) => number }, today = DATA_TODAY) {
   let best: { coupon: Coupon; saving: number; r: ReturnType<typeof applyOffer> } | null = null;
   for (const c of list) {
     if (!c.auto || c.status === 'draft' || c.batch || (s.group && offerGroup(c) !== s.group)) continue;
@@ -278,7 +279,7 @@ export const OFFER_GROUPS: OfferGroup[] = ['items', 'shipping', 'cod'];
 export const offerGroup = (c: Pick<Coupon, 'type'>): OfferGroup => (c.type === 'freeShip' ? 'shipping' : c.type === 'codWaive' ? 'cod' : 'items');
 
 /** The offers an order gets: the typed code (if any, with its result) and the best automatic offer for each free place. */
-export function pickOffers(list: Coupon[], lines: OfferLine[], s: OfferCtx & { usesOf?: (code: string) => number }, typed?: Coupon, today = '2026-11-24') {
+export function pickOffers(list: Coupon[], lines: OfferLine[], s: OfferCtx & { usesOf?: (code: string) => number }, typed?: Coupon, today = DATA_TODAY) {
   const typedR = typed ? applyOffer(typed, lines, s, today) : undefined;
   const taken = typed && typedR && !typedR.block ? offerGroup(typed) : undefined;
   // Free shipping saves the delivery charge, unknown before a city is chosen: a 1-halala probe decides only whether it applies.
@@ -652,11 +653,11 @@ export function giftFixtures(): GiftCard[] {
   ];
 }
 export type GiftState = 'active' | 'used' | 'expired' | 'disabled';
-export const giftState = (g: GiftCard, today = '2026-11-24'): GiftState =>
+export const giftState = (g: GiftCard, today = DATA_TODAY): GiftState =>
   g.status === 'disabled' ? 'disabled' : g.expires && g.expires < today ? 'expired' : g.balance === 0 ? 'used' : 'active';
 
 export type GiftError = 'amount' | 'to' | 'expires';
-export function validateGift(d: { amount: string; to: string; expires: string }, parseMoney: (s: string) => number | null, today = '2026-11-24'): Partial<Record<GiftError, true>> {
+export function validateGift(d: { amount: string; to: string; expires: string }, parseMoney: (s: string) => number | null, today = DATA_TODAY): Partial<Record<GiftError, true>> {
   const e: Partial<Record<GiftError, true>> = {};
   const v = parseMoney(d.amount);
   if (v === null || v < 1000 || v > 500000) e.amount = true;
@@ -719,7 +720,7 @@ export function cardsFromOrders(list: GiftCard[], orders: { ref: string; pay: st
   return add.length ? [...add, ...list] : list;
 }
 /** Unused balance of cards that can still be used: money received that customers may still spend. */
-export const giftLiability = (list: GiftCard[], today = '2026-11-24') => list.filter((g) => giftState(g, today) === 'active').reduce((s, g) => s + g.balance, 0);
+export const giftLiability = (list: GiftCard[], today = DATA_TODAY) => list.filter((g) => giftState(g, today) === 'active').reduce((s, g) => s + g.balance, 0);
 
 /* ---------- Reviews and questions ---------- */
 
@@ -779,21 +780,55 @@ export const looksSuspicious = (text: string) => /(\+?9665|05)\d{8}|https?:\/\/|
 /* ---------- Analytics ---------- */
 
 export interface DayStat { date: string; orders: number; net: number; sessions: number | null }
-/** 56 complete days ending yesterday (2026-11-23, Riyadh time). Today is excluded because it is incomplete. */
-export function analyticsSeries(): DayStat[] {
-  const r = seeded(11);
-  const out: DayStat[] = [];
-  const end = Date.UTC(2026, 10, 23);
-  for (let i = 55; i >= 0; i--) {
-    const d = new Date(end - i * 86400000);
-    const date = d.toISOString().slice(0, 10);
-    const weekend = d.getUTCDay() === 5;
-    const orders = date === '2026-11-02' ? 0 : Math.round(14 + r() * 12 + (weekend ? 6 : 0) + (i < 28 ? 0 : -2));
-    const net = orders * (21000 + Math.floor(r() * 8000));
-    const missing = i === 1 || i === 2 || i === 4 || i === 5 || i === 6 || i === 40;
-    out.push({ date, orders, net, sessions: missing ? null : Math.round(orders * (55 + r() * 25)) });
+/** The last complete day of the preview data (the day before the fixture "today", 2026-11-24, Riyadh time). */
+export const SERIES_END = DATA_YESTERDAY;
+/** How many complete days back the demo order book reaches (its oldest order is ~150 days old). */
+export const BOOK_DAYS = 150;
+/** Orders and net sales of a day, from the order book: paid (not failed) orders, products − discounts. */
+const bookDays = (orders: Order[], days: number) => {
+  const out = Array.from({ length: days + 1 }, () => ({ orders: 0, net: 0 }));
+  for (const o of orders) {
+    const d = Math.floor(o.hoursAgo / 24);
+    if (o.pay === 'failed' || d < 1 || d > days) continue;
+    out[d].orders += 1;
+    out[d].net += o.items.reduce((s, i) => s + i.qty * i.unit, 0) - (o.discount ?? 0);
   }
   return out;
+};
+
+/**
+ * Complete days ending yesterday. Orders and net sales are counted from the order book (web QA 17 Dec: the
+ * figures used to come from a separately generated series, so the headline said ~600 orders in 30 days while the
+ * channel and product breakdowns, read from the book, summed to far fewer). Visits are the one separate source
+ * (traffic, not orders): demo values sized to each day's orders, with a few days that have no visit data.
+ * Days older than the book reaches are generated at the book's own daily rate, so long comparisons stay fair.
+ * Each day has its own seed, so a shorter series is always the tail of a longer one.
+ */
+export function bookSeries(orders: Order[], days: number): DayStat[] {
+  const covered = Math.min(days, BOOK_DAYS);
+  const book = bookDays(orders, covered);
+  const known = book.slice(1);
+  const perDay = known.reduce((s, d) => s + d.orders, 0) / Math.max(1, covered);
+  const aov = Math.round(known.reduce((s, d) => s + d.net, 0) / Math.max(1, known.reduce((s, d) => s + d.orders, 0))) || 20000;
+  const end = Date.parse(`${SERIES_END}T00:00:00Z`);
+  const out: DayStat[] = [];
+  for (let i = days; i >= 1; i--) {
+    const t = end - (i - 1) * 86400000;
+    const date = new Date(t).toISOString().slice(0, 10);
+    const friday = new Date(t).getUTCDay() === 5;
+    const g = seeded(1000 + i);
+    const day = i <= covered ? book[i] : (() => { const n = Math.max(0, Math.round(perDay * (0.6 + g() * 0.8) + (friday ? 1 : 0))); return { orders: n, net: n * Math.round(aov * (0.85 + g() * 0.3)) }; })();
+    // Days without visit data: three of the last week (tracking outage) and a couple further back.
+    const missing = i === 2 || i === 3 || i === 5 || i === 6 || i === 7 || i === 41 || (i > 56 && i % 37 === 0);
+    const visits = Math.round(Math.max(day.orders, 3) * (55 + g() * 25));
+    out.push({ date, orders: day.orders, net: day.net, sessions: missing ? null : visits });
+  }
+  return out;
+}
+
+/** 56 complete days ending yesterday (2026-11-23, Riyadh time), from the demo order book. Today is excluded because it is incomplete. */
+export function analyticsSeries(orders: Order[] = allOrders()): DayStat[] {
+  return bookSeries(orders, 56);
 }
 
 export function summarize(days: DayStat[]) {
@@ -829,7 +864,7 @@ export interface Redemption { code: string; orderRef: string; hoursAgo: number; 
  * has none, so a fixed-seed demo ledger attributes active coupons to some paid orders (within the coupon dates and
  * minimum spend). Demo rows are flagged so reports can say where each number comes from.
  */
-export function couponRedemptions(orders: Order[], coupons: Coupon[], today = '2026-11-24'): Redemption[] {
+export function couponRedemptions(orders: Order[], coupons: Coupon[], today = DATA_TODAY): Redemption[] {
   const out: Redemption[] = [];
   const t0 = Date.parse(`${today}T00:00:00Z`);
   for (const o of orders) {
@@ -921,7 +956,7 @@ export function stepErrors(s: ReminderStep, prev: ReminderStep | undefined, maxL
 }
 
 /** A coupon accepted at checkout today (status, dates and total limit). */
-export const couponLive = (c: Coupon | undefined, today = '2026-11-24') =>
+export const couponLive = (c: Coupon | undefined, today = DATA_TODAY) =>
   !!c && c.status === 'active' && c.starts <= today && (!c.ends || c.ends >= today) && (c.limitTotal === null || c.used < c.limitTotal);
 
 /** Deterministic 32-bit hash, so codes and simulated outcomes are stable across reloads. */
@@ -940,7 +975,7 @@ export function reminderCode(seed: string, taken: string[]): string {
   }
 }
 const plusDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
-export const reminderCoupon = (code: string, pct: number, validDays: number, today = '2026-11-24'): Coupon => ({
+export const reminderCoupon = (code: string, pct: number, validDays: number, today = DATA_TODAY): Coupon => ({
   code, type: 'percent', value: pct, minSpend: 0, limitTotal: 1, limitPerCustomer: 1, used: 0, starts: today, ends: plusDays(today, validDays), status: 'active', origin: 'reminder',
 });
 
@@ -986,7 +1021,7 @@ function handOff(base: Omit<Delivery, 'status' | 'attempts' | 'at'> & { attempts
  * Returns the new delivery list and the coupons generated for this pass.
  */
 export function runSequence(seq: CartSequence, carts: Cart[], deliveries: Delivery[], coupons: Coupon[], ctx: RunCtx) {
-  const today = ctx.today ?? '2026-11-24';
+  const today = ctx.today ?? DATA_TODAY;
   const steps = seq.steps.filter((s) => s.on).sort((a, b) => a.afterHours - b.afterHours);
   const out = [...deliveries];
   const made: Coupon[] = [];
@@ -1136,7 +1171,7 @@ export function reorderCandidates(r: ReorderRule, orders: Order[], customers: Re
 
 /** Send a rule's due reminders (simulated). Same hand-off rules as the cart sequence; quiet hours are shared. */
 export function runReorder(r: ReorderRule, cands: ReorderCandidate[], deliveries: Delivery[], coupons: Coupon[], quiet: QuietHours, ctx: RunCtx) {
-  const today = ctx.today ?? '2026-11-24';
+  const today = ctx.today ?? DATA_TODAY;
   const out = [...deliveries];
   const made: Coupon[] = [];
   const taken = coupons.map((c) => c.code);

@@ -85,8 +85,12 @@ describe('import plan and re-import diff', () => {
     const r = checkRows([['Tee', 'TEE-BLK-S', '4', '3', 'Black', 'S'], ['Tee', 'TEE-BLK-M', '4', '2', 'Black', 'M'], ['Mug', 'MUG-1', '2', '9', '', '']], map, sup(), rule(), new Set(), {});
     const plan = planImport(r, sup(), {}, [], () => null, rule(), false);
     expect(plan.create.map((g) => [g.sku, g.rows.length])).toEqual([['TEE-BLK', 2], ['MUG-1', 1]]);
-    const p = draftProduct(plan.create[0], 'p99', base);
+    const p = draftProduct(plan.create[0], 'p99');
     expect(p).toMatchObject({ status: 'draft', sku: 'TEE-BLK', colors: ['Black'], sizes: ['S', 'M'], cost: 1500 });
+    // Web QA 17 Dec: no weight in the file = no weight (it used to take the shawl fixture's 150 g), no borrowed description.
+    expect(p.weight).toBeNull();
+    expect(p.desc).toEqual({ ar: '', en: '' });
+    expect(p.weight).not.toBe(base.weight);
     expect(p.variants.map((v) => v.sku)).toEqual(['TEE-BLK-S', 'TEE-BLK-M']);
   });
   it('shows cost/stock changes of linked products and what is missing from the file', () => {

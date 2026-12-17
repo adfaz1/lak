@@ -11,9 +11,16 @@ const F: Filters = { q: '', cat: '', seller: '', brand: '', city: 'riyadh', near
 
 describe('discovery', () => {
   it('searches across sellers in both languages and by store name', () => {
-    expect(search(PRODUCTS, SELLERS, { ...F, q: 'oud' }).map((p) => p.id)).toEqual(['p4']);
+    // The product named «oud» first, then products whose description mentions oud.
+    expect(search(PRODUCTS, SELLERS, { ...F, q: 'oud' }).map((p) => p.id)).toEqual(['p4', 'p5', 'p14']);
     expect(search(PRODUCTS, SELLERS, { ...F, q: 'عطور' }).every((p) => p.seller === 'oud')).toBe(true);
-    expect(search(PRODUCTS, SELLERS, { ...F, q: 'قهوه' }).length).toBe(0);
+    // Web QA R22: the category name finds its products (it returned 0 although «قهوة» lists 3).
+    const coffee = search(PRODUCTS, SELLERS, { ...F, cat: 'coffee' }).map((p) => p.id);
+    expect(coffee.length).toBeGreaterThan(0);
+    for (const q of ['قهوة', 'قهوه', 'القهوة', 'coffee']) expect(search(PRODUCTS, SELLERS, { ...F, q }).map((p) => p.id), q).toEqual(coffee);
+    expect(search(PRODUCTS, SELLERS, { ...F, q: 'العطور' }).map((p) => p.id)).toEqual(search(PRODUCTS, SELLERS, { ...F, cat: 'perfume' }).map((p) => p.id));
+    expect(search(PRODUCTS, SELLERS, { ...F, q: 'قمع' }).map((p) => p.id)).toEqual(['p3']);
+    expect(search(PRODUCTS, SELLERS, { ...F, q: 'قهوة عطور' }).length).toBe(0);
     expect(search(PRODUCTS, SELLERS, { ...F, q: 'نخلة' }).map((p) => p.id)).toEqual(['p1', 'p2', 'p3']);
   });
   it('filters by category, brand, seller and location, and sorts by price', () => {

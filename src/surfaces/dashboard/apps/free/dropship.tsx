@@ -9,7 +9,7 @@ import { link, useRoute } from '../../../../core/router';
 import { useLang } from '../../../../core/lang';
 import { LOC_IDS } from '../../../merchant/domain';
 import { adjust } from '../../../merchant/inventory';
-import { productFixtures, takenSkus, type Product } from '../../../merchant/catalog';
+import { takenSkus, type Product } from '../../../merchant/catalog';
 import { currentActor, levelsStore, locationsStore, logAction, ordersStore, productsStore, stockLogStore } from '../../../merchant/stores';
 import { nextAdjId } from '../../inventory/model';
 import { Badge, Button, Card, CardHeader, EmptyState, InfoHint, Money, Ref, Segmented, cn, useTx, type Tone } from '../../../../ds/ui';
@@ -135,8 +135,7 @@ function ImportTab({ id, s }: { id: FreeAppId; s: DropSettings }) {
     const who = currentActor().name;
     const all = productsStore.get();
     let next = Math.max(0, ...all.map((p) => Number(p.id.slice(1)) || 0)) + 1;
-    const base = productFixtures()[1];
-    const created: Product[] = plan.create.map((g) => draftProduct(g, `p${next++}`, base));
+    const created: Product[] = plan.create.map((g) => draftProduct(g, `p${next++}`));
     const links: Record<string, Link> = { ...s.links };
     created.forEach((p, i) => plan.create[i].rows.forEach((r) => { links[r.sku] = { sku: r.sku, productId: p.id, supplier: sup.id, supplierSku: r.supplierSku, cost: r.cost!, currency: r.currency, costSar: r.costSar!, stock: r.stock, image: r.image, at }; }));
     const rowBySku = new Map(rows.map((r) => [r.sku, r]));

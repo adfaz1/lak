@@ -8,7 +8,7 @@ import { DataTable, Modal, PageHeader, Simulated, Tabs, useToast, type Column } 
 import { Badge, Button, Card, CardHeader, EmptyState, Money, Ref, useTx } from '../../../ds/ui';
 import { can, DATA_AS_OF, PLAN_NAME, REGION_REVENUE, SUBS_MONTHS, type Store } from '../domain';
 import { STORE_STATUS } from '../i18n';
-import { bpText, categorySales, csvName, regionTotal, reportCsv, REPORTS, type ReportId } from '../model';
+import { bpText, categorySales, checkCsv, csvName, regionTotal, reportCsv, REPORTS, type ReportId } from '../model';
 import { logExport, storesStore } from '../state';
 import { AsOf, Bars, Locked, qhref, StateGate, useFmt, useViewState } from '../ui';
 import { downloadCsv, STORE_TONE } from './stores';
@@ -38,8 +38,12 @@ export default function Reports({ role, route }: ScreenProps) {
   );
   if (state === 'loading' || state === 'error') return <StateGate state={state} header={header} what={{ ar: 'التقرير', en: 'The report' }} refCode="SIM-ADM-RPT-503" />;
 
+  const file = reportCsv(id, stores, lang);
+  const check = checkCsv(file.csv, file.headers, file.count);
   const exportNow = () => {
-    const { csv, count } = reportCsv(id, stores, lang);
+    const { csv, count, headers } = reportCsv(id, stores, lang);
+    // Web QA A11: the file is read back and checked before it is offered; a file that fails is never downloaded.
+    if (!checkCsv(csv, headers, count).ok) { toast({ tone: 'bad', text: tx('لم يُنزَّل الملف: فشل فحص سلامته. المرجع SIM-ADM-CSV-422.', 'File not downloaded: it failed its integrity check. Ref SIM-ADM-CSV-422.') }); setConfirm(false); return; }
     downloadCsv(csvName(id, DATA_AS_OF.slice(0, 10)), csv);
     logExport(id, { ar: title[id], en: title[id] }, count);
     toast({ tone: 'ok', text: tx('نُزّل الملف وسُجّل التصدير', 'File downloaded and export logged') });
@@ -108,10 +112,17 @@ export default function Reports({ role, route }: ScreenProps) {
       {confirm && (
         <Modal title={tx('تصدير التقرير CSV', 'Export report as CSV')} onClose={() => setConfirm(false)} footer={<>
           <Button variant="secondary" onClick={() => setConfirm(false)}>{tx('إلغاء', 'Cancel')}</Button>
-          <Button onClick={exportNow}><Download className="size-4" aria-hidden="true" />{tx(`نزّل ${reportCsv(id, stores, lang).count} صفًا`, `Download ${reportCsv(id, stores, lang).count} rows`)}</Button>
+          <Button onClick={exportNow} disabled={!check.ok} data-csv-download><Download className="size-4" aria-hidden="true" />{tx(`نزّل ${file.count} صفًا`, `Download ${file.count} rows`)}</Button>
         </>}>
           <p className="text-sm text-fg">{tx(`«${title[id]}» · ${period}. المبالغ بالريال بخانتين عشريتين، بلا بيانات تواصل.`, `“${title[id]}” · ${period}. Amounts in SAR with two decimals, no contact data.`)}</p>
-          <p className="flex items-center gap-2 text-xs text-muted"><Simulated />{tx('يُنشأ الملف في متصفحك من البيانات التجريبية ويُسجَّل في سجل الإجراءات.', 'The file is built in your browser from demo data and recorded in the audit log.')}</p>
+          <div className="mt-3 rounded-xl border border-border p-3 text-xs" data-csv-check={check.ok ? 'ok' : 'fail'}>
+            <p className="font-semibold text-fg">{check.ok
+              ? tx(`فحصنا الملف قبل التنزيل: ${check.read} صفًا × ${check.width} أعمدة، كل سطر بالعرض نفسه، بلا صيغ جداول ولا إيميل أو جوال.`, `Checked before download: ${check.read} rows × ${check.width} columns, every line the same width, no spreadsheet formulas, no email or phone.`)
+              : tx('فشل فحص الملف، فلن يُنزَّل.', 'The file failed its check and will not be downloaded.')}</p>
+            <p className="mt-1 text-muted">{tx('الأعمدة: ', 'Columns: ')}{file.headers.join(tx('، ', ', '))}</p>
+            <p className="mt-1 text-muted">{tx('ترميز UTF-8 مع علامة BOM ليفتح العربي سليمًا في Excel.', 'UTF-8 with a BOM so Arabic opens correctly in Excel.')}</p>
+          </div>
+          <p className="mt-3 flex items-center gap-2 text-xs text-muted"><Simulated />{tx('يُنشأ الملف في متصفحك من البيانات التجريبية ويُسجَّل في سجل الإجراءات.', 'The file is built in your browser from demo data and recorded in the audit log.')}</p>
         </Modal>
       )}
     </div>

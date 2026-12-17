@@ -5,8 +5,9 @@ import { createStore } from '../../core/store';
 import { cashbackFixtures, syncCashback, syncExpiry, unspendWallet, walletFixtures, walletSettingsFixture, type CashbackOffer, type WalletSettings, type WalletTxn } from './wallet';
 import { customerEventsStore, customersStore, ordersStore, productsStore, settingsStore } from './stores';
 import { returnDaysFrom } from '../storefront/bridge';
+import { DATA_TODAY } from '../../core/data-clock';
 
-export const WALLET_TODAY = '2026-11-24';
+export const WALLET_TODAY = DATA_TODAY;
 export const walletStore = createStore.key('merchant.walletStore')<WalletTxn[]>(walletFixtures);
 export const walletSettingsStore = createStore.key('merchant.walletSettingsStore')<WalletSettings>(walletSettingsFixture);
 export const cashbackStore = createStore.key('merchant.cashbackStore')<CashbackOffer[]>(cashbackFixtures);

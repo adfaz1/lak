@@ -1,10 +1,11 @@
 // Analytics: pure rules for periods, equal-period comparison, daily rows and breakdowns. No React.
 // Daily figures come from merchant/growth.ts (analyticsSeries, summarize, change, periods); breakdowns from the order book.
-import { seeded, subtotal, total, type Channel, type L, type Order } from '../../merchant/domain';
-import { analyticsSeries, change, periods, summarize, type DayStat } from '../../merchant/growth';
+import { allOrders, subtotal, total, type Channel, type L, type Order } from '../../merchant/domain';
+import { bookSeries, change, periods, summarize, type DayStat } from '../../merchant/growth';
 import { topProducts } from '../model/home';
 import { toCsv } from '../../merchant/catalog';
 import type { Range } from './range';
+import { DATA_TODAY as TODAY } from '../../../core/data-clock';
 
 export type Period = 7 | 30 | 90;
 export const PERIODS: Period[] = [7, 30, 90];
@@ -13,32 +14,17 @@ export type ChartMetric = 'net' | 'orders';
 export const parseMetric = (v: string | null): ChartMetric => (v === 'orders' ? 'orders' : 'net');
 
 /** Today in the fixture clock (Riyadh). Today is incomplete and never part of a period. */
-export const TODAY = '2026-11-24';
-const DAY = 86400000;
-const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+export { TODAY };
 
 /**
  * Demo history long enough to compare a 90-day period with the same days last year: 460 complete days ending yesterday.
- * The latest 56 days are exactly merchant/growth `analyticsSeries()` (what the home shows); older days are generated
- * backwards from there with a fixed seed (so a shorter history is a suffix of a longer one), including a few days
- * without visit data.
+ * Orders and net sales come from the order book for the ~150 days it covers (the same source as the channel, city
+ * and product breakdowns); older days are generated at the book's daily rate. The latest 56 days are exactly
+ * `analyticsSeries()` (what the home shows).
  */
 export const HISTORY_DAYS = 460;
 export function history(days: number = HISTORY_DAYS): DayStat[] {
-  const recent = analyticsSeries();
-  const need = Math.max(0, days - recent.length);
-  const first = Date.parse(`${recent[0].date}T00:00:00Z`);
-  const r = seeded(29);
-  const older: DayStat[] = [];
-  for (let i = 1; i <= need; i++) {
-    const t = first - i * DAY;
-    const friday = new Date(t).getUTCDay() === 5;
-    const orders = Math.round(10 + r() * 11 + (friday ? 5 : 0));
-    const net = orders * (20000 + Math.floor(r() * 8000));
-    const missing = i % 37 === 0;
-    older.push({ date: iso(t), orders, net, sessions: missing ? null : Math.round(orders * (55 + r() * 25)) });
-  }
-  return [...older.reverse(), ...recent];
+  return bookSeries(allOrders(), Math.max(days, 1));
 }
 
 export interface Figure { id: 'net' | 'orders' | 'aov' | 'conversion' | 'sessions'; value: number | null; prev: number | null; delta: number | null; unit: 'money' | 'count' | 'percent' }

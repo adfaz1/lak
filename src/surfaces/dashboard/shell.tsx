@@ -16,12 +16,12 @@ import { useFavourites } from './prefs';
 import { resolveKey, SEQUENCE_MS, type Pending } from './model/create';
 import { BottomBar, CreateMenu, FRAME_CSS, GoHint, Kbd, ShortcutHelp, preloadMenus, runCreate } from './shell-tools';
 import { BellButton, NotificationCentre, preloadBellPanel } from './work/bell';
+import { dataDateLabel } from '../../core/data-clock';
 
 export const dhref = (path = '', q?: Record<string, string | undefined>) => link(`/dashboard${path ? `/${path}` : ''}`, q);
 /** A section that is not rebuilt yet opens the previous workspace, which shows a bar to come back. */
-const legacy = (page: string) => link(`/merchant/${page}`, { from: 'v2' });
 /** New page when rebuilt, otherwise the previous workspace. */
-const to = (key: string, legacyPage = key) => (BUILT.has(key) ? dhref(key) : legacy(legacyPage));
+const to = (key: string, _legacyPage = key) => dhref(key);
 
 type Item = { key: string; label: L; icon: ComponentType<{ className?: string }>; href: string; built: boolean; count?: number };
 type Group = { label: L; items: Item[] };
@@ -203,6 +203,7 @@ export function Shell({ active, counts, store, children }: { active: string; cou
           <main id="lak-main" className="mx-auto w-full max-w-[1320px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</main>
           <footer className="mx-auto w-full max-w-[1320px] px-4 pb-8 text-xs text-subtle sm:px-6 lg:px-8">
             {tx('نسخة تجريبية ببيانات اختبار. صور المنتجات من ويكيميديا كومنز بتراخيص حرة.', 'Demo with test data. Product photos from Wikimedia Commons under free licences.')}{' '}
+            <span data-data-clock>{tx(`بيانات المعاينة لقطة بتاريخ ${dataDateLabel('ar')}، والفترات («اليوم» و«هذا الشهر» و«آخر 30 يومًا») تُحسب منه.`, `The preview data is a snapshot taken on ${dataDateLabel('en')}; periods ("today", "this month", "last 30 days") count from that day.`)}</span>{' '}
             <a href="/products/credits.html" target="_blank" rel="noopener" className="font-medium text-muted underline-offset-2 hover:underline">{tx('حقوق الصور', 'Image credits')}</a>
             <button type="button" onClick={() => setHelp(true)} className="ms-3 hidden items-center gap-1 font-medium text-muted hover:text-fg md:inline-flex">{tx('اختصارات لوحة المفاتيح', 'Keyboard shortcuts')}<Kbd>?</Kbd></button>
           </footer>

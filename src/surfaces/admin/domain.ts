@@ -1,4 +1,5 @@
 import type { L } from '../../core/lang';
+import { DATA_AS_OF, DATA_TODAY as TODAY } from '../../core/data-clock';
 
 /*
  * Platform super-admin (P02) — pure domain rules and fixtures.
@@ -414,9 +415,8 @@ export interface AuditEntry { id: string; at: number; role: RoleId; action: Audi
 
 /* ---------- Fixtures ---------- */
 
-export const TODAY = '2026-11-24';
-/** Fixture snapshot time (Riyadh). Health and counters say "data as of" this moment. */
-export const DATA_AS_OF = '2026-11-24T09:30:00+03:00';
+/** Fixture snapshot (Riyadh), shared with every surface (core/data-clock.ts). Health and counters say "data as of" this moment. */
+export { TODAY, DATA_AS_OF };
 
 const st = (p: Partial<Store> & Pick<Store, 'id' | 'name' | 'merchant' | 'category' | 'city' | 'plan' | 'status'>): Store => ({
   domain: { host: `${p.id}.lak.example`, kind: 'platform', state: 'verified' }, platformPath: `platform.example/${p.id}`,

@@ -28,7 +28,7 @@ export const QUESTION_TEXT: Record<Question, { short: L; full: L }> = {
   restock: { short: { ar: 'إعادة التخزين', en: 'Restock' }, full: { ar: 'ماذا أعيد تخزينه أولًا؟', en: 'Which products to restock first?' } },
 };
 const SOURCE: Record<Question, L> = {
-  sales: { ar: 'الإحصاء اليومي (الطلبات، صافي المبيعات، الزيارات) وسجل الطلبات', en: 'Daily stats (orders, net sales, visits) and the order book' },
+  sales: { ar: 'سجل الطلبات (الطلبات وصافي المبيعات والقنوات والمنتجات) وإحصاء الزيارات', en: 'The order book (orders, net sales, channels, products) and visit statistics' },
   stock: { ar: 'مستويات المخزون لكل مستودع وسجل المبيعات لكل صنف', en: 'Stock levels per warehouse and sales history per SKU' },
   late: { ar: 'سجل الطلبات وحالات الدفع والتجهيز', en: 'The order book, payment and fulfilment states' },
   conversion: { ar: 'الزيارات اليومية والطلبات في الأيام التي فيها بيانات زيارات', en: 'Daily visits and orders on days with visit data' },
@@ -189,7 +189,7 @@ function Movers({ s }: { s: SalesAnswer }) {
   return (
     <div>
       <h3 className="mb-1 flex items-center gap-1 text-sm font-semibold text-fg">{tx('ما وراءه في سجل الطلبات', 'Behind it in the order book')}
-        <InfoHint>{tx(`طلبات مدفوعة في الأيام المكتملة نفسها: ${s.book.orders[0]} مقابل ${s.book.orders[1]} طلبًا. السجل التجريبي أصغر من الإحصاء اليومي، فيُقرأ للاتجاه لا للمجموع.`, `Paid orders on the same complete days: ${s.book.orders[0]} vs ${s.book.orders[1]}. The demo order book is smaller than the daily stats, so read it for direction, not totals.`)}</InfoHint></h3>
+        <InfoHint>{tx(`طلبات مدفوعة في الأيام المكتملة نفسها: ${s.book.orders[0]} مقابل ${s.book.orders[1]} طلبًا. الأرقام أعلاه محسوبة من هذا السجل نفسه.`, `Paid orders on the same complete days: ${s.book.orders[0]} vs ${s.book.orders[1]}. The figures above are counted from this same book.`)}</InfoHint></h3>
       {s.channels.length === 0 && s.products.length === 0 ? <p className="text-sm text-muted">{tx('لا قناة أو منتج تحرّك في الاتجاه نفسه.', 'No channel or product moved the same way.')}</p> : (
         <div className="grid gap-4 sm:grid-cols-2">
           <ul className="space-y-1">

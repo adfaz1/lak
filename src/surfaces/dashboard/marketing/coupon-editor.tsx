@@ -14,7 +14,7 @@ import { parseMoney } from '../../merchant/catalog';
 import { couponsStore, productsStore, segmentsStore, settingsStore } from '../../merchant/stores';
 import { logAction } from '../../merchant/stores';
 import { NOTE_MAX, OFFER_CHANNELS, batchCodes, batchCsv, offerGroup, toLatin, type Coupon, type CouponDraft, type CouponError, type CouponType, type OfferChannel } from '../../merchant/growth';
-import { downloadText } from '../../merchant/kit';
+import { downloadText } from '../products/common';
 import { Badge, Button, Card, CardHeader, EmptyState, InfoHint, LinkButton, Money, ProductImage, Ref, Segmented, cn, useTx } from '../../../ds/ui';
 import { Alert, Checkbox, Field, Input, Modal, PageHeader, SaveBar, Select, Textarea, useToast } from '../../../ds/kit';
 import { skuPhoto, productIdForSku } from '../model/media';

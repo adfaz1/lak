@@ -14,5 +14,3 @@ export function syncReviewMode(query: URLSearchParams): void {
 
 export const useReviewMode = () => reviewModeStore.use();
 
-/** Set when the merchant leaves the redesign for a section that is not redesigned yet. */
-export const fromRedesignStore = createStore.key('core.fromRedesign')<boolean>(() => false);

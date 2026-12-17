@@ -3,6 +3,7 @@
 // for terms that found nothing. Pure functions and seeded history; the stores live in merchant/stores.ts.
 // Simulated: no shopper contact details are kept here (a notify request stores only that someone asked).
 import type { L } from './domain';
+import { DATA_YESTERDAY } from '../../core/data-clock';
 
 /** A storefront search the shopper settled on (typed and left for a moment, or submitted). */
 export interface SearchEvent { id: string; day: string; term: string; raw: string; results: number; lang: 'ar' | 'en'; seed?: boolean }
@@ -73,7 +74,7 @@ function rng(seed: number) {
 const DAY_MS = 86400000;
 const dayBack = (from: string, n: number) => new Date(Date.parse(`${from}T00:00:00Z`) - n * DAY_MS).toISOString().slice(0, 10);
 /** Seeded history ends the day before the fixture "today" (2026-11-24). */
-export const SEED_END = '2026-11-23';
+export const SEED_END = DATA_YESTERDAY;
 
 /** [raw term, weight per day, results shoppers saw then, language]. Zero-result terms are real gaps in the catalogue. */
 const TERMS: [string, number, number, 'ar' | 'en'][] = [

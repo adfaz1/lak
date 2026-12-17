@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { parseCsv, planImport, productFixtures, sampleFile, skusOf, suggestMapping, takenSkus, validateImport } from '../../merchant/catalog';
+import { categoryFixtures, parseCsv, planImport, productFixtures, sampleFile, skusOf, suggestMapping, takenSkus, validateImport } from '../../merchant/catalog';
 import { initialLevels } from '../../merchant/inventory';
 import {
-  applyImportBatch, bulkChanged, bulkCheck, bulkRowsFor, categoriesOf, discountPct, filterProducts, fromEditDraft, hiddenReason, importWork, isLow,
+  applyImportBatch, applyImportBatchX, bulkChanged, bulkCheck, bulkRowsFor, categoriesOf, discountPct, extendImport, filterProducts, fromEditDraft, hiddenReason, importWork, isLow,
   levelsForNew, listPhoto, makePrimary, mediaOf, mediaSrc, moveItem, nextProductId, orderErrors, paginate, previewPrice, priceRange, profitOf,
   rebuildEditVariants, selectionScope, seoPreview, slugify, stockOf, tabCounts, toEditDraft, validateEdit,
 } from './model';
@@ -161,5 +161,32 @@ describe('import batches', () => {
     expect(shawl.version).toBe(2);
     expect(r.levels.filter((l) => l.sku === 'SHR-LIN-01').map((l) => l.onHand)).toEqual([12, 0]);
     expect(new Set(r.products.map((x) => x.id)).size).toBe(r.products.length);
+  });
+  it('web QA I8: a new product from the 1000-row file starts blank, never from another product', () => {
+    const existing = takenSkus(products);
+    const [head, ...rows] = parseCsv(sampleFile('large', [...existing]));
+    const mapping = suggestMapping(head);
+    const plan = planImport(extendImport(rows, mapping, validateImport(rows, mapping, existing), categoryFixtures()), 'skip');
+    const r = applyImportBatchX(products, levels, importWork(plan) as Parameters<typeof applyImportBatchX>[2]);
+    const thobe = r.products.find((x) => x.sku === 'IMP-0001')!;
+    expect(thobe.name.en).toBe('Cotton thobe 0001');
+    // Before: the shawl fixture's description (both languages) and weight 150 g came along.
+    expect(thobe.desc).toEqual({ ar: '', en: '' });
+    expect(thobe.weight).toBeNull();
+    expect(thobe.media).toEqual([]);
+    expect(thobe.cost).toBeNull();
+    const shawl = p('p2');
+    for (const x of r.products.filter((y) => y.sku.startsWith('IMP-'))) {
+      expect(x.desc.ar === shawl.desc.ar && x.desc.ar !== '').toBe(false);
+      expect(x.weight).toBeNull();
+    }
+  });
+  it('keeps the Arabic name, cost and category columns from the file', () => {
+    const csv = [['name', 'name_ar', 'sku', 'price', 'cost', 'category'], ['Oud oil', 'دهن عود', 'OUD-NEW-1', '120', '45.5', 'عطور']];
+    const [head, ...rows] = csv;
+    const mapping = suggestMapping(head);
+    const plan = planImport(extendImport(rows, mapping, validateImport(rows, mapping, takenSkus(products)), categoryFixtures()), 'skip');
+    const r = applyImportBatchX(products, levels, importWork(plan) as Parameters<typeof applyImportBatchX>[2]);
+    expect(r.products.find((x) => x.sku === 'OUD-NEW-1')).toMatchObject({ name: { ar: 'دهن عود', en: 'Oud oil' }, cost: 4550, category: { en: 'Fragrance' }, weight: null, desc: { ar: '', en: '' } });
   });
 });

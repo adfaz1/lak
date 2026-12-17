@@ -9,6 +9,7 @@ import {
 } from '../../merchant/finance';
 import { total, type L, type Order } from '../../merchant/domain';
 import { vatIncluded } from '../../../core/format';
+import { DATA_TODAY } from '../../../core/data-clock';
 
 export { FEATURES, PLANS, STAFF_LIMIT, entitled, moneyCards, reconcile };
 export const PAGE_SIZE = 25;
@@ -75,7 +76,7 @@ export function txCsv(txs: Tx[]): string {
     ...txs.map((t) => [t.id, t.type, t.orderRef ?? '', t.provider.en, (signedAmount(t) < 0 ? '-' : '') + formatMoney(Math.abs(t.amount)).replace(/,/g, ''), 'SAR', t.status, t.saleDay, t.settledDay ?? '', t.payoutId ?? '', t.note?.en ?? '']),
   ]);
 }
-export function csvName(f: TxFilter, today = '2026-11-24'): string {
+export function csvName(f: TxFilter, today = DATA_TODAY): string {
   const parts = ['lak-transactions', f.payout, f.type, f.status].filter(Boolean);
   return `${parts.join('-')}-${today}.csv`;
 }
@@ -348,7 +349,7 @@ const sar = (h: number) => (h / 100).toFixed(2);
 /** The merchant's sales invoices: one per paid order. The printable invoice is the orders section's (orders/print-link printHref). */
 export interface SalesInvoice { number: string; orderRef: string; day: string; total: number; vat: number; refunded: boolean }
 export const salesInvoiceNumber = (ref: string) => `INV-${ref}`;
-export function salesInvoices(orders: Order[], today = '2026-11-24'): SalesInvoice[] {
+export function salesInvoices(orders: Order[], today = DATA_TODAY): SalesInvoice[] {
   const t0 = Date.parse(`${today}T00:00:00Z`);
   return orders.filter((o) => o.pay !== 'failed').map((o) => ({
     number: salesInvoiceNumber(o.ref), orderRef: o.ref, day: new Date(t0 - Math.floor(o.hoursAgo / 24) * 86400000).toISOString().slice(0, 10),
@@ -368,7 +369,7 @@ export function payoutsCsv(list: Payout[], txs: Tx[]): string {
     ...list.map((p) => { const r = reconcile(p, txs); return [p.id, p.from, p.to, p.date, payoutView(p), p.account, sar(r.collected), sar(r.fees), sar(r.refunds), sar(r.adjustments), sar(r.net), p.status === 'scheduled' || p.amount === null ? '' : sar(p.amount), r.matches === null ? 'estimate' : r.matches ? 'yes' : 'no']; }),
   ]);
 }
-export const periodName = (base: string, from: string, to: string, today = '2026-11-24') => `${base}${from || to ? `-${from || 'start'}-to-${to || today}` : ''}-${today}.csv`;
+export const periodName = (base: string, from: string, to: string, today = DATA_TODAY) => `${base}${from || to ? `-${from || 'start'}-to-${to || today}` : ''}-${today}.csv`;
 
 /* ---------- Bank-transfer account (settings / payments) ---------- */
 

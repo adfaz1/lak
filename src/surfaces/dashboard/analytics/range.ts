@@ -1,10 +1,11 @@
 // Report periods shared by analytics and finance: presets or a custom range of complete days (Riyadh time),
 // and the comparison period (previous equal period, or the same dates last year). Pure, no React.
 import type { Order } from '../../merchant/domain';
+import { DATA_TODAY, DATA_YESTERDAY } from '../../../core/data-clock';
 
 /** Today in the fixture clock. Today is incomplete, so every period ends yesterday at the latest. */
-export const TODAY = '2026-11-24';
-export const YESTERDAY = '2026-11-23';
+export const TODAY = DATA_TODAY;
+export const YESTERDAY = DATA_YESTERDAY;
 const DAY = 86400000;
 const ms = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);

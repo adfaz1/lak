@@ -4,6 +4,7 @@ import { createStore } from '../../../core/store';
 import { financeStore } from '../../merchant/stores';
 import { reconcile } from '../../merchant/finance';
 import { settlementIssues, type FinanceOps } from './model';
+import { DATA_TODAY } from '../../../core/data-clock';
 
 export const financeOpsStore = createStore.key('dashboard.finance.ops')<FinanceOps>(() => ({ cases: [], log: [] }));
 
@@ -29,7 +30,7 @@ export function simulateMismatch() {
 export function simulateReturned() {
   financeStore.set((f) => ({
     ...f,
-    payouts: f.payouts.map((x) => (x.status === 'in_transit' && !x.problem ? { ...x, problem: { reason: { ar: 'الحساب البنكي مغلق لدى البنك المستفيد', en: 'Beneficiary account closed at the bank' }, day: '2026-11-24' } } : x)),
+    payouts: f.payouts.map((x) => (x.status === 'in_transit' && !x.problem ? { ...x, problem: { reason: { ar: 'الحساب البنكي مغلق لدى البنك المستفيد', en: 'Beneficiary account closed at the bank' }, day: DATA_TODAY } } : x)),
   }));
 }
 

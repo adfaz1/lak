@@ -45,5 +45,12 @@ describe('reports match the dashboard analytics figures', () => {
     expect(r.statOrders).toBe(Math.max(r.bookOrders, Math.round(r.orders.value ?? 0)));
     expect(r.channels.reduce((n, c) => n + c.orders, 0)).toBe(r.bookOrders);
   });
+  it('web QA 17 Dec: the headline order count and the channel split read the same order book', () => {
+    for (const p of ['7', '30'] as const) {
+      const r = appReport(h, orders, p);
+      expect(r.orders.value, p).toBe(r.bookOrders);
+      expect(r.statOrders, p).toBe(r.bookOrders);
+    }
+  });
   it('defaults to 30 days', () => { expect(readAppPeriod(null)).toBe('30'); expect(readAppPeriod('7')).toBe('7'); });
 });

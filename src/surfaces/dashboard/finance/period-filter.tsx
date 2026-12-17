@@ -4,6 +4,9 @@ import { useState } from 'react';
 import { Segmented, useTx } from '../../../ds/ui';
 import { CustomRange } from '../analytics/period';
 import { TODAY, addDays, range as mkRange } from '../analytics/range';
+import { dataDateLabel } from '../../../core/data-clock';
+
+const span = (from: string, to: string, lang: 'ar' | 'en') => (from === to ? dataDateLabel(lang, from) : `${dataDateLabel(lang, from)} – ${dataDateLabel(lang, to)}`);
 
 /** Finance periods include today: pending sales captured today are part of the ledger. */
 const preset = (p: 'mtd' | '30') => (p === 'mtd' ? mkRange(`${TODAY.slice(0, 8)}01`, TODAY) : mkRange(addDays(TODAY, -29), TODAY));
@@ -35,6 +38,10 @@ export function PeriodFilter({ from, to, onChange }: { from: string; to: string;
           options={[{ value: 'all', label: tx('الكل', 'All') }, { value: 'mtd', label: tx('هذا الشهر', 'This month') }, { value: '30', label: tx('30 يومًا', '30 days') }, { value: 'custom', label: tx('مخصص', 'Custom') }]} />
       </div>
       {value === 'custom' && <CustomRange max={TODAY} value={mkRange(from || addDays(TODAY, -29), to || TODAY)} onApply={(r) => onChange(r.from, r.to)} />}
+      {/* Web QA D14: the preset is counted from the data snapshot, not the device clock — say so with the real dates. */}
+      {(value === 'mtd' || value === '30') && from && to && (
+        <p className="basis-full text-xs text-muted" data-period-note>{tx(`${span(from, to, 'ar')} — آخر يوم في بيانات المعاينة ${dataDateLabel('ar')}.`, `${span(from, to, 'en')} — the preview data ends on ${dataDateLabel('en')}.`)}</p>
+      )}
     </div>
   );
 }

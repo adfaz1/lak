@@ -41,6 +41,7 @@ import { emptyManual, skuOptions } from './model';
 import { levelsStore, logAction, productsStore } from '../../merchant/stores';
 import { Modal } from '../../../ds/kit';
 import { formatMoney } from '../../merchant/domain';
+import { DATA_TODAY } from '../../../core/data-clock';
 
 type Dialog = 'fulfil' | 'refund' | 'contact' | 'cancel' | 'decline' | 'ship' | 'deliver' | 'return' | 'transfer' | 'editRefund' | 'repeat' | null;
 
@@ -187,7 +188,7 @@ export default function OrderDetail({ refId, route }: { refId: string; route: Ro
               <span className="me-auto flex items-center gap-2 text-sm text-fg">{tx('رد مزوّد الدفع على رابط الفرق', 'Payment provider on the difference link')}<Simulated /></span>
               <Button size="sm" variant="secondary" onClick={() => {
                 saveOrder(markDiffPaid(o, { name: 'system', role: 'system' }, Date.now()));
-                financeStore.set((f) => ({ ...f, txs: [...f.txs, { id: `TX-${diffDue.id}`, type: 'sale', orderRef: o.ref, provider: { ar: 'مزود دفع تجريبي', en: 'Test payment provider' }, amount: diffDue.amount, status: 'pending', saleDay: '2026-11-24', note: { ar: `فرق تعديل ${diffDue.id}`, en: `Edit difference ${diffDue.id}` } }] }));
+                financeStore.set((f) => ({ ...f, txs: [...f.txs, { id: `TX-${diffDue.id}`, type: 'sale', orderRef: o.ref, provider: { ar: 'مزود دفع تجريبي', en: 'Test payment provider' }, amount: diffDue.amount, status: 'pending', saleDay: DATA_TODAY, note: { ar: `فرق تعديل ${diffDue.id}`, en: `Edit difference ${diffDue.id}` } }] }));
                 toast({ tone: 'ok', text: tx(`دفع العميل الفرق ${formatMoney(diffDue.amount)} ر.س`, `The customer paid the SAR ${formatMoney(diffDue.amount)} difference`) });
               }}>{tx('العميل دفع', 'Customer paid')}</Button>
             </div>

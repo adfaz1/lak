@@ -33,6 +33,7 @@ import { printHref } from '../orders/print-link';
 import { WalletLiabilityCard } from '../marketing/wallet-liability';
 import { BillingTab, LimitChanges } from './billing-tab';
 import { DecisionMarker } from '../settings/decision-marker';
+import { DATA_TODAY } from '../../../core/data-clock';
 
 const href = (path = '', q?: Record<string, string | undefined>) => link(`/dashboard/finance${path ? `/${path}` : ''}`, q);
 const txHref = (f: Partial<LedgerFilter>) => href('', ledgerQuery(f));
@@ -665,7 +666,7 @@ function HoldPanel({ holdId }: { holdId: string }) {
     setConfirm(false);
   };
   const release = () => {
-    financeStore.set((f) => { const r = releaseHold(f, h.id, '2026-11-24'); return { ...f, txs: r.txs, holds: r.holds ?? f.holds }; });
+    financeStore.set((f) => { const r = releaseHold(f, h.id, DATA_TODAY); return { ...f, txs: r.txs, holds: r.holds ?? f.holds }; });
     log({ ar: `أفرج المزود عن ${h.id}`, en: `Provider released ${h.id}` });
     toast({ tone: 'ok', text: tx('أفرج المزود عن المبلغ؛ صار متاحًا للتحويل (محاكاة)', 'Provider released the funds; now available for payout (simulated)') });
   };

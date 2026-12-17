@@ -65,9 +65,7 @@ export function preloadWhenIdle(keys: string[], extra: (() => void)[] = []): () 
   return () => { window.removeEventListener('load', start); window.clearTimeout(timer); if (idle) (w.cancelIdleCallback ?? window.clearTimeout)(idle); };
 }
 
-/** Link to a merchant section: the rebuilt page when it exists, otherwise the previous workspace (labelled there). */
+/** Link to a merchant section (the dashboard is the only merchant workspace). */
 export function sectionHref(key: string, path = '', query?: Record<string, string | undefined>): string {
-  return BUILT.has(key)
-    ? link(`/dashboard/${key}${path ? `/${path}` : ''}`, query)
-    : link(`/merchant/${key}${path ? `/${path}` : ''}`, { ...query, from: 'v2' });
+  return link(`/dashboard/${key}${path ? `/${path}` : ''}`, query);
 }

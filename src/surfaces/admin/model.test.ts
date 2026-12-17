@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   applicationFixtures, disputeFixtures, deliveryFixtures, holdPayout, ledgerFixtures, releasePayout, SERVICES, storeFixtures,
-  submissionFixtures, TODAY,
+  submissionFixtures, TODAY, toCsv,
 } from './domain';
 import {
   attention, categorySales, listApps, listAudit, listDisputes, listLedger, listStores, mmss, paginate, payoutRows, platformCounters,
-  readAppQuery, readLedgerQuery, readStoreQuery, reportCsv, reportRows, searchAll, storeFlags, storesCsv,
+  readAppQuery, readLedgerQuery, readStoreQuery, reportCsv, reportRows, checkCsv, readCsv, REPORTS, searchAll, storeFlags, storesCsv,
 } from './model';
 
 const stores = storeFixtures();
@@ -120,4 +120,35 @@ describe('reports and audit', () => {
     expect(listAudit(e, { action: '', role: 'finance', page: 1 }).rows.map((x) => x.id)).toEqual(['2']);
   });
   it('formats a countdown', () => { expect(mmss(61_000)).toBe('01:01'); expect(mmss(-5)).toBe('00:00'); });
+});
+
+describe('report files are valid before download (web QA A11)', () => {
+  it('every report reads back to its header, its row count and one width, in both languages', () => {
+    for (const lang of ['ar', 'en'] as const) for (const id of REPORTS) {
+      const { csv, count, headers } = reportCsv(id, stores, lang);
+      const c = checkCsv(csv, headers, count);
+      expect(c, `${id}/${lang}`).toMatchObject({ ok: true, read: count, width: headers.length });
+      expect(count, `${id}/${lang}`).toBeGreaterThan(0);
+      expect(readCsv(csv)[1]).toEqual(reportRows(id, stores, lang).rows[0].map(String));
+    }
+  });
+  it('the merchants file keeps Arabic names and amounts with two decimals', () => {
+    const { csv } = reportCsv('merchants', stores, 'ar');
+    const t = readCsv(csv);
+    expect(t.slice(1).some((r) => /[\u0600-\u06FF]/.test(r[1]))).toBe(true);
+    for (const r of t.slice(1)) expect(r[5]).toMatch(/^\d+\.\d{2}$/);
+  });
+  it('rejects a file that lost a row, changed width, carries a formula or contact data', () => {
+    const { csv, count, headers } = reportCsv('merchants', stores, 'en');
+    const lines = csv.split('\r\n');
+    expect(checkCsv(lines.slice(0, -1).join('\r\n'), headers, count).problems).toContain('rows');
+    expect(checkCsv([lines[0], ...lines.slice(1).map((l, i) => (i ? l : `${l},x`))].join('\r\n'), headers, count).problems).toContain('width');
+    const cells = (v: string) => [lines[0], lines[1].replace(/^[^,]+/, v), ...lines.slice(2)].join('\r\n');
+    expect(checkCsv(cells('=HYPERLINK("x")'), headers, count).problems).toContain('formula');
+    expect(checkCsv(cells('a@b.sa'), headers, count).problems).toContain('contact');
+    expect(checkCsv(cells('0551234567'), headers, count).problems).toContain('contact');
+    // The formula guard in toCsv: a name starting with "=" is written with a leading quote, so it passes.
+    expect(checkCsv(toCsv(['n'], [['=SUM(A1)']]), ['n'], 1).ok).toBe(true);
+    expect(checkCsv('\uFEFF' + csv, headers, count).ok).toBe(true);
+  });
 });

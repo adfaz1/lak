@@ -259,8 +259,12 @@ export function planImport(rows: Row[], sup: DropSupplier, links: Record<string,
   return { create, update, same, skipped, missing };
 }
 
-/** A draft product for a new group (single product or variants). `base` supplies the catalogue's defaults. */
-export function draftProduct(g: NewGroup, id: string, base: Product): Product {
+/**
+ * A draft product for a new group (single product or variants), built from the supplier file alone. Nothing is
+ * borrowed from another product (web QA 17 Dec): a weight the supplier did not give stays empty, and the product
+ * editor asks for it before the draft can be saved.
+ */
+export function draftProduct(g: NewGroup, id: string): Product {
   const first = g.rows[0];
   const isVar = g.rows.length > 1 || !!first.color || !!first.size;
   const prices = g.rows.map((r) => r.priced!.price);
@@ -268,13 +272,13 @@ export function draftProduct(g: NewGroup, id: string, base: Product): Product {
   const sizes = [...new Set(g.rows.map((r) => r.size).filter(Boolean))];
   const images = [...new Set(g.rows.map((r) => r.image).filter(Boolean))];
   return {
-    ...base, id, status: 'draft', type: 'physical', name: { ar: g.name, en: g.name }, desc: { ar: '', en: '' },
+    id, status: 'draft', type: 'physical', name: { ar: g.name, en: g.name }, desc: { ar: '', en: '' },
     sku: g.sku, barcode: '', price: Math.min(...prices), compareAt: null, cost: Math.max(...g.rows.map((r) => r.costSar!)),
-    weight: first.weight ?? base.weight, colors, sizes,
+    weight: g.rows.find((r) => r.weight != null)?.weight ?? null, colors, sizes,
     variants: isVar ? g.rows.map((r) => ({ color: r.color, size: r.size, sku: r.sku || variantSku(g.sku, r.color, r.size), price: r.priced!.price })) : [],
     media: images.map((src, i) => ({ id: `${id}-m${i + 1}`, label: { ar: `صورة المورد ${i + 1}`, en: `Supplier photo ${i + 1}` }, alt: g.name, src })),
     seo: { title: g.name, desc: '', slug: g.sku.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') },
-    category: { ar: 'من الموردين', en: 'From suppliers' }, tags: ['dropship'], version: 1,
+    channels: { online: true, market: false, app: false }, category: { ar: 'من الموردين', en: 'From suppliers' }, tags: ['dropship'], version: 1,
   };
 }
 

@@ -30,6 +30,7 @@ import { BuilderView } from './builder-view';
 import { DEAD_DAYS, parseDead } from './inventory-report';
 import type { PresetOption } from './period';
 import type { Preset } from './range';
+import { dataDateLabel } from '../../../core/data-clock';
 
 const href = (q?: Record<string, string | undefined>) => link('/dashboard/analytics', q);
 
@@ -96,7 +97,7 @@ function Page({ route }: { route: Route }) {
   const header = (
     <div className="space-y-4">
       <PageHeader title={tx('التقارير والتحليلات', 'Reports & analytics')}
-        description={live ? tx('اليوم حتى الآن بتوقيت الرياض · ريال سعودي', 'Today so far, Riyadh time · Saudi riyal') : tx('أيام مكتملة بتوقيت الرياض · ريال سعودي', 'Complete days, Riyadh time · Saudi riyal')}
+        description={`${live ? tx('اليوم حتى الآن بتوقيت الرياض · ريال سعودي', 'Today so far, Riyadh time · Saudi riyal') : tx('أيام مكتملة بتوقيت الرياض · ريال سعودي', 'Complete days, Riyadh time · Saudi riyal')} · ${tx(`بيانات المعاينة حتى ${dataDateLabel('ar')}`, `preview data up to ${dataDateLabel('en')}`)}`}
         actions={<>
           {tab !== 'custom' && <LinkButton variant="secondary" href={customHref}><SlidersHorizontal className="size-4" aria-hidden="true" />{tab === 'overview' ? tx('خصّص التقرير', 'Customise report') : tx('خصّص هذا التقرير', 'Customise this report')}</LinkButton>}
           {state === 'live' && <SaveView route={route} />}

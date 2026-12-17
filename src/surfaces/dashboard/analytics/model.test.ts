@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allOrders, total } from '../../merchant/domain';
+import { allOrders, subtotal, total } from '../../merchant/domain';
 import { analyticsSeries, summarize } from '../../merchant/growth';
 import { headline } from '../model/home';
 import { byChannel, chartPoints, dailyRows, dayIndex, figures, history, parseMetric, parsePeriod, periodOrders, topCities } from './model';
@@ -62,8 +62,11 @@ describe('no data is not zero', () => {
     if (f.coverage.known !== f.prevCoverage.known) expect(f.list.find((x) => x.id === 'sessions')!.delta).toBeNull();
   });
   it('daily rows keep a missing day as null and a true zero as 0', () => {
-    const rows = dailyRows(series, 30);
+    // The order book has no empty day, so put a true zero (orders 0, visits known) into a copy of the series.
+    const withZero = series.map((d) => (d.date === '2026-11-02' ? { ...d, orders: 0, net: 0, sessions: 120 } : d));
+    const rows = dailyRows(withZero, 30);
     const zero = rows.find((r) => r.date === '2026-11-02')!;
+    expect(zero.conversion).toBe(0);
     expect(zero.orders).toBe(0);
     expect(zero.net).toBe(0);
     const missing = rows.find((r) => r.sessions === null)!;
@@ -102,5 +105,18 @@ describe('breakdowns', () => {
     expect(new Set(cities.map((c) => c.key)).size).toBe(cities.length);
     expect(cities.every((c) => !c.name.en.includes(','))).toBe(true);
     for (let i = 1; i < cities.length; i++) expect(cities[i - 1].revenue).toBeGreaterThanOrEqual(cities[i].revenue);
+  });
+});
+
+describe('one source for headline and breakdowns (web QA 17 Dec)', () => {
+  it('orders and net sales of a period equal the order book of the same days', () => {
+    const book = allOrders();
+    for (const len of [7, 30, 90] as const) {
+      const f = figures(series, len).list;
+      const os = periodOrders(book, len);
+      expect(f.find((x) => x.id === 'orders')!.value, `orders ${len}`).toBe(os.length);
+      expect(f.find((x) => x.id === 'net')!.value, `net ${len}`).toBe(os.reduce((s, o) => s + subtotal(o) - (o.discount ?? 0), 0));
+      expect(byChannel(os).reduce((s, c) => s + c.orders, 0)).toBe(os.length);
+    }
   });
 });
