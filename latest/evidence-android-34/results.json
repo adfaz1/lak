@@ -1,5 +1,6 @@
 {
-  "crash": "page.evaluate: Target page, context or browser has been closed\n    at /home/runner/work/lak/lak/mobile/e2e/android.cjs:217:14",
+  "when": "2026-12-17T15:57:58.670Z",
+  "device": "sdk_gphone64_x86_64",
   "results": [
     {
       "name": "starts on the merchant app (#/m) as native android",
@@ -21,7 +22,7 @@
           "more"
         ],
         "sw_registered": false,
-        "startMs": 8466
+        "startMs": 10070
       }
     },
     {
@@ -131,9 +132,59 @@
       }
     },
     {
-      "name": "native app sync step ran",
-      "pass": false,
-      "info": "page.evaluate: Target page, context or browser has been closed"
+      "name": "native app signs in on the live API and syncs live",
+      "pass": true,
+      "info": {
+        "ms": 9796
+      }
+    },
+    {
+      "name": "an order from a teammate’s device arrives as a system notification",
+      "pass": true,
+      "info": {
+        "put": 200,
+        "title": "طلب جديد #71777 · دفع عند الاستلام",
+        "apiErrors": []
+      }
+    },
+    {
+      "name": "native app signs out; its token stops working",
+      "pass": true
+    },
+    {
+      "name": "back on the first screen leaves the app",
+      "pass": true,
+      "info": "topResumedActivity=ActivityRecord{26c5642 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t7}"
+    },
+    {
+      "name": "no crashes in logcat",
+      "pass": true,
+      "info": []
+    },
+    {
+      "name": "no JS errors in the web view",
+      "pass": true,
+      "info": []
     }
+  ],
+  "logcat": [
+    "--------- beginning of main",
+    "12-17 15:56:45.992  3650  3790 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-17 15:56:45.997  3650  3790 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-17 15:56:46.294  3650  3790 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-17 15:56:46.299  3650  3790 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-17 15:57:28.606  5566  5612 E chromium: [ERROR:simple_file_enumerator.cc(21)] opendir /data/user/0/sa.lak.merchant/cache/WebView/Default/HTTP Cache/Code Cache/js: No such file or directory (2)",
+    "12-17 15:57:28.606  5566  5612 E chromium: [ERROR:simple_index_file.cc(614)] Could not reconstruct index from disk",
+    "12-17 15:57:29.811  5606  5667 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-17 15:57:29.812  5606  5667 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-17 15:57:29.853  5606  5667 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-17 15:57:29.854  5606  5667 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-17 15:57:29.868  5606  5667 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-17 15:57:29.869  5606  5667 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-17 15:57:30.215  5606  5667 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-17 15:57:30.215  5606  5667 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-17 15:57:30.248  5606  5667 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    "12-17 15:57:30.248  5606  5667 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw",
+    ""
   ]
 }
