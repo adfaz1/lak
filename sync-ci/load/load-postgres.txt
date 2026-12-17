@@ -1,9 +1,9 @@
 API http://localhost:8798 · 20 stores × 5 devices · 1200 orders each · 20 edits per device
-requests 2840 in 6.1 s (465/s) · errors 0 · conflicts (expected) 1200
-GET /:x                      n=  400  p50    87 ms  p95   485 ms  max   769 ms
-GET /sync/:x                 n=  120  p50   802 ms  p95  1516 ms  max  1622 ms
-POST /auth/:x                n=  200  p50    41 ms  p95   284 ms  max  1311 ms
-POST /sync/orders/:x         n=   20  p50   450 ms  p95   587 ms  max   587 ms
-POST /team/:x                n=   80  p50    42 ms  p95   362 ms  max   494 ms
-PUT /sync/orders/:x          n= 2020  p50    94 ms  p95   216 ms  max  1113 ms
+requests 2840 in 6.0 s (472/s) · errors 0 · conflicts (expected) 1200
+GET /:x                      n=  400  p50    88 ms  p95   365 ms  max   611 ms
+GET /sync/:x                 n=  120  p50   444 ms  p95  1092 ms  max  1200 ms
+POST /auth/:x                n=  200  p50    42 ms  p95   458 ms  max  1034 ms
+POST /sync/orders/:x         n=   20  p50   414 ms  p95   485 ms  max   485 ms
+POST /team/:x                n=   80  p50    38 ms  p95   369 ms  max  1137 ms
+PUT /sync/orders/:x          n= 2020  p50    93 ms  p95   290 ms  max   748 ms
 stores complete 20/20; orders per store 1201 (expected 1201); accepted edits on hot orders 800
