@@ -1,7 +1,7 @@
 {
  "base": "https://lak-experience-preview.onrender.com",
  "api": "https://lak-merchant-api.onrender.com",
- "at": "2026-12-18T11:23:20.786Z",
+ "at": "2026-12-19T10:49:31.746Z",
  "results": [
   {
    "name": "menu offers sign-in when signed out",
@@ -81,7 +81,7 @@
   {
    "name": "it reached fulfilment and finance live",
    "pass": true,
-   "info": "937 ms"
+   "info": "940 ms"
   },
   {
    "name": "fulfilment notice has no amount; finance notice has it",
@@ -111,7 +111,7 @@
   {
    "name": "slow network (400 ms, ~1.6 Mbps): signs in and loads the whole book",
    "pass": true,
-   "info": "9.3 s"
+   "info": "9.9 s"
   },
   {
    "name": "360-dark: login and account fit the screen",
@@ -126,7 +126,7 @@
   {
    "name": "device signed out from another device: its app ends the session within seconds, on any screen",
    "pass": true,
-   "info": "303 ms"
+   "info": "302 ms"
   },
   {
    "name": "removed member: signed out with «أُزلت من المتجر»",
